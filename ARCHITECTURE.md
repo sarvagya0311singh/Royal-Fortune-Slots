@@ -1,0 +1,1415 @@
+# Royal Fortune Slots — Architecture
+
+**Platform:** Royal Fortune Slots · **First slot:** Dragon Run (`dragon-run`)
+**Owner:** Sarvagya Singh · personal learning project · not commercial, not organisational work
+**Status:** design agreed, nothing built · **Date:** 28 Aug 2026 · **Rev 2**
+
+This document is the authority on *how the system is shaped* — the repository, the
+services, the contracts between them, and the order things get built in.
+
+The **Slot Project Design Brief (rev 2)** remains the authority on *what the game is* —
+layout coordinates, screen inventory, symbol set, spin model, state machine. Where the two
+disagree, this document wins, and every such case is listed in `ERRATA-design-brief.md`.
+
+---
+
+## Contents
+
+1. [How this project is governed](#1-how-this-project-is-governed)
+2. [Two projects, three phases](#2-two-projects-three-phases)
+3. [The repository](#3-the-repository)
+4. [Three tiers and the dependency rule](#4-three-tiers-and-the-dependency-rule)
+5. [Services](#5-services)
+6. [The client](#6-the-client)
+7. [Session, connection and the round](#7-session-connection-and-the-round)
+8. [The maths](#8-the-maths)
+9. [Money and the wallet](#9-money-and-the-wallet)
+10. [The state machines](#10-the-state-machines)
+11. [Presentation and timing](#11-presentation-and-timing)
+12. [The contracts](#12-the-contracts)
+13. [Build order — phase 1 part 1](#13-build-order--phase-1-part-1)
+14. [Build order — phase 1 part 2](#14-build-order--phase-1-part-2)
+15. [Phase 2 — the agent system](#15-phase-2--the-agent-system)
+16. [Phase 3 — automation](#16-phase-3--automation)
+17. [Deferred, and why](#17-deferred-and-why)
+18. [Quick reference](#18-quick-reference)
+19. [Appendix A — the 50 paylines](#appendix-a--the-50-paylines)
+20. [Appendix B — the reel strips](#appendix-b--the-reel-strips)
+
+---
+
+## 1. How this project is governed
+
+This is a **learning project**. The owner's requirement is not that the game works — it is
+that he understands why every file in the codebase exists, what it does now, what it will
+do later, and how it is meant to be used. That constrains *how* the work is done, not just
+what gets built. These rules outrank convenience, speed, and elegance.
+
+1. **One numbered step per working session.** The build order in §13 is authoritative. A
+   session implements exactly one step and stops. No building ahead. No "while I was in
+   there". If a step turns out to be two steps, it is split and renumbered — not merged
+   with the next one.
+
+2. **Every new file is explained when it is created.** One or two lines: what it is, what
+   it does today, what it will do later, and why it exists rather than the code living
+   somewhere else. If that is hard to write, the file is probably wrong.
+
+3. **Every change to an existing file is explained.** What changed, why it changed, and
+   what would have broken if it hadn't. The owner should never have to read a diff to find
+   out what happened.
+
+4. **A decisions log.** `docs/decisions.md`, one line per choice with its reason, appended
+   from step 00. When a decision is reversed later, the old line stays and a new line
+   records the reversal — the history of *why* is the valuable part.
+
+5. **The owner runs every step himself.** Each step ends with something visible on screen
+   or in a terminal that can be broken on purpose — change a JSON value, type a bad offset,
+   spam a button, kill the server mid-spin. A step is not done until it has been broken.
+
+6. **Nothing is assumed.** Where a decision is genuinely open, it is raised as a question
+   before any code is written, not resolved quietly by whoever is typing.
+
+7. **Phases do not advance automatically.** Phase 2 begins when the owner says so, and not
+   because phase 1 looks finished.
+
+> **Explicit failure condition:** delivering a working slot machine in one go. That is a
+> failure of this project even if the slot machine is perfect.
+
+---
+
+## 2. Two projects, three phases
+
+This is really two projects that share a codebase: **a slot platform**, and **a multi-agent
+development system**. The slot is built first, by hand, so that the agent system in phase 2
+has a real codebase and a real architecture to work inside — rather than inventing one.
+
+### Phase 1 — Dragon Run, built solo
+
+No agents. The owner and one assistant, one step per session, everything explained.
+
+- **Part 1 — the slot.** Dragon Run playable end to end: lobby, game screen, real server,
+  real maths, real spin, real win presentation, working bet ladder and wallet, and a real
+  failure-and-recovery path. HTTP transport. All state in memory; the bankroll resets to its default whenever a new session
+  starts. No database, no login, no persistence.
+- **Part 2 — the platform grows up.** One site-wide WebSocket replacing HTTP, connection
+  liveness and reconnect, round resume, a database behind the storage interfaces, a real
+  player profile and a persistent bankroll, Docker Compose for local services.
+
+### Phase 2 — slot #2, built by the eight-agent team
+
+A *new* slot — not a rebuild of Dragon Run — produced by the agent roster described in
+*Eight Agents, One Slot*, inside the same repository and the same architecture. RTP,
+volatility and the maths simulation enter here, because that is what the mathematician
+agent exists to do. The owner watches every agent action and every agent decision is
+explained to him, exactly as in phase 1.
+
+AWS deployment also lands in this phase.
+
+### Phase 3 — automation
+
+Only once the agent team works reliably with a human present. Scheduled RTP regressions,
+tickets opened automatically from CI failures, Jira and Confluence as the durable system of
+record. Nothing here is designed yet, deliberately.
+
+```mermaid
+flowchart LR
+    P1A["Phase 1 · Part 1<br/>Dragon Run<br/>built by hand"]
+      --> P1B["Phase 1 · Part 2<br/>sockets, database,<br/>profile"]
+      --> P2["Phase 2<br/>slot #2 by 8 agents<br/>+ RTP + AWS"]
+      --> P3["Phase 3<br/>automation"]
+```
+
+**The owner decides when each arrow is crossed.**
+
+---
+
+## 3. The repository
+
+One git repository, one **pnpm workspace**. Not one repo per slot.
+
+### Why one repository
+
+The hundred-slot problem in the design brief §12 is caused by every slot owning a *copy* of
+the engine. In a workspace monorepo there is exactly one copy of the kernel and every game
+imports it by path, so drift is not prevented by discipline — it is impossible. Versioning
+between slots only becomes necessary the day two slots must run *different* engine builds,
+which is far away.
+
+Two more reasons, both practical:
+
+- **Phase 2 needs it.** Agent teammates share a single working tree. Ownership is enforced
+  by path prefix and checked with `git diff --name-only`. Split the games into separate
+  repositories and the agents cannot see each other's work at all.
+- **Splitting later is cheap; merging later is not.** Extracting a game into its own repo is
+  a folder move. Reconciling two repos that have drifted apart is the expensive direction.
+
+### Why pnpm
+
+pnpm refuses to let a package import something it has not declared. §4's dependency rule is
+therefore enforced at install time rather than by a lint rule somebody has to keep working.
+It also has `pnpm deploy`, which extracts a single service plus exactly its dependencies
+into a self-contained folder — which is the Lambda zip and the Docker image, with nothing
+else from the repo inside it.
+
+If pnpm is ever abandoned, migrating back to npm is deleting two files and adding a
+`workspaces` array. It touches no application source. The decision is reversible.
+
+### The tree
+
+```text
+royal-fortune-slots/
+├─ client/                         the web app — one bundle, two screens
+│  ├─ src/core/                    TIER 1 · client kernel
+│  │   app.ts                        Pixi Application, ticker, scale-to-fit + letterbox
+│  │   layout.ts                     every coordinate in the game, in one object
+│  │   assets.ts                     atlas loading, critical vs deferred lanes
+│  │   money.ts                      integer formatting: 1.25M / 84.12B / 100T
+│  │   SpinSource.ts                 the transport contract (see §12)
+│  │   fsm/                          GameStateMachine, states, transitions
+│  │   net/                          HttpSpinSource (part 1) → SocketSpinSource (part 2)
+│  │   registry.ts                   name → module map for reels, bars, features
+│  ├─ src/ui/topbar/               the shared top bar (see §6.3)
+│  │   TopBarModel.ts                balance, level %, active route
+│  │   TopBarController.ts           clicks, enable/disable, state changes
+│  │   TopBarDomView.ts              rendered in the lobby
+│  │   TopBarPixiView.ts             rendered on the game screen
+│  ├─ src/lobby/                   plain DOM/CSS. No Pixi is imported here.
+│  ├─ src/router/                  route → screen, and screen teardown
+│  └─ public/                      index.html, placeholder-free static shell
+│
+├─ services/
+│  └─ platform/                    long-running. Session, catalog, wallet, rounds.
+│     src/session/                   open, resume, heartbeat, idle timeout
+│     src/wallet/                    balance, debit, credit
+│     src/rounds/                    round records, idempotency
+│     src/catalog/                   which games exist
+│     src/storage/                   Repository interfaces + InMemory implementations
+│
+├─ packages/
+│  ├─ contracts/                   TS types + JSON schemas shared by client and server
+│  ├─ math-engine/                 pure functions. No I/O, no Pixi, no HTTP.
+│  └─ (ui-bar-classic, reels-classic … TIER 2, extracted at slot #2)
+│
+├─ games/
+│  └─ dragon-run/                  ONE GAME = ONE FOLDER = one vertical slice
+│     ├─ manifest.json               what this slot IS — roles, grid, canvas, assets
+│     ├─ math/                       reelStrips · paylines · paytable · betLevels ·
+│     │                              symbols · config      ← the only place numbers live
+│     ├─ assets/                     atlases, audio (placeholders until real art arrives)
+│     ├─ client/                     this slot's scene, theme, reel binding
+│     └─ service/                    this slot's own service — a Lambda-shaped function
+│
+├─ docs/
+│  ├─ decisions.md                 one line per decision, with its reason
+│  ├─ steps/                       one file per build step: what was made and why
+│  ├─ review/                      handoff and review notes (phase 2)
+│  └─ gdd/                         game design documents (phase 2 onward)
+│
+├─ qa/                             independent verification (phase 2)
+├─ deploy/                         Dockerfiles, AWS, CI (phase 2)
+├─ .claude/                        agent role files, hooks, settings (phase 2)
+├─ pnpm-workspace.yaml
+└─ package.json
+```
+
+### Ownership map
+
+This is what makes phase 2 work, and it costs nothing to adopt now. Every path has exactly
+one owner. Written as prefixes so it is checkable with `git diff --name-only`.
+
+| prefix | owner | everyone else |
+|---|---|---|
+| `games/*/math/**` | mathematician | read |
+| `games/*/service/**`, `services/**`, `packages/math-engine/**` | backend | read |
+| `client/**`, `games/*/client/**` | frontend | read |
+| `games/*/assets/**` | artist | read |
+| `packages/contracts/**` | backend (changes announced to all) | read |
+| `docs/gdd/**` | product-manager | read |
+| `docs/sprint/**` | project-manager | read |
+| `docs/decisions.md`, `docs/review/**` | everyone | append only |
+| `qa/**` | qa | read |
+| `deploy/**`, `.github/**`, root configs | devops | request only |
+
+> **Note for phase 2:** the `gate.sh` boundary check in *Eight Agents, One Slot* counts
+> distinct top-level folders in a diff. That does not work here, because a game is a
+> vertical slice and `games/dragon-run/` legitimately contains four different owners' work.
+> The check must be rewritten as a **prefix → owner lookup**: a change is a violation when
+> it touches paths belonging to more than one owner. This is a better check anyway.
+
+---
+
+## 4. Three tiers and the dependency rule
+
+The engine is split by **how often each part is allowed to change**, not by what it does.
+
+| Tier | What | Blast radius | Change policy |
+|---|---|---|---|
+| **1 — Kernel** | `client/src/core/`, `packages/contracts` | everything | additive only |
+| **2 — Capability packages** | `packages/reels-*`, `packages/ui-*`, `packages/feature-*` | only slots that use them | semver each |
+| **3 — Slot package** | `games/dragon-run/` | one slot | diverge freely |
+
+**Dependencies point inward only: Tier 3 → Tier 2 → Tier 1, never back.**
+
+Two things enforce this rather than one:
+
+- **pnpm.** A package can only import what its own `package.json` declares. A kernel file
+  that tries to reach into a game simply cannot resolve it.
+- **A lint rule**, added at step 00, that fails the build on an import from `core/` into
+  `games/`. It exists because the message is clearer than a module-resolution error.
+
+**The litmus test:** any `if` inside the kernel that names a game or a feature is a bug.
+Search the kernel for `dragon`, and every hit is a defect.
+
+**Tier 2 is empty in phase 1, deliberately.** One example is never enough to design an
+interface from. Capability packages get extracted at slot #2, when there are two real
+implementations to compare.
+
+---
+
+## 5. Services
+
+Two services in phase 1, with a real HTTP boundary between them. Not a monolith with
+folders — separating them later is a rewrite, separating them now is free.
+
+```mermaid
+flowchart TB
+    B["browser<br/>client/"]
+    P["services/platform<br/>LONG-RUNNING<br/>session · wallet · rounds · catalog"]
+    S["games/dragon-run/service<br/>STATELESS<br/>rolls offsets · evaluates"]
+    M[/"games/dragon-run/math/*.json"/]
+
+    B -->|"HTTP (part 1) → WebSocket (part 2)"| P
+    P -->|"request → response<br/>a function call in dev,<br/>a Lambda invoke in AWS"| S
+    M -.->|read at load| S
+    M -.->|read at load| P
+```
+
+### 5.1 The platform service — long-running, stateful
+
+Owns everything that must remember something: the session, the player's balance, the round
+records, the catalog of games. In phase 1 part 2 it also owns the WebSocket, the heartbeat
+and the idle timer.
+
+It is a normal Node process. It is **not** a Lambda, and it never will be, because a Lambda
+cannot hold a connection open or remember anything between invocations.
+
+### 5.2 The slot service — stateless, Lambda-shaped
+
+Given a bet level and the game's maths, it rolls five offsets and evaluates the result. It
+holds no state, has no memory of the previous spin, and touches no player data. Input in,
+result out.
+
+That shape is not an accident. It is what makes:
+
+- **Lambda deployment trivial** — the function *is* the handler.
+- **The golden-hash test possible** — a whole slot's behaviour collapses to one hash,
+  because the maths is a pure function of its data (§13 step 23).
+- **The phase-2 mathematician's simulation possible** — a hundred million spins is a loop
+  around a pure function, with no server running.
+
+In development it runs as its own process behind a thin HTTP wrapper, so the boundary is
+real and you can `curl` it directly.
+
+### 5.3 Why this split, rather than one server
+
+Because the two halves have opposite requirements. The session must remember; the spin must
+not. Putting them together means either the spin logic drags session state around, or the
+session logic gets redeployed every time a payout changes. Separating them means the slot
+service can be deployed per-game (phase 2's Lambda-per-slot), while the platform service is
+deployed once for the whole site.
+
+It is also the shape microservices actually want: **one service per thing that has its own
+lifecycle**, not one service per noun.
+
+---
+
+## 6. The client
+
+One bundle, two screens, one router.
+
+### 6.0 The whole site is one 1180 × 800 stage
+
+Not just the game screen. **The lobby lives inside the same fixed 1180 × 800 logical stage**,
+scaled to fit the browser window with letterboxing, and the window's extra space is empty
+background. The lobby is still DOM, but that DOM sits in a 1180 × 800 container that receives the
+same scale transform the game canvas does.
+
+This is what makes the top bar's promise literally true. A bar that stretched to the browser width
+in the lobby and was fixed at 1180 in the game would be two different bars wearing the same name.
+One stage everywhere means one bar everywhere, at one scale, with nothing to drift.
+
+### 6.1 Lobby — plain DOM/CSS
+
+No Pixi is imported on the lobby path. A visitor who never opens a game downloads no game
+engine and no atlases. This is the reason the lobby is DOM at all, and it is worth
+protecting: an accidental `import` of anything from `core/app.ts` into the lobby undoes it.
+
+### 6.2 Game screen — Pixi
+
+Boots when a tile is clicked. Background, reel frame, the 3×5 grid, the bottom bar, the
+payline overlay. Teardown is a first-class requirement, not an afterthought: leaving the
+game must remove every ticker listener and destroy every texture, and entering and leaving
+ten times must not grow memory.
+
+### 6.3 The top bar — one model, one controller, two views
+
+The 1180 × 66 top bar is identical on both screens and must never change shape between
+them. But the lobby is DOM and the game is Pixi, so the *rendering* cannot be shared.
+
+```mermaid
+flowchart LR
+    M["TopBarModel<br/>balance · level % · active route"]
+    C["TopBarController<br/>clicks · enable/disable"]
+    D["TopBarDomView<br/>lobby"]
+    P["TopBarPixiView<br/>game screen"]
+    L[/"core/layout.ts<br/>bar geometry"/]
+
+    M <--> C
+    C --> D
+    C --> P
+    L -.-> D
+    L -.-> P
+```
+
+- **`TopBarModel`** holds the state: balance, level percentage, and which route is active.
+- **`TopBarController`** turns clicks into intent and pushes state changes to whichever
+  view is mounted. `home` is disabled in the lobby and enabled in the game — derived from
+  the model's route, never from a flag someone sets by hand.
+- **Two views** implement the same small interface. Both read their geometry from
+  `core/layout.ts`, so a change to the bar's dimensions moves both and they cannot drift
+  apart in position.
+
+This is the first place in the build where separating a model from its view earns its keep,
+and it is deliberately early in the order (steps 02 and 08) for that reason.
+
+**"Inert" is a state that gets built.** `profile`, `store` and the hamburger menu are all drawn,
+positioned and log a click. The level bar sits at a fixed percentage. The layout is complete even
+where the behaviour is not.
+
+### 6.4 Assets — nothing is drawn in code, nothing stretches
+
+Two rules, and together they are why art can be replaced without touching a line of source.
+
+**Everything is loaded by manifest id.** `assets.get('symbol.pic1')` — never a path, and never a
+`Graphics` call standing in for something an artist will eventually draw. `assets/manifest.json`
+maps each id to its file, pixel size, anchor, frame count, licence and source. An asset with an
+empty licence field is a launch blocker.
+
+**Nothing is 9-sliced and nothing stretches.** Every button, pill and box is one fixed-size image
+at its final dimensions, and **the text shrinks to fit inside it** rather than the box growing
+around the text. The balance pill is 250 × 52 and holds `1,000,000,000,000` at full size; a longer
+number reduces the type, it does not widen the pill. One `fitText(text, maxWidth)` utility serves
+the balance, the win box and the bet value.
+
+The placeholder pack already exists under `assets-pack/` — 53 generated assets at @1x and @2x,
+three atlases, two manifests, the generator that produced them, and `ART-BRIEF.md` specifying every
+file and its exact size for whoever draws the real art. **No build step is ever blocked on art.**
+
+### 6.5 The slot model — the client holds no maths files
+
+**No maths ships with the client, ever.** On entering a slot, the slot service sends the
+whole machine config in one response — reelset, paytable, paylines, bet levels, symbol
+list, default bet. The client parks it in a `SlotModel`, uses it while playing, and destroys
+it on exit.
+
+Consequences, all intended:
+
+- `games/dragon-run/math/` is the single place any number is edited. There is no second
+  copy in a `public/` folder to fall out of sync.
+- The client cannot spin without the server. That is correct — money is never decided in a
+  browser.
+- The client's copy of the paytable is **for display only** (the info screen, later). It is
+  never used to decide what a spin paid.
+
+The edit loop is: change a JSON file → restart the slot service → re-enter the slot → the
+game has changed. No rebuild.
+
+---
+
+## 7. Session, connection and the round
+
+### 7.1 Two transports, one seam
+
+Phase 1 part 1 uses **plain HTTP request/response**. Part 2 replaces it with **one
+site-wide WebSocket**, opened when the player reaches the lobby and carrying both lobby and
+slot traffic.
+
+The swap touches exactly one file, because everything above the seam talks to
+`SpinSource`, not to a transport:
+
+```ts
+interface SpinSource {
+  join(gameId: string): Promise<SlotConfig>
+  requestSpin(betLevel: number, clientRoundId: string): Promise<SpinResult>
+  leave(gameId: string): Promise<void>
+}
+```
+
+`HttpSpinSource` in part 1, `SocketSpinSource` in part 2. The state machine, the reels and
+the presentation do not know which one is mounted. Watching that swap happen is the point of
+building it in this order — it turns the seam from a claim in a document into something you
+saw work.
+
+HTTP first also means every spin is reproducible with one `curl` line while the maths is
+still being verified, which a socket cannot give you.
+
+### 7.2 Liveness — two timers answering two different questions
+
+These sound similar and are not.
+
+**Heartbeat — "is the pipe alive?"** When a network link dies, neither side is told. The
+socket sits there looking open; writes vanish into a buffer. So the server asks:
+
+```
+server → { t:"ping" }     every 15 s
+client → { t:"pong" }     immediately, automatically
+```
+
+Two consecutive misses (**30 seconds**) and the server declares the connection dead, closes
+it and releases the session.
+
+**Idle timeout — "is a human still there?"** A player can be perfectly connected, pongs
+flowing, and have walked away. After **5 minutes** with no player action, the server closes
+the session with a distinct code so the client can say *session expired* rather than
+*connection lost*.
+
+> **The rule that makes this correct:** the idle timer is reset **only by genuine player
+> input** — a spin, a bet change, a button tap, entering a slot. It is **not** reset by
+> pongs, by animation frames, or by the looping payline presentation. A win cycling on
+> screen is an idle game. Without this rule, a looping animation would keep a session alive
+> forever.
+
+All three numbers live in config so they can be dropped to seconds while testing the
+reconnect flow, and restored afterwards.
+
+### 7.3 Reconnect
+
+Any socket close raises a blocking overlay with a single **RECONNECT** button. No silent
+retry storm; the player asks for it. (The retry count is a config value starting at `0`, so
+adding two silent retries later for wifi blips is one number, not a rewrite.)
+
+On reconnect the player is returned to the **slot's idle screen with a fresh session** —
+not to a half-played presentation. Resuming an interrupted animation across a dead
+connection is a lot of machinery for a moment nobody will miss.
+
+**But the money is never at risk**, and that is worth being precise about, because "session"
+means two different things:
+
+- The **connection session** is ephemeral. It dies with the socket. A fresh one is free.
+- The **player's state** — balance, round records — is not part of it. It lives on the
+  server and survives every disconnect.
+
+### 7.4 The round — settle before you send
+
+Every spin creates a round record that goes `OPEN → SETTLED`. The server debits the bet,
+rolls the offsets, evaluates, credits the win, and marks the round settled — **all before
+the result message is sent.**
+
+```mermaid
+sequenceDiagram
+    participant C as client
+    participant P as platform service
+    participant S as slot service
+    C->>P: spin { clientRoundId, betLevel }
+    P->>P: is this clientRoundId already known?
+    Note over P: yes → return the stored result, do not spin again
+    P->>P: open round · debit bet
+    P->>S: spin { reelset, paytable, paylines, totalBet }
+    S-->>P: reelStops · totalWin · events
+    P->>P: credit win · SETTLE round
+    P-->>C: SpinResult
+    Note over C: the reels have been spinning since the press;<br/>this only decides where they stop
+```
+
+So a connection that dies mid-spin cannot cost or gain the player a coin. The balance already
+reflects whatever happened; the player may miss the animation, never the money.
+
+And the piece that makes retries safe: **the client generates a `clientRoundId` (UUID) per
+spin.** If the server sees the same one twice — a retry after a flaky send — it returns the
+existing result instead of spinning again. That one field is what stands between the player
+and a double debit, and it costs nothing on day one.
+
+### 7.5 The balance is a prediction on the client and a fact on the server
+
+The player presses spin and the balance in the top bar drops by the bet **immediately**, before
+any server has been heard from. That is right — a top bar that waits for a round trip feels dead.
+
+But the number the client shows is a **prediction, not a decision**. Every server message
+overwrites it wholesale. The client never computes a balance it then keeps; it displays a guess
+that is always replaced by an authority.
+
+That distinction is invisible in the happy case and decisive in one specific failure:
+
+> **The client cannot tell "my request never arrived" from "my request arrived and the reply was
+> lost."** Both look identical from the browser: silence. In the first case nothing happened. In
+> the second the round exists — the bet was taken, the offsets were rolled, the round was settled
+> — and the player has already won or lost without knowing it.
+
+So on failure the client **asks**. It never reverts on its own.
+
+```
+                     ┌─ revert to the pre-spin balance   ← a guess. Wrong exactly
+  request failed ────┤                                      when the round did happen.
+                     └─ ask the server what the balance is  ← never wrong.
+```
+
+Reverting and asking look the same when nothing happened. They differ only in the case that costs
+a player money, which is the only case worth designing for.
+
+### 7.6 What happens when a spin fails
+
+Two scenarios that look alike from the outside and behave completely differently.
+
+**(a) The connection is already known to be down.** The socket died, the connection machine has
+left `READY`, the reconnect overlay is up and the spin button is disabled. Pressing it does
+nothing — the state machine ignores the event. **No deduction, no request, nothing to recover.**
+This is most of what people mean by "no internet", and it needs no special handling at all.
+
+**(b) The connection looked fine and the request died in flight.** The only ambiguous case, and
+the only one with recovery logic. After **8 seconds** with no answer the client fires
+`REQUEST_FAILED`, which raises the overlay, **cancels autoplay**, and moves the machine to
+`ERROR`. The reels are still spinning behind the overlay — which is honest, because the round
+genuinely is unresolved.
+
+Recovery asks a precise question rather than guessing, because every spin carries its own id:
+
+```
+RECOVERING → "what is the state of round <clientRoundId>?"
+
+  → { state: "SETTLED", result, balanceAfterBet, balance }
+        the spin did happen. Land the reels on those offsets, play the presentation,
+        show that balance.  → STOPPING
+
+  → { state: "UNKNOWN", balance }
+        it never reached the server. Snap the reels back to the previous grid,
+        show that balance.  → IDLE
+```
+
+Note what falls out for free: **a dropped connection cannot cost a player a win.** If the round
+happened, they see it play out late instead of losing it. That is a better outcome than any
+rollback scheme, and it costs one endpoint.
+
+An 8-second timeout is a config value. Long enough that a slow mobile network recovers, short
+enough that nobody stares at spinning reels wondering whether the game is broken.
+
+---
+
+## 8. The maths
+
+### 8.1 Strips and reelsets
+
+A **reelset** is the five strips for one game mode. A **strip** belongs to one reel.
+`reelStrips.json` is keyed by set name — `{ "base": [ … ] }` — so a free-spins reelset later
+is a new key, not a new file format. Dragon Run has one reelset.
+
+All five strips are **30 symbols long** in v1. The code still uses `% n` **per reel**, so
+strips of different lengths work later without a rewrite — that is where volatility gets
+tuned, one reel at a time.
+
+**Reel 1 contains no `WILD`. Reels 2–5 each contain two.** See §8.3 for why this matters
+more than it looks.
+
+The strips are in [Appendix B](#appendix-b--the-reel-strips). No symbol repeats in adjacent
+positions, including across the wrap.
+
+### 8.2 The spin
+
+```
+n      = strip.length
+offset = rng(0, n - 1)
+
+row0 = strip[ offset      % n ]    ← top visible symbol
+row1 = strip[(offset + 1) % n ]
+row2 = strip[(offset + 2) % n ]
+```
+
+`reelStops: [5, 4, 7, 6, 2]` — five offsets, one per reel. **This array is the entire
+spin.** The same five numbers describe the same screen everywhere, forever.
+
+An offset is only meaningful next to its own reel: validate each against that reel's own
+`n`, never a shared constant.
+
+### 8.3 Scoring a line — exactly one reading
+
+`WILD` substitutes for any of the nine paying symbols and **never pays on its own.**
+
+```
+S   = grid[reel 0][ payline[0] ]           ← never WILD, because reel 1 has none
+run = leading count of cells matching (S or WILD), from reel 1 rightwards
+pay = run >= 3 ? paytable[S][run] × totalBet : 0
+```
+
+Because reel 1 has no wild, the symbol under the line on reel 1 **alone** determines what
+the line is a run of. There is exactly one candidate combination per line — never nine.
+
+This deletes a whole design question. Design brief rev 2 §6.2 debated whether a line should
+pay every combination it satisfies or only its best; with no wild on reel 1 there is only
+ever one, so the question does not arise, and every win stays checkable by hand.
+
+`totalWin` = the winning lines added up. A run that does not begin on reel 1 pays nothing.
+
+### 8.4 The paylines
+
+**50 fixed paylines**, five row indices each, **row 0 = top**, scored left to right. Line 1
+is the **middle** row, line 2 the top, line 3 the bottom — the standard convention, and a
+correction to design brief rev 2 §6.1.
+
+They are in [Appendix A](#appendix-a--the-50-paylines), transcribed from the owner's
+reference sheet with four corrections (line 4 was missing, 14 and 15 duplicated line 5,
+line 50 was ambiguous). Each of the fifteen grid cells is covered between 15 and 18 times.
+
+The overlay renderer draws whatever is in the array. **No line is ever hand-drawn.**
+
+**Validation at load (step 09):** 50 entries · all unique · five values each · every value
+in {0,1,2} · lines 1–3 are the three straight rows.
+
+> Note the check that must **not** be there: rev 2's placeholder set obeyed "adjacent reels
+> never differ by more than one row". Twenty of the real paylines break that — line 18 is
+> `[0,0,2,0,0]` — so that check would reject the owner's own sheet.
+
+### 8.5 The paytable
+
+Multipliers on the **whole total bet**, never amounts, never divided by the number of lines.
+
+| Symbol | 3 of a kind | 4 | 5 |
+|---|---|---|---|
+| `PIC1` | 8 | 20 | 50 |
+| `PIC2` `PIC3` `PIC4` | 5 | 12 | 30 |
+| `A` `K` `Q` `10` `9` | 2 | 5 | 15 |
+
+`paytable.json` writes out all **27 entries** per symbol even though rows repeat, so the
+evaluator reads `paytable[symbol][count]` and never knows some values are shared. Giving `Q`
+its own numbers later is a JSON edit, not a code change.
+
+Every multiplier is a whole number, so **every win is an exact integer and no rounding rule
+is needed anywhere.**
+
+One file, two readers: the evaluator and (later) the info screen read the same numbers, so
+they cannot disagree.
+
+### 8.6 RNG
+
+```ts
+interface Rng { nextInt(maxExclusive: number): number }
+```
+
+Production wraps Node's `crypto.randomInt` — a real CSPRNG, not `Math.random`. A
+`SeededRng` is injected in tests and in dev debug mode. Every round records the seed it
+used.
+
+That one indirection buys three things for about ten lines: reproducible spins for
+debugging, the forced-offsets flag, and the golden-hash test that makes phase 2's agent
+rebuilds safe.
+
+### 8.7 Debug mode
+
+Because a spin is five numbers, a dev-only `forcedOffsets` field on the spin request
+reproduces any spin exactly. Built at step 14; needed constantly from step 19 onward.
+
+---
+
+## 9. Money and the wallet
+
+### 9.1 Units
+
+**Whole coins. Plain JavaScript integers. No decimals, no `BigInt`.**
+
+JavaScript is exact for integers only up to `Number.MAX_SAFE_INTEGER = 9,007,199,254,740,991`.
+Whole coins keep the working range far below that. Had money carried cents, the safe ceiling
+would have dropped by 100× and the game would have worked all through testing before quietly
+rounding wrong at the top.
+
+### 9.2 The win
+
+```
+lineWin  = paytable[symbol][count] × totalBet
+totalWin = sum of every winning line
+```
+
+Each winning line pays a multiplier on the **whole** bet. There is no division by 50.
+Bet levels therefore have no divisibility constraint and can be any values.
+
+### 9.3 The ceiling assertion — live in part 1
+
+Because part 1 has a real maximum bet, this assertion is not deferred:
+
+```
+maxBet × maxTotalMultiplier  <  9,007,199,254,740,991
+
+maxTotalMultiplier = 50 lines × 50 (PIC1 five of a kind) = 2,500
+→ maxBet must be under  3,602,879,701,896   (≈ 3.6 trillion)
+```
+
+Computed from `paytable.json` and `betLevels.json` at math-module load, and it **fails the
+service at startup** rather than paying a wrong number later. The day someone adds a bigger
+multiplier or a bigger bet level, the game refuses to start.
+
+(The true maximum is far lower — fifty overlapping paylines cannot all land five of a kind
+on fifteen cells — but the theoretical bound is the safe one to assert.)
+
+### 9.4 The wallet in part 1
+
+Real, but not persistent:
+
+- `betLevels.json` holds a placeholder ladder. Working `−` / `+` stepper.
+- The **platform service session** owns the balance. Spins debit the bet; wins credit
+  `totalWin`.
+- **A new session starts with the default bankroll.** There is no profile, no login and no
+  database, so "session ends" and "bankroll resets" are the same event.
+
+That is why part 1 needs no database at all — and why part 2 is interesting: persistence is
+the moment the balance has to *survive* something.
+
+Proposed starting values, all trivially editable:
+
+```json
+{ "default": 50000000,
+  "levels": [1000, 5000, 20000, 100000, 500000, 2000000],
+  "defaultLevel": 2 }
+```
+
+### 9.5 Display — full separators, everywhere
+
+**Comma separators at every magnitude. No abbreviation anywhere in the game.** `10,000,000`, not
+`10M`. One formatter, used by the balance, the bet value and the win box alike.
+
+The reason is debugging: an abbreviated number hides the difference between a good win and a great
+one, and it hides an off-by-a-factor-of-ten bug completely. It is also better for players — a
+comma-separated number is a number, and `12.4T` is a label.
+
+- The longest string the balance can ever hold is `100,000,000,000,000` — **19 characters.** It
+  does not fit the 250 × 52 pill at full type size, so `fitText` reduces it (to roughly 17px from
+  20px) rather than growing the pill. Everything below about 100 billion fits at full size. That
+  is the no-stretch rule working as designed, not a problem.
+- Tabular (fixed-width) figures for anything that counts, or the digits visibly jitter.
+- Never call the formatter inside the ticker. Format on change; cache the string.
+
+### 9.6 The counters — one clock for the money
+
+Money moving is animated. Money already moved is not.
+
+```ts
+rollup: { credit: 500, debit: 250 },   // ms, both scaled by turbo
+flash:  { credit: 500, debit: 250 },   // a flash always matches its own rollup
+```
+
+- **Debit** — 250 ms count down on the balance, with a quick neutral pop on the pill. Short on
+  purpose: the bet leaving is not an event, and the player's eye is on the reels anyway.
+- **Credit** — 500 ms count up, with a gold glow on the pill lasting exactly as long as the number
+  moves. The eye is drawn to the balance for precisely the duration of the change and not one
+  frame longer.
+- **The win box and the balance roll together.** They are showing the same money. If the win box
+  counts 0 → 160,000, the balance counts up by the same 160,000, starting and finishing on the
+  same clock inside Stage A (§11.2).
+
+Three rules the counter needs regardless of the numbers:
+
+1. **It animates toward a target, and the target is always the latest server number.** It never
+   accumulates deltas — rounding and interruptions make an accumulator drift away from reality.
+2. **It is interruptible, never queued.** A new value arriving mid-rollup jumps to the current
+   target and starts the new one. Queueing is how a balance display ends up three spins behind
+   what the player actually has.
+3. **Ease over a fixed duration; never add a fixed amount per frame.** A 100T win at a fixed
+   increment would take an hour.
+
+---
+
+## 10. The state machines
+
+Four small machines, not one big one. Each answers a different question, and keeping them
+apart is what stops states multiplying.
+
+| Machine | Question it answers | Lives in |
+|---|---|---|
+| **Spin FSM** | what is the round doing? | `core/fsm/` |
+| **Button intents** | what did the player mean by that press? | input layer |
+| **Autoplay** | should another spin start? | a small controller |
+| **Connection** (part 2) | can we talk to the server? | `core/net/` |
+
+### 10.1 The spin FSM — the authoritative definition
+
+```ts
+export const transitions = {
+  IDLE:       { SPIN_PRESSED: 'SPINNING' },
+  SPINNING:   { STOP_PRESSED:   'SPINNING',       // legal here, but changes no state
+                READY_TO_STOP:  'STOPPING',
+                REQUEST_FAILED: 'ERROR' },
+  STOPPING:   { REELS_LANDED: 'EVALUATING' },
+  EVALUATING: { WINS_FOUND: 'PRESENTING', NO_WINS: 'IDLE' },
+  PRESENTING: { SPIN_PRESSED: 'SPINNING', PRESENTATION_DONE: 'IDLE' },
+  ERROR:      { RECOVER: 'RECOVERING' },
+  RECOVERING: { RESULT_FOUND: 'STOPPING', NO_ROUND: 'IDLE' },
+} as const
+```
+
+**Seven states. `SPIN_REQUESTED` does not exist**, and its absence is the most important thing in
+this table.
+
+### 10.1.1 The reels start on the press, not on the result
+
+Design brief rev 2 had `IDLE → SPIN_REQUESTED → (result arrives) → SPINNING`, which means that on a
+slow network the player presses spin and *nothing moves*. That is the single worst thing a slot can
+do, and it is why the state is gone.
+
+**The reels start turning the instant the button is pressed and spin indefinitely. The result does
+not start the spin — it only decides where the reels stop.** There was never a moment where nothing
+should be happening on screen, so there should never have been a state for it.
+
+Three consequences worth naming:
+
+**`READY_TO_STOP` fires when two conditions are both true** — the minimum spin time has elapsed
+*and* the result has arrived. Whichever happens second fires it. One event replaces the old
+two-step dance.
+
+**The minimum spin time is the network budget.** At 1,400 ms, a server answering in 60 ms and one
+answering in 900 ms produce an *identical* spin. The player only ever sees extra spin time if the
+server is slower than 1.4 seconds. That is the whole trick, and it is why this design is universal.
+
+**`STOP_PRESSED` is a self-transition** — legal in `SPINNING`, changing no state. It sets
+`wantsStop`, which drops the minimum-time requirement so the reels slam the moment the result
+lands, and it immediately puts the button into a disabled/pressed visual state. If the player mashes
+STOP before the server has answered, the reels keep turning until it does. They must: **you cannot
+stop reels when you do not yet know where they stop.** The disabled button is the feedback that
+says *your press registered, we are waiting on something*, which beats a live-looking button that
+does nothing.
+
+Three rows are also new relative to rev 2, and each is earned:
+
+- **`PRESENTING: SPIN_PRESSED`** — the payline cycle loops until the player spins again (§11.2), so
+  `PRESENTING` no longer ends by itself in manual play.
+- **`ERROR` / `RECOVERING`** — there is a real server now, and it can fail to answer. In part 1
+  these fire on a timed-out HTTP request; in part 2 they also carry reconnect and round resume.
+- **`RECOVERING: RESULT_FOUND → STOPPING`** — a recovered round lands the reels on its real offsets
+  rather than re-spinning, because the spin already happened (§7.6).
+
+Keeping this as a **table rather than a pile of `if`s** means the game's legal moves read in
+ten seconds, and free spins later is adding rows.
+
+### 10.2 The rule that kills a whole bug class
+
+```ts
+send(event) {
+  const next = transitions[this.state]?.[event]
+  if (!next) {
+    console.debug(`[fsm] ignored ${event} in ${this.state}`)
+    return false            // illegal events are IGNORED, not thrown
+  }
+  …
+}
+```
+
+Hammer the spin button during `STOPPING` and nothing happens, because `STOPPING` has no
+`SPIN_PRESSED` row. Double spins and stop-during-evaluate die here rather than in five
+scattered guard clauses.
+
+Two disciplines that make it hold: **nothing outside the machine assigns `state`** —
+everything calls `send` — and **entering a state starts the work; the work reports back with
+an event.** The machine never polls.
+
+### 10.3 Every button's enabled state derives from the machine
+
+```ts
+fsm.onChange((to) => {
+  ui.setEnabled({
+    spin: to === 'IDLE' || to === 'SPINNING' || to === 'PRESENTING',
+    bet:  to === 'IDLE' || to === 'PRESENTING',
+  })
+})
+```
+
+And in part 2, gated additionally on the connection machine being `READY`.
+
+### 10.4 Button intents
+
+| Gesture | Intent |
+|---|---|
+| tap in `IDLE` or `PRESENTING` | `SPIN_PRESSED` — reels start immediately |
+| tap in `SPINNING` | `STOP_PRESSED` — button goes disabled, reels stop as soon as the result lands |
+| tap in `SPINNING` again | ignored; the button is already disabled |
+| hold 600 ms in `IDLE` | autoplay on |
+| tap during autoplay | autoplay stops after the current spin |
+
+- **A hold is invisible** unless the pill shows a fill sweeping across it while held.
+- On touch, a long press opens the browser context menu unless you use **pointer events**
+  and cancel it. Do not build this with a `click` listener.
+- **Autoplay is not a state.** It is a small controller that fires `SPIN_PRESSED` whenever
+  the machine returns to `IDLE`. It **cancels itself on `REQUEST_FAILED`** — otherwise it keeps
+  firing spins into a dead connection and piles up unresolved rounds.
+
+### 10.5 What becomes a state later, and what never does
+
+- **Real future states:** `FREE_SPINS_INTRO`, `FREE_SPINS_OUTRO`, `BONUS_PICK`.
+- **Never states — flags or context:** turbo, anticipation, sound on/off, big-win banners
+  (a phase inside `PRESENTING`).
+- **Never states — separate machines:** autoplay, button intents, asset loading, the
+  connection, open overlays.
+- **Free spins reuses the same states.** Only context changes:
+  `{ mode: 'base'|'free', spinsLeft: 0, multiplier: 1 }`. Six states, not forty.
+
+### 10.6 Debug overlay
+
+A corner overlay showing the current state and the last ten transitions. Ten minutes of
+work at step 17; turns every future *"why didn't it spin?"* into something you can just look
+at.
+
+**XState is not used.** Sixty hand-written lines are readable and debuggable, and its
+actors, guards and services would sit between the owner and the concept he is learning.
+
+---
+
+## 11. Presentation and timing
+
+### 11.1 Reel stops — three behaviours
+
+| Situation | Reels stop | Total |
+|---|---|---|
+| Normal spin runs its course | one by one, left to right | ~3.5 s |
+| Turbo spin runs its course | one by one, left to right | ~2.5 s |
+| Player presses **STOP** | **all five together**, after a short settle | ~0.2 s |
+
+**Turbo is a pure time scale** on the normal profile — the stagger stays proportional and
+the stop order is unchanged. The simultaneous stop belongs to the STOP *intent*, not to
+turbo.
+
+> **Pressing STOP does not change the outcome.** The five offsets were decided by the server
+> the moment the spin was requested. STOP only shortens the animation on the way to a result
+> that already exists. If STOP could change anything, the client would be deciding money.
+
+### 11.2 Win presentation — two stages
+
+**Stage A — all at once, 900 ms.** Every icon participating in any winning line lights up
+simultaneously. The win box counts 0 → `totalWin` and the top bar balance counts up by the same
+amount, **on the same 500 ms clock**, then 400 ms of the icons holding lit before the cycle
+begins. The player instantly sees the scale of the hit and how many lines were involved, and the
+money finishes moving before the eye is asked to move on.
+
+**Stage B — one line at a time, looping forever** until the player presses spin.
+
+No new payload fields are needed: Stage A is the **union of the `cells` arrays** across all
+`lineWin` events, and Stage B is those events played in sequence. The presentation still
+imports nothing from the maths.
+
+**In autoplay there is no Stage B.** Stage A plays, the total shows, `PRESENTATION_DONE`
+fires, and the next spin begins. Otherwise autoplay would stop forever on the first win.
+
+**When `totalWin` is 0** the machine goes `EVALUATING → IDLE` and the win box shows a
+rotating loss message — `GOOD LUCK` / `SPIN AGAIN` / `KEEP GOING` / `GOOD LUCK NEXT SPIN`.
+Loss messages must not promise a win is coming; the maths does not owe the player one.
+
+### 11.3 Timing config
+
+Every number below lives in one config object and gets tuned by playing, not by arguing.
+
+```ts
+timing: {
+  timeScale:  { normal: 1.0, turbo: 0.71 },   // 3.5 s → 2.5 s
+  spinUp:      250,     // ms to reach full speed
+  minSpin:    1400,     // ms before reel 1 may land — also the network budget
+  reelStagger: 500,     // ms between consecutive reels landing
+  stopEase:    350,     // ms of ease-out with a small overshoot
+  slamSettle:  200,     // STOP pressed: all five land together
+  stageA:      900,     // all winning icons lit: 500 rolling + 400 holding
+  stageB:      900,     // per line, loops
+  autoPause:   600,     // after stage A in autoplay, before the next spin
+
+  rollup: { credit: 500, debit: 250 },   // the money counters
+  flash:  { credit: 500, debit: 250 },   // a flash always matches its own rollup
+
+  spinTimeout: 8000,    // no answer by here → REQUEST_FAILED → ERROR
+}
+```
+
+Motion is `y += speed × delta` on `app.ticker`, **not** wall-clock tweens — which is exactly
+what lets turbo be a single multiplier. Turbo must shorten `PRESENTING` and the counters too, or
+fast spins still feel slow.
+
+`spinTimeout` is the one number here that is not about feel. Everything else gets tuned by playing.
+
+### 11.4 Reel rendering
+
+The reel is **not** a tall scrolling image.
+
+- A **masked container** per reel with a pool of **7 sprites**: 3 visible, 2 buffer rows
+  above, 2 below. The buffers mean the mask never reveals an empty cell.
+- The sprite leaving the bottom moves to the top and **swaps its texture**. Nothing is
+  created or destroyed while spinning.
+- For motion blur, **pre-render blurred symbol variants into the atlas.** Do not run a blur
+  filter on five containers every frame.
+- One atlas for symbols, separate ones for UI and background — from the start.
+
+---
+
+## 12. The contracts
+
+Shared types live in `packages/contracts` and are imported by client and both services, so
+a change breaks compilation rather than production.
+
+### 12.1 `SlotConfig` — sent once, on entering a slot
+
+```ts
+{
+  schemaVersion: 1,
+  gameId: "dragon-run",
+  grid: { reels: 5, rows: 3 },
+  reelset: { base: [ ["PIC3","PIC2", …], … ] },   // 5 strips
+  paylines: [[1,1,1,1,1], [0,0,0,0,0], … ],       // 50
+  paytable: { PIC1: { "3":8, "4":20, "5":50 }, … },
+  symbols:  ["PIC1","PIC2","PIC3","PIC4","A","K","Q","10","9","WILD"],
+  betLevels: [1000, 5000, 20000, 100000, 500000, 2000000],
+  defaultLevel: 2,
+  balance: 50000000,
+}
+```
+
+### 12.2 `SpinResult`
+
+```ts
+{
+  schemaVersion: 1,
+  roundId: "r_01J…",
+  reelStops: [5, 4, 7, 6, 2],
+  totalWin: 1200000,
+
+  balanceAfterBet: 51180000,   // the reconciliation point — see below
+  balance:         52380000,   // final: after the bet AND the win
+
+  events: [
+    { type: "lineWin", line: 7, symbol: "PIC1", count: 3, mult: 8,
+      cells: [[0,1],[1,1],[2,1]],          // [reel, row]
+      win: 800000 },
+    // one per winning line
+  ]
+}
+```
+
+`events` is an **ordered list of things that happened.** Every question the presentation
+could ask is already answered: which line, which symbol, how many, which cells to light up,
+how much it paid.
+
+**Two balances, and why.** The client already predicted `balanceAfterBet` when the player pressed
+spin (§7.5). When the result arrives it *snaps* to the server's value — normally invisible, because
+the two are identical — and then rolls up to `balance` during Stage A. So the client displays two
+authoritative numbers in sequence and performs **no arithmetic on money at all.**
+
+`balanceAfterBet` is a reconciliation point, not failure handling: it is how the server answers
+*"was your prediction right?"* In phase 1 part 1 it can never differ — one session, one wallet,
+one place spending money. It earns its keep in part 2, when a persisted profile means a balance can
+change between spins for reasons this client did not cause. It is in the payload now only because
+adding a field to a contract that already has live consumers is the miserable kind of change.
+
+**`schemaVersion` from the very first payload**, for the same reason.
+
+### 12.3 The hard rule
+
+**The presentation layer never opens the paytable, the strips or the payline table. It
+renders the payload.**
+
+The acceptance test for step 19: *deleting every paytable import from the presentation
+folder breaks nothing, because there wasn't one.*
+
+### 12.4 Event dispatch
+
+The kernel plays the event types every slot has — `lineWin`, reel stops, rollup — and hands
+anything it does not recognise to the current game's handler registry.
+
+- **In development,** an unhandled event **throws.** A mistyped event name must not become a
+  feature that silently does nothing.
+- **In production,** it is logged and ignored, so a payload from a newer server cannot break
+  an older client.
+
+This is what makes features additive: a new feature adds an event type and a handler in one
+game package, and the kernel is not edited at all.
+
+### 12.5 The manifest
+
+`games/dragon-run/manifest.json` declares **what the slot is**, not which files it uses:
+
+```json
+{
+  "manifestVersion": 1,
+  "id": "dragon-run",
+  "name": "Dragon Run",
+  "grid":   { "reels": 5, "rows": 3 },
+  "canvas": { "w": 1180, "h": 800 },
+  "reel": "classic",
+  "bar":  "classic",
+  "features": [],
+  "math": "math/v1",
+  "assets": {
+    "critical": ["assets/v1/symbols.atlas.json", "assets/v1/frame.png", "assets/v1/bg.jpg"],
+    "deferred": []
+  }
+}
+```
+
+Six rules that keep this healthy:
+
+1. **Roles, not files.** The manifest says what the slot *is*; paths derive from that.
+2. **Map, not path.** `registry.ts` is a flat map of static imports, so the bundler sees
+   every module and a typo fails at build time. Never `import("../reels/" + name)`.
+3. **Fail loudly.** `"reel": "classc"` throws *unknown reel "classc"; known: classic* — it
+   never silently falls back to a default.
+4. **Two asset lanes.** Critical blocks the loading bar; deferred arrives after the first
+   spin is possible.
+5. **Never a program.** Names, numbers and lists only. The moment the manifest wants an
+   `if`, that logic belongs in the slot's code file.
+6. **Version it.** `manifestVersion: 1` from the very first one.
+
+---
+
+## 13. Build order — phase 1 part 1
+
+One step per session. Every step ends with something the owner can break on purpose.
+
+| # | Step | What gets built | What you learn | Done when |
+|---|---|---|---|---|
+| **00** | Monorepo skeleton | git, pnpm workspaces, TS config, the tier lint rule, `docs/decisions.md`, and the `assets-pack/` trees moved into `client/public/assets/` and `games/dragon-run/assets/`. No app yet. | Why the folders are shaped this way; what a workspace is | `pnpm -r build` passes, and a deliberate import of a game from **any** shared package — kernel, `packages/*` or `services/*` — **fails** the lint |
+| **01** | Client boots | Vite + TS + Pixi. One centred rectangle, crisp on high-DPI, surviving a resize. | `Application`, `stage`, `ticker`; how the dev server finds files | The rectangle stays centred and sharp at any window size |
+| **02** | The top bar | `TopBarModel` + `TopBarController` + `TopBarDomView`, standing alone on the lobby page. | Why a model is separated from its view before there are two views | Balance and level render from the model; `home` is disabled because the route says so, not a flag |
+| **03** | The lobby | MOST POPULAR row, dashed reserved rows, reserved 86px bottom bar. Plain DOM. **No Pixi imported.** | That "inert" is a state you build, not a feature you leave out | Profile and store log a click; the layout holds at narrow widths |
+| **04** | Platform service · catalog | `POST /session/open`, `GET /games`. The lobby renders tiles from the response. | What the platform service is for; the first real HTTP boundary | Adding a game to the server catalog makes a second tile appear with **no client change** |
+| **05** | Tile and routing | Clicking a tile routes to the game with the id in the URL. Screen teardown hook. | Config-as-data: game #2 is one more object, not new markup | Back and forward navigation work; the URL is shareable |
+| **06** | Game shell | Pixi boots: background, reel frame outline, bottom bar, win box reading `PRESS SPIN TO PLAY`. | Scene lifecycle and **teardown** — removing ticker listeners, destroying textures | Entering and leaving ten times grows no memory and doubles no listeners |
+| **07** | Layout config | 1180 × 800, scale-to-fit with letterbox, every rectangle from the design brief §3 in one object. | Why coordinates never get sprinkled through files | Correct on a laptop, a wide monitor and a narrow window; reserved regions still empty |
+| **08** | Top bar, second view | `TopBarPixiView`. Same model, same controller, now on the game screen with `home` live. | What the MVC split just bought you | The bar looks identical on both screens; changing one layout number moves both |
+| **09** | The math data | All six JSON files under `games/dragon-run/math/`, plus a schema validation script. No game code. | Every number in the game, and why it is that number | You can explain every value; the validator rejects a wild planted in strip 1 |
+| **10** | The math engine | `packages/math-engine`: `window()`, `readLine()`, `evaluateSpin()`. Pure. Unit tested. | The whole of §8. A pure function is testable with nothing running | Hand-worked grids match the tests, including every wild-substitution case |
+| **11** | Slot service · config | `GET /slot/dragon-run/config` assembles `SlotConfig` from `math/`. | What a stateless service is; why the maths lives server-side | Editing a JSON file and restarting changes what the endpoint returns |
+| **12** | The slot model | Entering the game fetches the config into `SlotModel`; leaving destroys it. | Why the client holds no maths files | Enter and leave ten times; nothing survives, nothing leaks |
+| **13** | Static reels | The 3×5 grid drawn from the model's reelset at hand-typed offsets. Masked container, 7-sprite pool, placeholder atlas. | Atlas loading, masking and pooling — while it is standing still | Typing `[5,4,7,6,2]` puts exactly the symbols you can trace by hand in the strips |
+| **14** | Slot service · spin | `POST /spin`: RNG rolls offsets, engine evaluates, full `SpinResult` returns. Round record, `clientRoundId` idempotency, `GET /round?clientRoundId=` for recovery, dev-only forced offsets. | The round lifecycle, and why settling precedes sending | A `curl` result can be verified by hand; sending the same `clientRoundId` twice returns the same result and debits once |
+| **15** | The seam | `SpinSource` + `HttpSpinSource`, a temporary spin button, reels jump instantly to the offsets. No animation. | Why the transport lives behind an interface | The grid on screen always matches the payload that produced it |
+| **16** | Spin motion | Accelerate, blur, stagger left to right, ease-out with a small overshoot. | Delta-time animation on the ticker — which is what lets turbo be one multiplier | The landed grid always matches the result logged before the spin started |
+| **17** | The spin FSM | §10 as three real files — seven states, no `SPIN_REQUESTED`. Reels start on the press; `READY_TO_STOP` waits for the result. Button enabling derived from the machine, plus the debug overlay. | Why an illegal event is ignored rather than thrown; why the minimum spin time is a network budget | Hammering spin produces exactly one spin; adding a 3 s artificial server delay changes nothing the player can see |
+| **18** | Intents, turbo, stop | Tap / tap-again / hold, label `SPIN → STOP → AUTO`, fill sweep, turbo as a time scale, STOP as a simultaneous slam that disables the button while it waits. | Separating input intent from game state — two small machines talking | A long press never opens a context menu on touch; pressing STOP before the result arrives disables the button and the reels keep turning until it lands |
+| **19** | Reading the wins | Total in the win box; one static overlay drawn from a `lineWin` event's `cells`. No cycling. | That the presentation imports nothing from the maths | Deleting every paytable import from the presentation folder breaks nothing, because there wasn't one |
+| **20** | Win presentation | Stage A, Stage B looping, the autoplay variant, turbo scaling, loss messages. | How much of the feel comes from the rollup and the line cycle rather than the maths | Turbo shortens the whole presentation; autoplay never gets stuck on a win |
+| **21** | Money on screen | One formatter with full comma separators everywhere, `fitText` shrinking to the box, tabular figures, the credit/debit counters and their flashes. | Everything in §9.5 and §9.6 — why the box never grows and the counter never queues | `100,000,000,000,000` shrinks inside the pill without reflowing the bar; a second win arriving mid-rollup jumps to the target instead of queueing |
+| **22** | Bet ladder and wallet | Working stepper, optimistic client debit on the press, server-side debit and credit, session default bankroll, the §9.3 ceiling assertion. | Where money is allowed to be decided, and why the client's number is a prediction | 100 autospins leave the balance exactly where the arithmetic says; raising `maxBet` past the ceiling refuses to start the service |
+| **23** | Failure and recovery | The 8 s spin timeout, `ERROR` and `RECOVERING`, the round-state query, autoplay cancelling itself, and the ask-don't-revert balance rule. | Why the client can never tell a lost request from a lost reply, and what to do about it | Killing the service mid-spin and restarting it resolves correctly both ways: a settled round plays out late, an unknown round returns the balance untouched |
+| **24** | Golden test + deploy shape | Seeded 100k-spin hash committed; slot service packaged as a Lambda handler while still running locally via `pnpm deploy`. | Why a pure function collapses a whole slot into one hash | Changing reel code moves the hash; changing easing does not |
+
+---
+
+## 14. Build order — phase 1 part 2
+
+Begins only when the owner says part 1 is finished.
+
+| # | Step | What gets built | Done when |
+|---|---|---|---|
+| **25** | WebSocket transport | One site-wide socket opened at the lobby, carrying lobby and slot traffic. `SocketSpinSource` replaces `HttpSpinSource`. | The swap touches one file and nothing above the seam changes |
+| **26** | Liveness | Heartbeat (15 s / 30 s), idle timeout (5 min, reset only by player input), connection state machine, blocking reconnect overlay. | A looping payline presentation still expires the session after 5 minutes |
+| **27** | Resume | Round resume on reconnect, the step-23 recovery path carried onto the socket, fresh slot idle screen with the balance already correct. | Killing the server mid-spin and reconnecting leaves the balance exactly right |
+| **28** | Persistence | A real database behind the existing `Repository` interfaces. Sessions, rounds, balances survive a restart. | Swapping the implementation changes no calling code |
+| **29** | Profile and real bets | Player identity, persistent bankroll, the real bet ladder replacing the placeholder values. | The balance survives closing the browser |
+| **30** | Docker Compose | Both services plus the database, one command. | A fresh clone runs the whole stack with no manual setup |
+
+**Storage is behind an interface from step 04**, with an in-memory implementation, precisely
+so step 28 is one new class and no changes anywhere else — the same trick as `SpinSource`
+and `Rng`. That is how the database decision gets deferred without blocking anything.
+
+---
+
+## 15. Phase 2 — the agent system
+
+Not started until the owner says so. Recorded here so phase 1 builds *into* it.
+
+### 15.1 What carries over
+
+Everything structural. The eight-agent roster maps onto this repository through the
+[ownership map](#ownership-map) — every agent gets a set of path prefixes, and
+`git diff --name-only` says whether it stayed inside them.
+
+### 15.2 What must be adapted from *Eight Agents, One Slot*
+
+| The doc says | Why it does not fit | What replaces it |
+|---|---|---|
+| One repo per slot, top-level `math/ server/ client/` | Several games share one repo; a game is a vertical slice | The [ownership map](#ownership-map), prefixes not top-level folders |
+| `gate.sh` fails a diff spanning two top-level folders | `games/dragon-run/` legitimately holds four owners' work | A prefix → owner lookup; a violation is a diff touching more than one owner |
+| `math/math-spec.json` as the single maths contract | The maths is already six files plus a manifest | `math-spec.json` becomes the RTP/simulation contract; the six data files stay as they are |
+| The RTP gate blocks any ticket touching `math/` | There is no RTP target in phase 1 | The gate activates only for games whose `math-spec.json` declares `target_rtp` |
+| Its step 3 — test a role file against an existing game | There was no existing game | Dragon Run is now that game |
+| Its step 5 — a two-agent huddle finds a spec/engine mismatch | Same | Run it against Dragon Run's real maths |
+
+### 15.3 What phase 2 adds that phase 1 does not have
+
+RTP targets and tolerance · the reel-strip simulation that proves them · a second slot ·
+Tier 2 capability packages extracted from what the two slots genuinely share · AWS
+deployment · Jira and Confluence (or a markdown board first — undecided, and deliberately
+so).
+
+### 15.4 The rule that does not change
+
+Every agent action is explained to the owner, in the same detail as phase 1. The point of
+phase 2 is to learn how the agent system works — not to stop watching.
+
+---
+
+## 16. Phase 3 — automation
+
+Scheduled RTP regressions across every published slot. Tickets opened automatically from CI
+failures. A durable system of record. Staged rollout with a kill switch.
+
+**Deliberately undesigned.** Automating coordination before the coordination works with a
+human present is how you end up rebuilding it twice.
+
+---
+
+## 17. Deferred, and why
+
+Everything below is deliberately absent, not forgotten. Each has a phase.
+
+| Deferred | To |
+|---|---|
+| RTP, volatility, hit frequency, the simulation | phase 2 — needs the mathematician agent. Target: **not more than 94–95%** over millions of spins |
+| Free spins · scatter · bonus symbol · expanding or sticky wild · hold & respin | phase 2+ (a second reelset key already exists for it) |
+| Jackpot mechanics | later — **display space is reserved now** so adding the meter moves nothing |
+| The paytable / info screen | phase 1 part 2+ — the `i` button is drawn and logs a click |
+| Sound | phase 1 part 2+ — a silent slot feels dead, so it comes early in the deferred list |
+| The hamburger menu, the lobby bottom bar | later — space reserved |
+| Level and XP progression, the store | later — drawn, inert |
+| Portrait layout | later |
+| Database, profile, persistent bankroll | phase 1 part 2 |
+| AWS deployment | phase 2 |
+| Tier 2 capability packages | slot #2 — one example is never enough to design an interface from |
+| A `Feature` interface, hook lists, plugin lifecycle, CI matrix, staged rollout | not before two real features exist to compare |
+
+---
+
+## 18. Quick reference
+
+```
+Platform          Royal Fortune Slots        First slot   Dragon Run (dragon-run)
+Repo              one monorepo, pnpm workspaces
+Stack             TypeScript everywhere · Vite + Pixi.js client · Node services
+
+Canvas            1180 × 800 logical, scale-to-fit + letterbox
+Grid              3 rows × 5 reels
+Symbol cell       178 × 180, 6px gap    (art at 180×180 / 360×360 @2x)
+Reel frame        936 × 574 at (94, 134)
+Column centres x  194 · 378 · 562 · 746 · 930
+Row centres y     235 · 421 · 607
+Top bar           1180 × 66 at (0, 0)        both screens, shared model + controller
+Bottom bar        1180 × 78 at (0, 722)      game only
+
+Symbols           PIC1–4 · A K Q 10 9 · WILD (substitute only, never pays)
+Strips            5 × 30.  NO WILD IN REEL 1.  Reels 2–5 hold two each.
+Paylines          50 fixed · row 0 = top · line 1 = MIDDLE row · scored left to right
+Line reading      reel 1's symbol decides the line; exactly one combination per line
+Line win          paytable[symbol][count] × TOTAL bet    (never bet ÷ 50)
+Money             whole coins, plain integers · maxBet must stay under 3.6 trillion
+Wallet (part 1)   real debit/credit on the server session · resets to default each session
+
+Spin              5 offsets, one per reel; offset = index of the TOP visible symbol
+Window            strip[o % n], strip[(o+1) % n], strip[(o+2) % n]
+Who decides       THE SERVER. The client renders a payload and never scores a line.
+Payload           { schemaVersion, roundId, reelStops, totalWin,
+                    balanceAfterBet, balance, events[] }
+Idempotency       client sends a clientRoundId UUID; a repeat returns the stored result
+
+States            IDLE → SPINNING → STOPPING → EVALUATING → PRESENTING → IDLE
+                  plus ERROR / RECOVERING.  SEVEN states; no SPIN_REQUESTED.
+                  Illegal events are ignored, never thrown.
+Reels start       ON THE PRESS.  The result only decides where they stop.
+READY_TO_STOP     fires when minSpin has elapsed AND the result has arrived
+minSpin           1400 ms — doubles as the network budget
+Spin button       tap = spin · tap again = stop (button disables, reels keep turning
+                  until the result lands) · hold 600 ms = auto
+Reel stops        normal & turbo: one by one (3.5 s / 2.5 s) · STOP: all five together
+Turbo             a pure time scale, including on the presentation and the counters
+Presentation      Stage A 900 ms — all winning icons + both counters on one 500 ms clock
+                  Stage B one line at a time, LOOPS until spin is pressed
+                  Autoplay plays Stage A only.
+
+Balance           client shows a PREDICTION on the press; every server number overwrites it
+On failure        ASK the server, never revert.  8 s timeout → ERROR → RECOVERING
+Recovery          query the clientRoundId: SETTLED → land and play it out
+                                           UNKNOWN → snap back, balance from the server
+Counters          credit 500 ms (gold glow) · debit 250 ms (quick pop) · both flash for
+                  exactly their own duration · target-based, interruptible, never queued
+Numbers           full comma separators everywhere.  No abbreviation anywhere.
+                  Nothing stretches: text shrinks to fit a fixed-size box.
+
+Transport         part 1 HTTP · part 2 one site-wide WebSocket, behind SpinSource
+Heartbeat         ping 15 s · dead after 30 s with no pong
+Idle              5 minutes · reset ONLY by player input, never by animation or pongs
+Reconnect         blocking overlay, one button, fresh session at the slot's idle screen
+Stage             the WHOLE site is one 1180 × 800 stage, scaled with letterbox
+Assets            loaded by manifest id, never by path; nothing is ever drawn in code
+```
+
+---
+
+## Appendix A — the 50 paylines
+
+Five row indices, one per reel. Row 0 = top, row 1 = middle, row 2 = bottom. Scored left to
+right. `*` marks the four lines that differ from the owner's reference sheet: line 4 was
+absent from it, lines 14 and 15 duplicated line 5, and line 50's final reel was unreadable.
+
+```
+ 1  [1,1,1,1,1]     18  [0,0,2,0,0]     35  [2,1,2,1,0]
+ 2  [0,0,0,0,0]     19  [2,2,0,2,2]     36  [2,0,0,1,2]
+ 3  [2,2,2,2,2]     20  [0,2,2,2,0]     37  [1,2,2,1,0]
+ 4  [0,1,2,1,0]  *  21  [2,0,0,0,2]     38  [0,0,1,1,2]
+ 5  [2,1,0,1,2]     22  [1,0,2,0,1]     39  [2,2,0,1,0]
+ 6  [1,0,0,0,1]     23  [1,2,0,2,1]     40  [0,0,2,2,2]
+ 7  [1,2,2,2,1]     24  [0,2,0,2,0]     41  [2,2,0,0,0]
+ 8  [0,0,1,2,2]     25  [2,0,2,0,2]     42  [1,2,0,1,2]
+ 9  [2,2,1,0,0]     26  [0,2,1,0,2]     43  [1,0,2,1,0]
+10  [1,0,1,2,1]     27  [2,0,1,2,0]     44  [0,1,2,1,1]
+11  [1,2,1,0,1]     28  [1,0,2,1,2]     45  [2,1,0,2,1]
+12  [0,1,1,1,0]     29  [0,2,1,2,0]     46  [1,0,1,2,2]
+13  [2,1,1,1,2]     30  [2,1,0,0,1]     47  [1,2,1,0,0]
+14  [0,1,0,2,1]  *  31  [0,1,2,2,1]     48  [2,2,1,2,2]
+15  [2,1,2,0,1]  *  32  [1,0,1,0,1]     49  [0,0,1,0,0]
+16  [1,1,0,1,1]     33  [1,2,1,2,1]     50  [2,0,1,0,2]  *
+17  [1,1,2,1,1]     34  [0,1,0,1,2]
+```
+
+Verified: 50 entries, all distinct, every value in {0,1,2}, lines 1–3 the three straight
+rows. Cell coverage runs 15–18 out of 50 across all fifteen positions.
+
+The rendered sheet is `dragon-run-paylines.png`; the data is `paylines.json`.
+
+---
+
+## Appendix B — the reel strips
+
+One reelset, `base`. Five strips of 30. Generated with seed `20260828`. No symbol repeats in
+an adjacent position, including across the wrap.
+
+```
+reel 1  PIC3 PIC2 A 10 PIC1 PIC2 A PIC3 Q 9 Q PIC4 9 PIC4 PIC1 A K PIC4 Q K
+        A 10 Q 10 PIC2 K 10 PIC3 9 K
+
+reel 2  9 PIC1 Q PIC4 9 PIC1 10 PIC3 A Q K 10 PIC4 A PIC2 A Q 9 Q PIC3
+        PIC2 PIC3 10 K WILD PIC2 WILD K A PIC4
+
+reel 3  A 10 PIC2 PIC4 Q 9 K 10 PIC3 9 A PIC1 Q A Q PIC2 9 PIC4 Q PIC4
+        WILD PIC3 PIC2 10 A PIC3 K WILD PIC1 K
+
+reel 4  PIC3 A PIC1 A PIC4 PIC2 K PIC3 10 PIC2 Q 9 10 WILD Q PIC4 PIC3 9 PIC1 K
+        A 9 Q 10 PIC4 PIC2 Q K WILD A
+
+reel 5  PIC2 9 K PIC1 PIC3 Q A PIC4 PIC3 Q 10 WILD A 10 PIC1 A 9 PIC4 K Q
+        PIC3 WILD Q K 9 PIC4 PIC2 A PIC2 10
+```
+
+| | reel 1 | reels 2–5 |
+|---|---|---|
+| `WILD` | **0** | 2 |
+| `PIC1` | 2 | 2 |
+| `PIC2` `PIC3` `PIC4` | 3 each | 3 each |
+| `A` | 4 | 4 |
+| `K` | 4 | 3 |
+| `Q` | 4 | 4 |
+| `10` | 4 | 3 |
+| `9` | 3 | 3 |
+| **total** | **30** | **30** |
+
+These are placeholders in the sense that no RTP was targeted — but they are real data, and
+"edit a strip, restart the service, the game changes" is true of them from step 11 onward.
+
+**The validator must fail if `WILD` ever appears in strip 1.** That constraint is what
+guarantees one reading per payline (§8.3), so it is load-bearing and belongs in a test
+rather than in someone's memory.

@@ -1,0 +1,12 @@
+{
+  "name": "@rfs/platform",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Long-running platform service (ARCHITECTURE §5.1): session, catalog, wallet, rounds. Empty in step 00; first endpoints at step 04.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

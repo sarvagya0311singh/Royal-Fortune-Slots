@@ -1,0 +1,12 @@
+{
+  "name": "@rfs/math-engine",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pure spin maths (ARCHITECTURE §8). No I/O, no Pixi, no HTTP. Empty in step 00; built at step 10.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

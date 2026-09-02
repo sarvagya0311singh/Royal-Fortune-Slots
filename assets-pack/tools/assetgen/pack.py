@@ -1,0 +1,104 @@
+import sys, os, json, math
+sys.path.insert(0, '/home/claude/assetgen')
+from PIL import Image, ImageChops
+from kit import *
+import symbols as SY, ui as UI, scene as SC
+
+ROOT = '/home/claude/assets-pack'
+SHELL = f'{ROOT}/client/public/assets/v1'
+GAME  = f'{ROOT}/games/dragon-run/assets/v1'
+for p in (SHELL, GAME): os.makedirs(p, exist_ok=True)
+
+def motion_blur(im, amount=18):
+    """vertical motion blur, as pre-rendered spinning symbols"""
+    w, h = im.size
+    acc = Image.new("RGBA", (w, h), (0,0,0,0))
+    import numpy as np
+    a = np.zeros((h, w, 4), np.float32)
+    n = amount
+    for i in range(n):
+        off = int((i - n/2) * (h*0.030))
+        a += np.array(ImageChops.offset(im, 0, off), np.float32)
+    a /= n
+    return Image.fromarray(a.astype("uint8"), "RGBA")
+
+def shelf_pack(items, pad=4, maxw=2048):
+    """items: [(name, image)] -> (atlas image, frames dict)"""
+    its = sorted(items, key=lambda kv: -kv[1].size[1])
+    x = y = rowh = 0; W = 0; frames = {}
+    place = []
+    for name, im in its:
+        w, h = im.size
+        if x + w + pad > maxw and x > 0:
+            x = 0; y += rowh + pad; rowh = 0
+        place.append((name, im, x, y))
+        frames[name] = dict(frame=dict(x=x, y=y, w=w, h=h), rotated=False, trimmed=False,
+                            spriteSourceSize=dict(x=0, y=0, w=w, h=h),
+                            sourceSize=dict(w=w, h=h), pivot=dict(x=0.5, y=0.5))
+        x += w + pad; rowh = max(rowh, h); W = max(W, x)
+    H = y + rowh
+    W = 1 << (W-1).bit_length(); H = 1 << (H-1).bit_length()
+    atlas = Image.new("RGBA", (W, H), (0,0,0,0))
+    for name, im, px, py in place: atlas.paste(im, (px, py), im)
+    return atlas, frames
+
+def write_atlas(name, items2x, outdir):
+    """items2x authored at @2x -> writes name.png (@1x) and name@2x.png"""
+    out = {}
+    for scale, suffix in ((1, ''), (2, '@2x')):
+        sc = {k: (v if scale == 2 else v.resize((max(1, v.size[0]//2), max(1, v.size[1]//2)), Image.LANCZOS))
+              for k, v in items2x.items()}
+        atlas, frames = shelf_pack(list(sc.items()))
+        png = f'{name}{suffix}.png'
+        atlas.save(os.path.join(outdir, png))
+        meta = dict(app="royal-fortune-slots/placeholder-gen", version="1.0",
+                    image=png, format="RGBA8888",
+                    size=dict(w=atlas.size[0], h=atlas.size[1]), scale=str(scale))
+        json.dump(dict(frames=frames, meta=meta),
+                  open(os.path.join(outdir, f'{name}{suffix}.json'), 'w'), indent=1)
+        out[suffix or '@1x'] = (png, atlas.size, len(frames))
+    return out
+
+def save_pair(img2x, outdir, base, jpg=False):
+    one = img2x.resize((img2x.size[0]//2, img2x.size[1]//2), Image.LANCZOS)
+    if jpg:
+        one.convert("RGB").save(os.path.join(outdir, f'{base}.jpg'), quality=88, optimize=True)
+        img2x.convert("RGB").save(os.path.join(outdir, f'{base}@2x.jpg'), quality=88, optimize=True)
+        return f'{base}.jpg', one.size
+    one.save(os.path.join(outdir, f'{base}.png'))
+    img2x.save(os.path.join(outdir, f'{base}@2x.png'))
+    return f'{base}.png', one.size
+
+# ---------------------------------------------------------------- build
+syms  = SY.all_symbols()
+uiA   = UI.build()
+scA   = SC.build()
+
+blur  = {k: motion_blur(v) for k, v in syms.items()}
+
+sym_at  = write_atlas('symbols',      syms,  GAME)
+blur_at = write_atlas('symbols-blur', blur,  GAME)
+
+shell_items = {k: v for k, v in uiA.items()
+               if k.startswith(('topbar.', 'bar.', 'overlay.')) or k in
+               ('lobby.playButton', 'lobby.badge.popular')}
+shell_items['lobby.tile.placeholder'] = scA['lobby.tile.placeholder']
+shell_at = write_atlas('shell', shell_items, SHELL)
+
+files = {}
+files['lobby.bg']    = save_pair(scA['lobby.bg'],   SHELL, 'lobby-bg', jpg=True)
+files['topbar.bg']   = save_pair(scA['topbar.bg'],  SHELL, 'topbar-bg')
+files['bar.bg']      = save_pair(scA['bar.bg'],     SHELL, 'bottombar-bg')
+files['game.bg']     = save_pair(scA['game.bg'],    GAME,  'game-bg', jpg=True)
+files['game.frame']  = save_pair(scA['game.frame'], GAME,  'frame')
+files['jackpot.strip'] = save_pair(scA['jackpot.strip'], GAME, 'jackpot-strip')
+files['lobby.hero.dragon-run'] = save_pair(scA['lobby.hero.dragon-run'], GAME, 'hero')
+
+print('symbols atlas', sym_at)
+print('blur atlas   ', blur_at)
+print('shell atlas  ', shell_at)
+for k, v in files.items(): print(' ', k, v)
+
+json.dump({'symbols': sorted(syms), 'shellItems': sorted(shell_items), 'files': {k: v[0] for k, v in files.items()},
+           'sizes': {k: list(v[1]) for k, v in files.items()}},
+          open('/tmp/packinfo.json', 'w'), indent=1)

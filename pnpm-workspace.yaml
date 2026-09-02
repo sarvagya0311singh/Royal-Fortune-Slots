@@ -1,0 +1,8 @@
+# Every folder that is its own package. pnpm reads this to know what the
+# workspace contains. Adding a new game or service means adding it here — and
+# only packages listed here may import one another by name.
+packages:
+  - 'client'
+  - 'packages/*'
+  - 'services/*'
+  - 'games/*'

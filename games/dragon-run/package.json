@@ -1,0 +1,12 @@
+{
+  "name": "@game/dragon-run",
+  "version": "0.0.0",
+  "private": true,
+  "description": "One game = one folder = one vertical slice (ARCHITECTURE §3). Tier 3. May import the kernel; the kernel may never import it. Empty in step 00.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

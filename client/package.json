@@ -1,0 +1,10 @@
+{
+  "name": "@rfs/client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The web app: one bundle, two screens (ARCHITECTURE §6). Its src/core is Tier 1 — the kernel. Empty in step 00; boots at step 01.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

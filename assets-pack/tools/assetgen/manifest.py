@@ -1,0 +1,74 @@
+import json, os, datetime
+ROOT='/home/claude/assets-pack'
+SHELL=f'{ROOT}/client/public/assets/v1'; GAME=f'{ROOT}/games/dragon-run/assets/v1'
+GEN = "generated 2026-08-28 by assetgen/kit.py — placeholder, replace with final art"
+LIC = "placeholder-generated"
+
+def A(id, path, w, h, anchor=(0.5,0.5), atlas=None, frame=None, note=""):
+    d = dict(id=id, w=w, h=h, anchor=list(anchor), frames=1, licence=LIC, source=GEN)
+    if atlas: d.update(atlas=atlas, frame=frame)
+    else: d.update(path=path)
+    if note: d["note"] = note
+    return d
+
+SYM = [("PIC1","symbol.pic1"),("PIC2","symbol.pic2"),("PIC3","symbol.pic3"),("PIC4","symbol.pic4"),
+       ("WILD","symbol.wild"),("A","symbol.a"),("K","symbol.k"),("Q","symbol.q"),
+       ("10","symbol.10"),("9","symbol.9")]
+
+game = dict(manifestVersion=1, scope="dragon-run", basePath="assets/v1/",
+  atlases={"symbols":{"json":"symbols.json","json@2x":"symbols@2x.json"},
+           "symbols-blur":{"json":"symbols-blur.json","json@2x":"symbols-blur@2x.json"}},
+  assets=[])
+for fr, id in SYM:
+    game["assets"].append(A(id, None, 180, 180, atlas="symbols", frame=fr,
+        note="drawn on a 180x180 square; renderer centres it into the 178x180 cell"))
+for fr, id in SYM:
+    game["assets"].append(A(id.replace("symbol.","symbol.blur."), None, 180, 180,
+        atlas="symbols-blur", frame=fr, note="pre-rendered vertical motion blur, used while reels spin"))
+game["assets"] += [
+  A("game.bg","game-bg.jpg",1180,800,(0,0),note="full logical canvas"),
+  A("game.frame","frame.png",936,574,(0,0),note="sits at (94,134); centre is transparent"),
+  A("jackpot.strip","jackpot-strip.png",936,44,(0,0),note="reserved region at (94,80); not drawn in v1"),
+  A("lobby.hero.dragon-run","hero.png",380,560,(0,0),note="lobby key art for this game"),
+]
+
+SHELL_IDS = [
+ ("topbar.bg","topbar-bg.png",1180,66,(0,0),"file","top bar background at (0,0)"),
+ ("bar.bg","bottombar-bg.png",1180,78,(0,0),"file","bottom bar background at (0,722)"),
+ ("lobby.bg","lobby-bg.jpg",1180,800,(0,0),"file",""),
+ ("topbar.home",None,44,44,(0.5,0.5),"atlas","live; disabled while in the lobby"),
+ ("topbar.menu",None,44,44,(0.5,0.5),"atlas","inert in v1; logs a click"),
+ ("topbar.profile.ring",None,68,68,(0.5,0.5),"atlas","decorative ring around the avatar"),
+ ("topbar.avatar.default",None,56,56,(0.5,0.5),"atlas","default avatar"),
+ ("topbar.coin",None,34,34,(0.5,0.5),"atlas","sits inside the balance pill, left"),
+ ("topbar.balancePill",None,250,52,(0.5,0.5),"atlas","FIXED SIZE - text shrinks to fit, box never grows"),
+ ("topbar.store",None,200,52,(0.5,0.5),"atlas","inert in v1; STORE label is drawn as text"),
+ ("topbar.store.icon",None,24,24,(0.5,0.5),"atlas",""),
+ ("topbar.levelBadge",None,44,44,(0.5,0.5),"atlas","shows the level number as text"),
+ ("topbar.levelTrack",None,200,14,(0,0.5),"atlas",""),
+ ("topbar.levelFill",None,200,14,(0,0.5),"atlas","clipped horizontally by the code; never stretched"),
+ ("bar.info",None,44,46,(0.5,0.5),"atlas","inert in v1; logs a click"),
+ ("bar.betMinus",None,44,46,(0.5,0.5),"atlas",""),
+ ("bar.betPlus",None,44,46,(0.5,0.5),"atlas",""),
+ ("bar.betValue",None,140,46,(0.5,0.5),"atlas","FIXED SIZE - text shrinks to fit"),
+ ("bar.winBox",None,320,50,(0.5,0.5),"atlas","FIXED SIZE - one line of text only"),
+ ("bar.turbo.off",None,64,50,(0.5,0.5),"atlas",""),
+ ("bar.turbo.on",None,64,50,(0.5,0.5),"atlas",""),
+ ("bar.spin.idle",None,180,56,(0.5,0.5),"atlas","label baked in"),
+ ("bar.spin.stop",None,180,56,(0.5,0.5),"atlas","label baked in"),
+ ("bar.spin.auto",None,180,56,(0.5,0.5),"atlas","label baked in"),
+ ("bar.spin.holdFill",None,180,56,(0.5,0.5),"atlas","white overlay revealed left-to-right during a 600ms hold"),
+ ("overlay.winFrame",None,178,180,(0.5,0.5),"atlas","drawn over a winning cell; centre is transparent"),
+ ("lobby.playButton",None,140,48,(0.5,0.5),"atlas",""),
+ ("lobby.badge.popular",None,176,36,(0.5,0.5),"atlas",""),
+ ("lobby.tile.placeholder",None,290,195,(0,0),"atlas","thumbnail for a game with no art yet"),
+]
+shell = dict(manifestVersion=1, scope="shell", basePath="assets/v1/",
+  atlases={"shell":{"json":"shell.json","json@2x":"shell@2x.json"}}, assets=[])
+for id, path, w, h, anc, kind, note in SHELL_IDS:
+    shell["assets"].append(A(id, path, w, h, anc,
+        atlas=("shell" if kind=="atlas" else None), frame=(id if kind=="atlas" else None), note=note))
+
+json.dump(game,  open(f'{GAME}/../manifest.json','w'), indent=2)
+json.dump(shell, open(f'{SHELL}/../manifest.json','w'), indent=2)
+print("game assets:", len(game["assets"]), " shell assets:", len(shell["assets"]))

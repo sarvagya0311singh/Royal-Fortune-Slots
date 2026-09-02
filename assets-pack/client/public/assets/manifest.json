@@ -1,0 +1,436 @@
+{
+  "manifestVersion": 1,
+  "scope": "shell",
+  "basePath": "assets/v1/",
+  "atlases": {
+    "shell": {
+      "json": "shell.json",
+      "json@2x": "shell@2x.json"
+    }
+  },
+  "assets": [
+    {
+      "id": "topbar.bg",
+      "w": 1180,
+      "h": 66,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "path": "topbar-bg.png",
+      "note": "top bar background at (0,0)"
+    },
+    {
+      "id": "bar.bg",
+      "w": 1180,
+      "h": 78,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "path": "bottombar-bg.png",
+      "note": "bottom bar background at (0,722)"
+    },
+    {
+      "id": "lobby.bg",
+      "w": 1180,
+      "h": 800,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "path": "lobby-bg.jpg"
+    },
+    {
+      "id": "topbar.home",
+      "w": 44,
+      "h": 44,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "topbar.home",
+      "note": "live; disabled while in the lobby"
+    },
+    {
+      "id": "topbar.menu",
+      "w": 44,
+      "h": 44,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "topbar.menu",
+      "note": "inert in v1; logs a click"
+    },
+    {
+      "id": "topbar.profile.ring",
+      "w": 68,
+      "h": 68,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "topbar.profile.ring",
+      "note": "decorative ring around the avatar"
+    },
+    {
+      "id": "topbar.avatar.default",
+      "w": 56,
+      "h": 56,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "topbar.avatar.default",
+      "note": "default avatar"
+    },
+    {
+      "id": "topbar.coin",
+      "w": 34,
+      "h": 34,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "topbar.coin",
+      "note": "sits inside the balance pill, left"
+    },
+    {
+      "id": "topbar.balancePill",
+      "w": 250,
+      "h": 52,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "topbar.balancePill",
+      "note": "FIXED SIZE - text shrinks to fit, box never grows"
+    },
+    {
+      "id": "topbar.store",
+      "w": 200,
+      "h": 52,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "topbar.store",
+      "note": "inert in v1; STORE label is drawn as text"
+    },
+    {
+      "id": "topbar.store.icon",
+      "w": 24,
+      "h": 24,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "topbar.store.icon"
+    },
+    {
+      "id": "topbar.levelBadge",
+      "w": 44,
+      "h": 44,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "topbar.levelBadge",
+      "note": "shows the level number as text"
+    },
+    {
+      "id": "topbar.levelTrack",
+      "w": 200,
+      "h": 14,
+      "anchor": [
+        0,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "topbar.levelTrack"
+    },
+    {
+      "id": "topbar.levelFill",
+      "w": 200,
+      "h": 14,
+      "anchor": [
+        0,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "topbar.levelFill",
+      "note": "clipped horizontally by the code; never stretched"
+    },
+    {
+      "id": "bar.info",
+      "w": 44,
+      "h": 46,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "bar.info",
+      "note": "inert in v1; logs a click"
+    },
+    {
+      "id": "bar.betMinus",
+      "w": 44,
+      "h": 46,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "bar.betMinus"
+    },
+    {
+      "id": "bar.betPlus",
+      "w": 44,
+      "h": 46,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "bar.betPlus"
+    },
+    {
+      "id": "bar.betValue",
+      "w": 140,
+      "h": 46,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "bar.betValue",
+      "note": "FIXED SIZE - text shrinks to fit"
+    },
+    {
+      "id": "bar.winBox",
+      "w": 320,
+      "h": 50,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "bar.winBox",
+      "note": "FIXED SIZE - one line of text only"
+    },
+    {
+      "id": "bar.turbo.off",
+      "w": 64,
+      "h": 50,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "bar.turbo.off"
+    },
+    {
+      "id": "bar.turbo.on",
+      "w": 64,
+      "h": 50,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "bar.turbo.on"
+    },
+    {
+      "id": "bar.spin.idle",
+      "w": 180,
+      "h": 56,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "bar.spin.idle",
+      "note": "label baked in"
+    },
+    {
+      "id": "bar.spin.stop",
+      "w": 180,
+      "h": 56,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "bar.spin.stop",
+      "note": "label baked in"
+    },
+    {
+      "id": "bar.spin.auto",
+      "w": 180,
+      "h": 56,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "bar.spin.auto",
+      "note": "label baked in"
+    },
+    {
+      "id": "bar.spin.holdFill",
+      "w": 180,
+      "h": 56,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "bar.spin.holdFill",
+      "note": "white overlay revealed left-to-right during a 600ms hold"
+    },
+    {
+      "id": "overlay.winFrame",
+      "w": 178,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "overlay.winFrame",
+      "note": "drawn over a winning cell; centre is transparent"
+    },
+    {
+      "id": "lobby.playButton",
+      "w": 140,
+      "h": 48,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "lobby.playButton"
+    },
+    {
+      "id": "lobby.badge.popular",
+      "w": 176,
+      "h": 36,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "lobby.badge.popular"
+    },
+    {
+      "id": "lobby.tile.placeholder",
+      "w": 290,
+      "h": 195,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "shell",
+      "frame": "lobby.tile.placeholder",
+      "note": "thumbnail for a game with no art yet"
+    }
+  ]
+}

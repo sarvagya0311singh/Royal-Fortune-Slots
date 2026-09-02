@@ -1,0 +1,373 @@
+{
+  "manifestVersion": 1,
+  "scope": "dragon-run",
+  "basePath": "assets/v1/",
+  "atlases": {
+    "symbols": {
+      "json": "symbols.json",
+      "json@2x": "symbols@2x.json"
+    },
+    "symbols-blur": {
+      "json": "symbols-blur.json",
+      "json@2x": "symbols-blur@2x.json"
+    }
+  },
+  "assets": [
+    {
+      "id": "symbol.pic1",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols",
+      "frame": "PIC1",
+      "note": "drawn on a 180x180 square; renderer centres it into the 178x180 cell"
+    },
+    {
+      "id": "symbol.pic2",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols",
+      "frame": "PIC2",
+      "note": "drawn on a 180x180 square; renderer centres it into the 178x180 cell"
+    },
+    {
+      "id": "symbol.pic3",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols",
+      "frame": "PIC3",
+      "note": "drawn on a 180x180 square; renderer centres it into the 178x180 cell"
+    },
+    {
+      "id": "symbol.pic4",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols",
+      "frame": "PIC4",
+      "note": "drawn on a 180x180 square; renderer centres it into the 178x180 cell"
+    },
+    {
+      "id": "symbol.wild",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols",
+      "frame": "WILD",
+      "note": "drawn on a 180x180 square; renderer centres it into the 178x180 cell"
+    },
+    {
+      "id": "symbol.a",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols",
+      "frame": "A",
+      "note": "drawn on a 180x180 square; renderer centres it into the 178x180 cell"
+    },
+    {
+      "id": "symbol.k",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols",
+      "frame": "K",
+      "note": "drawn on a 180x180 square; renderer centres it into the 178x180 cell"
+    },
+    {
+      "id": "symbol.q",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols",
+      "frame": "Q",
+      "note": "drawn on a 180x180 square; renderer centres it into the 178x180 cell"
+    },
+    {
+      "id": "symbol.10",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols",
+      "frame": "10",
+      "note": "drawn on a 180x180 square; renderer centres it into the 178x180 cell"
+    },
+    {
+      "id": "symbol.9",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols",
+      "frame": "9",
+      "note": "drawn on a 180x180 square; renderer centres it into the 178x180 cell"
+    },
+    {
+      "id": "symbol.blur.pic1",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols-blur",
+      "frame": "PIC1",
+      "note": "pre-rendered vertical motion blur, used while reels spin"
+    },
+    {
+      "id": "symbol.blur.pic2",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols-blur",
+      "frame": "PIC2",
+      "note": "pre-rendered vertical motion blur, used while reels spin"
+    },
+    {
+      "id": "symbol.blur.pic3",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols-blur",
+      "frame": "PIC3",
+      "note": "pre-rendered vertical motion blur, used while reels spin"
+    },
+    {
+      "id": "symbol.blur.pic4",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols-blur",
+      "frame": "PIC4",
+      "note": "pre-rendered vertical motion blur, used while reels spin"
+    },
+    {
+      "id": "symbol.blur.wild",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols-blur",
+      "frame": "WILD",
+      "note": "pre-rendered vertical motion blur, used while reels spin"
+    },
+    {
+      "id": "symbol.blur.a",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols-blur",
+      "frame": "A",
+      "note": "pre-rendered vertical motion blur, used while reels spin"
+    },
+    {
+      "id": "symbol.blur.k",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols-blur",
+      "frame": "K",
+      "note": "pre-rendered vertical motion blur, used while reels spin"
+    },
+    {
+      "id": "symbol.blur.q",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols-blur",
+      "frame": "Q",
+      "note": "pre-rendered vertical motion blur, used while reels spin"
+    },
+    {
+      "id": "symbol.blur.10",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols-blur",
+      "frame": "10",
+      "note": "pre-rendered vertical motion blur, used while reels spin"
+    },
+    {
+      "id": "symbol.blur.9",
+      "w": 180,
+      "h": 180,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "symbols-blur",
+      "frame": "9",
+      "note": "pre-rendered vertical motion blur, used while reels spin"
+    },
+    {
+      "id": "game.bg",
+      "w": 1180,
+      "h": 800,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "path": "game-bg.jpg",
+      "note": "full logical canvas"
+    },
+    {
+      "id": "game.frame",
+      "w": 936,
+      "h": 574,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "path": "frame.png",
+      "note": "sits at (94,134); centre is transparent"
+    },
+    {
+      "id": "jackpot.strip",
+      "w": 936,
+      "h": 44,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "path": "jackpot-strip.png",
+      "note": "reserved region at (94,80); not drawn in v1"
+    },
+    {
+      "id": "lobby.hero.dragon-run",
+      "w": 380,
+      "h": 560,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "path": "hero.png",
+      "note": "lobby key art for this game"
+    }
+  ]
+}

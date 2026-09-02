@@ -1,0 +1,16 @@
+{
+  "// what this is": "The one TypeScript config every package extends. Strictness lives here so no package can quietly relax it. Package tsconfigs add only their own rootDir/outDir/include.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "declaration": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  }
+}
