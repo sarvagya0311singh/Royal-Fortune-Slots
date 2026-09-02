@@ -1,6 +1,21 @@
-"""Drawing kit for Royal Fortune Slots placeholder assets."""
+"""Drawing kit for Royal Fortune Slots placeholder assets.
+
+Every path below is derived from this file's own location, so the generator
+runs from anywhere: `python3 tools/assetgen/pack.py` from the repo root, or
+`python3 pack.py` from inside tools/assetgen. Nothing is hardcoded to a
+machine.
+"""
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageChops
+from pathlib import Path
 import math
+
+HERE      = Path(__file__).resolve().parent          # <repo>/tools/assetgen
+REPO      = HERE.parent.parent                       # <repo>
+SHELL_DIR = REPO / 'client' / 'public' / 'assets' / 'v1'
+GAME_DIR  = REPO / 'games' / 'dragon-run' / 'assets' / 'v1'
+MATH_DIR  = REPO / 'games' / 'dragon-run' / 'math'
+DOCS_REF  = REPO / 'docs' / 'reference'
+PREVIEW   = HERE / 'preview'                         # scratch contact sheets, gitignored
 
 FONT_UI    = "/usr/share/fonts/truetype/google-fonts/Poppins-Bold.ttf"
 FONT_UIM   = "/usr/share/fonts/truetype/google-fonts/Poppins-Medium.ttf"

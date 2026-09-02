@@ -1,5 +1,5 @@
 import sys, math, random
-sys.path.insert(0, '/home/claude/assetgen')
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))
 from PIL import Image, ImageDraw, ImageFilter, ImageChops
 from kit import *
 Z = 2
@@ -151,4 +151,5 @@ if __name__ == "__main__":
     h = A['lobby.hero.dragon-run'].resize((380, 590), Image.LANCZOS); sheet.paste(h, (30, 1050), h)
     t = A['lobby.tile.placeholder'].resize((290, 195), Image.LANCZOS); sheet.paste(t, (440, 1050), t)
     lb = A['lobby.bg'].resize((450, 305), Image.LANCZOS); sheet.paste(lb, (700, 1050))
-    sheet.save('/tmp/scene.png'); print('sheet ok')
+    PREVIEW.mkdir(exist_ok=True)
+    sheet.save(PREVIEW / 'scene.png'); print('sheet ok')

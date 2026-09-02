@@ -1,12 +1,10 @@
 import sys, os, json, math
-sys.path.insert(0, '/home/claude/assetgen')
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))
 from PIL import Image, ImageChops
 from kit import *
 import symbols as SY, ui as UI, scene as SC
 
-ROOT = '/home/claude/assets-pack'
-SHELL = f'{ROOT}/client/public/assets/v1'
-GAME  = f'{ROOT}/games/dragon-run/assets/v1'
+SHELL, GAME = str(SHELL_DIR), str(GAME_DIR)
 for p in (SHELL, GAME): os.makedirs(p, exist_ok=True)
 
 def motion_blur(im, amount=18):
@@ -99,6 +97,8 @@ print('blur atlas   ', blur_at)
 print('shell atlas  ', shell_at)
 for k, v in files.items(): print(' ', k, v)
 
-json.dump({'symbols': sorted(syms), 'shellItems': sorted(shell_items), 'files': {k: v[0] for k, v in files.items()},
+PREVIEW.mkdir(exist_ok=True)
+json.dump({'symbols': sorted(syms), 'shellItems': sorted(shell_items),
+           'files': {k: v[0] for k, v in files.items()},
            'sizes': {k: list(v[1]) for k, v in files.items()}},
-          open('/tmp/packinfo.json', 'w'), indent=1)
+          open(PREVIEW / 'packinfo.json', 'w'), indent=1)

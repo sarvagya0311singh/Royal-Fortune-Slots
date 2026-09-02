@@ -1,9 +1,8 @@
 import sys, json, os
-sys.path.insert(0,'/home/claude/assetgen')
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))
 from PIL import Image, ImageDraw
 from kit import *
-SHELL='/home/claude/assets-pack/client/public/assets/v1'
-GAME ='/home/claude/assets-pack/games/dragon-run/assets/v1'
+SHELL=str(SHELL_DIR); GAME=str(GAME_DIR)
 
 def load_atlas(d, name):
     meta=json.load(open(os.path.join(d,f'{name}.json')))
@@ -37,7 +36,7 @@ def topbar(c, home_on):
     d.text((790,50),"66% TO LEVEL 5",font=f(FONT_UIM,10),fill=(196,180,224),anchor="lm")
     blit(c,S['topbar.menu'],1140,33)
 
-STRIPS=json.load(open('/home/claude/reelStrips.json'))['base']
+STRIPS=json.load(open(MATH_DIR / 'reelStrips.json'))['base']
 COLX=[194,378,562,746,930]; ROWY=[235,421,607]
 
 def game_screen(offsets=(5,4,7,6,2), win_cells=((0,1),(1,1),(2,1))):
@@ -80,7 +79,7 @@ def lobby():
            fill=(150,136,180),anchor="mm")
     return c
 
-g=game_screen(); g.convert("RGB").save('/home/claude/mock-game.png')
-l=lobby();       l.convert("RGB").save('/home/claude/mock-lobby.png')
-sheet=Image.new("RGB",(1180,1620),(12,7,26)); sheet.paste(l.convert("RGB"),(0,0)); sheet.paste(g.convert("RGB"),(0,820))
-sheet.save('/tmp/mock.png'); print("ok")
+DOCS_REF.mkdir(parents=True, exist_ok=True)
+g=game_screen(); g.convert("RGB").save(DOCS_REF / 'mock-game.png')
+l=lobby();       l.convert("RGB").save(DOCS_REF / 'mock-lobby.png')
+print("wrote", DOCS_REF / 'mock-game.png', "and mock-lobby.png")

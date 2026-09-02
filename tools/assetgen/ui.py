@@ -1,5 +1,5 @@
 import sys, math
-sys.path.insert(0, '/home/claude/assetgen')
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))
 from PIL import Image, ImageDraw, ImageFilter, ImageChops
 from kit import *
 
@@ -194,4 +194,5 @@ if __name__ == "__main__":
         t = im.resize((max(1,int(im.size[0]*sc)), max(1,int(im.size[1]*sc))), Image.LANCZOS)
         sheet.paste(t, (x+(cell-t.size[0])//2, y+(cell-40-t.size[1])//2+8), t)
         d.text((x+cell//2, y+cell-22), k, font=fnt, fill=(226,216,246), anchor="mm")
-    sheet.save('/tmp/uisheet.png'); print("assets:", len(keys))
+    PREVIEW.mkdir(exist_ok=True)
+    sheet.save(PREVIEW / 'ui.png'); print("assets:", len(keys))

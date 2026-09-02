@@ -1,5 +1,5 @@
 import sys, math
-sys.path.insert(0, '/home/claude/assetgen')
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))
 from PIL import Image, ImageDraw, ImageFilter, ImageChops
 from kit import *
 
@@ -166,5 +166,6 @@ if __name__ == "__main__":
     sheet = Image.new("RGBA", (5*S, 2*S), (24,14,44,255))
     for i,k in enumerate(order):
         sheet.paste(syms[k], ((i%5)*S, (i//5)*S), syms[k])
-    sheet.resize((5*180, 2*180), Image.LANCZOS).save('/tmp/symsheet.png')
+    PREVIEW.mkdir(exist_ok=True)
+    sheet.resize((5*180, 2*180), Image.LANCZOS).save(PREVIEW / 'symbols.png')
     print("ok")

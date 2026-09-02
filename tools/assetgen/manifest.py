@@ -1,6 +1,7 @@
-import json, os, datetime
-ROOT='/home/claude/assets-pack'
-SHELL=f'{ROOT}/client/public/assets/v1'; GAME=f'{ROOT}/games/dragon-run/assets/v1'
+import json, os, datetime, sys
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))
+from kit import SHELL_DIR, GAME_DIR
+SHELL=str(SHELL_DIR); GAME=str(GAME_DIR)
 GEN = "generated 2026-08-28 by assetgen/kit.py — placeholder, replace with final art"
 LIC = "placeholder-generated"
 
