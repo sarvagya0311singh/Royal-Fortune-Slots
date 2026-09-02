@@ -6,3 +6,6 @@ dist/
 # Scratch contact sheets written by the individual assetgen scripts
 # (symbols.py, ui.py, scene.py) when run on their own. Never committed.
 tools/assetgen/preview/
+
+# The generator's virtualenv (Python 3.11+, pinned Pillow + NumPy). Local only.
+tools/assetgen/.venv/

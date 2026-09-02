@@ -7,6 +7,42 @@ import symbols as SY, ui as UI, scene as SC
 SHELL, GAME = str(SHELL_DIR), str(GAME_DIR)
 for p in (SHELL, GAME): os.makedirs(p, exist_ok=True)
 
+# ---------------------------------------------------------------- overrides
+# Drop real art into tools/assetgen/replace/<manifest-id>.png (or .jpg) and it
+# is used instead of the generated placeholder. That is the whole "swap art,
+# no code change" mechanism: the id is the contract, the drawing code is just
+# what fills it until an artist does.
+REPLACE = HERE / 'replace'
+
+SYMBOL_ID = {'symbol.pic1': 'PIC1', 'symbol.pic2': 'PIC2', 'symbol.pic3': 'PIC3',
+             'symbol.pic4': 'PIC4', 'symbol.wild': 'WILD', 'symbol.a': 'A',
+             'symbol.k': 'K', 'symbol.q': 'Q', 'symbol.10': '10', 'symbol.9': '9'}
+
+def apply_overrides(syms, uiA, scA):
+    if not REPLACE.is_dir():
+        return []
+    used = []
+    for f in sorted(REPLACE.iterdir()):
+        if f.name.startswith('.') or f.suffix.lower() not in ('.png', '.jpg', '.jpeg'):
+            continue
+        ident = f.stem
+        if ident in SYMBOL_ID:      target, key = syms, SYMBOL_ID[ident]
+        elif ident in uiA:          target, key = uiA, ident
+        elif ident in scA:          target, key = scA, ident
+        else:
+            print(f'  !! replace/{f.name}: unknown asset id "{ident}" — ignored. '
+                  f'Ids are the ones in the manifests.')
+            continue
+        want = target[key].size
+        im = Image.open(f).convert('RGBA')
+        if im.size != want:
+            print(f'  !! {ident}: expected {want[0]}x{want[1]} (@2x), got '
+                  f'{im.size[0]}x{im.size[1]} — resizing. See docs/ART-BRIEF.md.')
+            im = im.resize(want, Image.LANCZOS)
+        target[key] = im
+        used.append(ident)
+    return used
+
 def motion_blur(im, amount=18):
     """vertical motion blur, as pre-rendered spinning symbols"""
     w, h = im.size
@@ -72,6 +108,14 @@ syms  = SY.all_symbols()
 uiA   = UI.build()
 scA   = SC.build()
 
+overridden = apply_overrides(syms, uiA, scA)
+if overridden:
+    print('replaced with real art:', ', '.join(overridden))
+else:
+    print('no overrides in tools/assetgen/replace/ — all placeholders')
+
+# blur variants are derived AFTER overrides, so replacing a symbol replaces its
+# spinning version too. Never hand-author the blur frames.
 blur  = {k: motion_blur(v) for k, v in syms.items()}
 
 sym_at  = write_atlas('symbols',      syms,  GAME)
@@ -98,6 +142,10 @@ print('shell atlas  ', shell_at)
 for k, v in files.items(): print(' ', k, v)
 
 PREVIEW.mkdir(exist_ok=True)
+if overridden:
+    print('\n>> Update licence + source in the manifest for:', ', '.join(overridden))
+    print('   An asset with an empty licence field is a launch blocker.')
+
 json.dump({'symbols': sorted(syms), 'shellItems': sorted(shell_items),
            'files': {k: v[0] for k, v in files.items()},
            'sizes': {k: list(v[1]) for k, v in files.items()}},

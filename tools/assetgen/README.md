@@ -1,9 +1,12 @@
-# Placeholder asset pack — Royal Fortune Slots / Dragon Run
+# The asset system — Royal Fortune Slots / Dragon Run
 
-Generated 28 Aug 2026. Every file here is a **placeholder**, drawn programmatically. None of it
-is licensed from anywhere; there is nothing to attribute and nothing to remove later.
+This document describes the asset system: where the assets live, how they are produced, and how to
+replace them. It sits next to the generator (`tools/assetgen/`) that produces them — the code and
+its documentation in one place.
 
-Its job is not to look finished. Its job is to make sure that **no step of the build is ever
+Every asset in the repo today is a **placeholder**, drawn programmatically by this generator. None
+of it is licensed from anywhere; there is nothing to attribute and nothing to remove later. The
+placeholders' job is not to look finished — it is to make sure **no step of the build is ever
 blocked on art, and that replacing the art is never a code change.**
 
 ---
@@ -43,12 +46,26 @@ changes, no coordinate moves, nothing to hunt for.
 
 ## Replacing one asset
 
-1. Draw it at the **@2x** size given in `docs/ART-BRIEF.md` (twice the manifest's `w`/`h`).
-2. Drop it into `tools/assetgen/replace/<id>.png`.
-3. Run `python3 tools/assetgen/pack.py` — it repacks both atlases, regenerates the @1x versions
-   by downscaling, and rewrites the atlas JSON.
-4. Update that asset's `licence` and `source` fields in the manifest. **An asset with an empty
-   licence field is a launch blocker**, and in phase 2 QA is expected to fail on it.
+The `replace/` folder is the whole "swap art, no code change" mechanism. The **manifest id** is the
+contract; the drawing code just fills it until an artist does.
+
+1. Author the art at its **@2x** size — twice the manifest's `w`/`h`; see `docs/ART-BRIEF.md` — and
+   drop it into `tools/assetgen/replace/<manifest-id>.png` (or `.jpg`). The ids are exactly the ones
+   in the two `manifest.json` files (e.g. `symbol.wild`, `game.frame`, `lobby.hero.dragon-run`).
+2. Run the packer from the repo root (see "Regenerating everything"). It picks up everything in
+   `replace/`, uses it instead of the placeholder, repacks both atlases and regenerates the @1x
+   versions by downscaling.
+3. **A wrong-sized file is resized to the expected size, with a warning** naming expected vs actual
+   — treat that as "fix the source," not "fine." An **unknown id is reported and ignored**, so a
+   typo in the filename silently changes nothing.
+4. **Blur variants are derived automatically** from the replaced symbol (`symbol.blur.*` follows
+   `symbol.*`). Never author a blur frame by hand.
+5. The packer prints which ids it overrode. For each, update its `licence` and `source` in the
+   manifest. **An asset with an empty licence field is a launch blocker**, and in phase 2 QA is
+   expected to fail on it.
+
+**With `replace/` empty, the generator reproduces the committed assets exactly** — re-run it and
+`git status` stays clean. That determinism is the point of the whole setup; do not break it.
 
 Sizes must not change. If a size genuinely has to change, it changes in `core/layout.ts` and the
 manifest together, in one step, with a line in `docs/decisions.md`.
@@ -77,21 +94,35 @@ offsets `[5,4,7,6,2]`, so you can trace every symbol on screen by hand in the st
 build step 13 — and it only works because **every placeholder symbol carries its own name**.
 When real art arrives, the names go with the placeholders.
 
-## Regenerating everything
+## Setting up
 
-Run from the repo root:
+The generator needs **Python 3.11+**. macOS ships 3.9 — do not install into the system Python.
+Create a virtualenv beside the generator and install the pinned deps:
 
 ```bash
-python3 tools/assetgen/pack.py
-python3 tools/assetgen/manifest.py
-python3 tools/assetgen/mock.py
+python3.11 -m venv tools/assetgen/.venv
+tools/assetgen/.venv/bin/pip install -r tools/assetgen/requirements.txt
+```
+
+`requirements.txt` pins Pillow and NumPy to **exact** versions, not floors (`>=`): a different
+Pillow encodes JPEG and resamples LANCZOS differently, so a floor would make regeneration produce
+different bytes for the same input and break the "re-run → `git status` clean" reproducibility check.
+
+Once set up, run the generator commands below with `tools/assetgen/.venv/bin/python`.
+
+## Regenerating everything
+
+Run from the repo root, using the venv's Python:
+
+```bash
+tools/assetgen/.venv/bin/python tools/assetgen/pack.py
+tools/assetgen/.venv/bin/python tools/assetgen/manifest.py
+tools/assetgen/.venv/bin/python tools/assetgen/mock.py
 ```
 
 The scripts derive every path from their own location, so they write **straight into the repo** —
 `client/public/assets/`, `games/dragon-run/assets/` and `docs/reference/`. There is no staging
 folder any more.
-
-**Requirements:** Python 3 with Pillow and NumPy.
 
 `kit.py` holds the drawing primitives (gradients, bevelled metal rings, speculars, glows) and the
 path constants the others share; `symbols.py`, `ui.py` and `scene.py` draw the three families;

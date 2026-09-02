@@ -1,0 +1,10 @@
+# Pinned exactly, not floored. Different Pillow versions encode JPEG and resample
+# LANCZOS slightly differently, which would make regenerating the assets produce
+# different bytes for the same input — and "re-run the generator, git status is
+# clean" is the check that proves the assets can't drift under us. That check is
+# only meaningful if the toolchain is fixed.
+#
+# These are the versions the committed assets were generated with.
+# Needs Python >= 3.11. macOS ships 3.9 — do not install into it; see README.
+pillow==12.2.0
+numpy==2.4.4
