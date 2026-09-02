@@ -2,7 +2,8 @@
 
 **Goal (ARCHITECTURE §13):** git, pnpm workspaces, TS config, the tier lint rule,
 `docs/decisions.md`. **No app yet.**
-**Done when:** `pnpm -r build` passes, **and** a deliberate `core → games` import *fails* the lint.
+**Done when:** `pnpm -r build` passes, **and** a deliberate import of a game from any shared code
+(the kernel, a `packages/*`, or a `services/*`) *fails* the lint.
 
 Both were verified before this doc was written.
 
@@ -21,7 +22,7 @@ package exports `{}` and does nothing except build.
 - `pnpm-workspace.yaml` — declares which folders are packages (`client`, `packages/*`, `services/*`, `games/*`). This list *is* the workspace.
 - `package.json` — the root. Private, builds nothing itself; holds the dev tools (typescript, eslint) and two scripts: `build` (= `pnpm -r build`) and `lint` (= `eslint .`).
 - `tsconfig.base.json` — the one strict TS config every package extends. Strictness lives here so no package can quietly relax it.
-- `eslint.config.js` — **the point of this step.** The tier rule: files under `client/src/core/**` may not import `@game/*` or anything under `games/`. Fails with a message that says *why*.
+- `eslint.config.js` — **the point of this step.** The tier rule: shared code — `client/src/core`, `packages/*`, and `services/*` — may not import `@game/*` or anything under `games/`. Fails with a message that says *why*.
 
 **Five placeholder packages** (each: `package.json` + `tsconfig.json` + `src/index.ts` that `export {}`)
 - `packages/contracts` → `@rfs/contracts` — Tier 1, shared types/schemas. Empty until ~step 09.
@@ -41,7 +42,7 @@ None. The repo had no code before this step.
 
 ### Decisions worth knowing (full list in `docs/decisions.md`)
 - **Two scopes on purpose:** `@rfs/*` = kernel/shared, `@game/*` = games. That lets the lint say "a game" as one glob (`@game/*`) while still letting the kernel import `@rfs/contracts` inward.
-- **Lint is scoped to `client/src/core/**` only**, so it can never fire on a game legitimately importing the kernel. pnpm already blocks the bad import at resolution; the lint exists for the clearer message.
+- **Lint covers all shared code (`client/src/core`, `packages/*`, `services/*`) but never `games/`**, so it can never fire on a game legitimately importing inward. pnpm already blocks the bad import at resolution; the lint exists for the clearer message.
 
 ---
 
@@ -93,8 +94,9 @@ pnpm lint
 ```
 
 **Other things worth trying to break:**
-- Move that same import into `games/dragon-run/src/index.ts` instead (a game importing a game, or later importing the kernel). Lint stays green — the rule only guards the *kernel*, because only the kernel is forbidden from reaching outward.
-- Put `import '@rfs/contracts';` in `client/src/core/index.ts`. Lint stays green — the kernel is *allowed* to import inward. This proves the rule is a boundary, not a blanket ban.
+- Put `import '@game/dragon-run';` in `packages/math-engine/src/` (or `services/platform/src/`) and run `pnpm lint`. It **fails** — all shared code (Tier 1 & 2) and the services are equally forbidden from reaching into a game. (Before the step 00 review this passed only in the kernel; a game import from a package or a service slipped through. That was the bug the review fixed.)
+- Move a game import into `games/dragon-run/src/index.ts` instead (a game importing a game, or later importing shared code). Lint stays green — a game is the one tier *allowed* to import inward, so `games/` is the only place the rule does not apply. It is shared code that must not reach outward, not games that must not reach in.
+- Put `import '@rfs/contracts';` in `client/src/core/index.ts`. Lint stays green — shared code is *allowed* to import inward. This proves the rule is a directional boundary, not a blanket ban.
 - Delete `packages/math-engine` from `pnpm-workspace.yaml` and run `pnpm install` — watch the workspace stop knowing about it.
 
 ---

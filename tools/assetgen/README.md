@@ -8,16 +8,20 @@ blocked on art, and that replacing the art is never a code change.**
 
 ---
 
-## Where these files go
+## Where these files live
 
-Two trees. Move them into the repository at step 00; the paths are already correct.
+The pack was moved out of its `assets-pack/` wrapper and into place during the step 00 review.
+These are the final locations:
 
 ```
-client/public/assets/manifest.json      ← the shell manifest
-client/public/assets/v1/…               ← top bar, bottom bar, lobby chrome
-games/dragon-run/assets/manifest.json   ← this game's manifest
-games/dragon-run/assets/v1/…            ← symbols, backgrounds, frame, hero art
-tools/assetgen/…                        ← the generator, so the pack is reproducible
+client/public/assets/manifest.json      the shell manifest
+client/public/assets/v1/…               top bar, bottom bar, lobby chrome
+games/dragon-run/assets/manifest.json   this game's manifest
+games/dragon-run/assets/v1/…            symbols, backgrounds, frame, hero art
+tools/assetgen/…                        the generator (this folder), so the pack is reproducible
+docs/ART-BRIEF.md                       every asset, its exact size, and the replacement rules
+docs/reference/mock-game.png            verification mockups (see below)
+docs/reference/mock-lobby.png
 ```
 
 The split follows the ownership map: `games/*/assets/**` belongs to one game (the artist agent's
@@ -39,7 +43,7 @@ changes, no coordinate moves, nothing to hunt for.
 
 ## Replacing one asset
 
-1. Draw it at the **@2x** size given in `ART-BRIEF.md` (twice the manifest's `w`/`h`).
+1. Draw it at the **@2x** size given in `docs/ART-BRIEF.md` (twice the manifest's `w`/`h`).
 2. Drop it into `tools/assetgen/replace/<id>.png`.
 3. Run `python3 tools/assetgen/pack.py` — it repacks both atlases, regenerates the @1x versions
    by downscaling, and rewrites the atlas JSON.
@@ -63,13 +67,13 @@ Each exists at **@1x and @2x**. Symbols and UI are packed into texture atlases
 
 ## Two things to notice in the mockups
 
-`mock-game.png` and `mock-lobby.png` are the pack composed at the **real** layout coordinates —
+`docs/reference/mock-game.png` and `docs/reference/mock-lobby.png` are the pack composed at the **real** layout coordinates —
 1180 × 800, top bar at (0,0), reel frame 936 × 574 at (94,134), column centres 194 / 378 / 562 /
 746 / 930, row centres 235 / 421 / 607, bottom bar at (0,722). They are proof the sizes fit,
 not a design.
 
-The reels in `mock-game.png` are the real `reelStrips.json` at offsets `[5,4,7,6,2]`, so you can
-trace every symbol on screen by hand in the strip file. That is exactly the acceptance test for
+The reels in `docs/reference/mock-game.png` are the real `games/dragon-run/math/reelStrips.json` at
+offsets `[5,4,7,6,2]`, so you can trace every symbol on screen by hand in the strip file. That is exactly the acceptance test for
 build step 13 — and it only works because **every placeholder symbol carries its own name**.
 When real art arrives, the names go with the placeholders.
 

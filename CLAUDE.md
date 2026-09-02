@@ -58,7 +58,7 @@ exists, what it does now, what it will do later, and how it is meant to be used.
 | `ARCHITECTURE.md` | the repository, services, contracts, state machines, build order |
 | `ERRATA-design-brief.md` | every place the architecture supersedes the design brief |
 | `slot-project-design-brief.md` (rev 2) | the game itself — layout, symbols, spin model |
-| `assets-pack/ART-BRIEF.md` | every asset, its exact size, and the rules for replacing it |
+| `docs/ART-BRIEF.md` | every asset, its exact size, and the rules for replacing it |
 
 **Precedence: ARCHITECTURE.md wins over the design brief.** The errata lists every case. If you
 find a conflict that is *not* in the errata, stop and raise it — do not pick a side.
