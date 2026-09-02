@@ -79,11 +79,22 @@ When real art arrives, the names go with the placeholders.
 
 ## Regenerating everything
 
+Run from the repo root:
+
 ```bash
-cd tools/assetgen && python3 pack.py && python3 manifest.py && python3 mock.py
+python3 tools/assetgen/pack.py
+python3 tools/assetgen/manifest.py
+python3 tools/assetgen/mock.py
 ```
 
-Requires Python with Pillow and NumPy. `kit.py` holds the drawing primitives (gradients, bevelled
-metal rings, speculars, glows); `symbols.py`, `ui.py` and `scene.py` draw the three families;
+The scripts derive every path from their own location, so they write **straight into the repo** —
+`client/public/assets/`, `games/dragon-run/assets/` and `docs/reference/`. There is no staging
+folder any more.
+
+**Requirements:** Python 3 with Pillow and NumPy.
+
+`kit.py` holds the drawing primitives (gradients, bevelled metal rings, speculars, glows) and the
+path constants the others share; `symbols.py`, `ui.py` and `scene.py` draw the three families;
 `pack.py` packs and writes both scales; `manifest.py` writes the two manifests; `mock.py` composes
-the verification screens.
+the verification screens. Run on their own, `symbols.py`/`ui.py`/`scene.py` also drop contact
+sheets in `tools/assetgen/preview/` — scratch output, gitignored.

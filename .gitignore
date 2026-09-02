@@ -2,3 +2,7 @@ node_modules/
 dist/
 *.tsbuildinfo
 .DS_Store
+
+# Scratch contact sheets written by the individual assetgen scripts
+# (symbols.py, ui.py, scene.py) when run on their own. Never committed.
+tools/assetgen/preview/
