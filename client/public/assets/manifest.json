@@ -8,6 +8,50 @@
       "json@2x": "shell@2x.json"
     }
   },
+  "fonts": [
+    {
+      "id": "font.bold",
+      "path": "fonts/poppins-bold.woff2",
+      "format": "woff2",
+      "family": "Poppins",
+      "weight": 700,
+      "use": "DOM \u2014 lobby and the DOM top bar",
+      "licence": "SIL Open Font License 1.1",
+      "source": "Poppins by Indian Type Foundry, via Google Fonts. woff2 subset to the game's character set; .fnt generated at 64px by tools/assetgen/fonts.py with tabular digits."
+    },
+    {
+      "id": "font.medium",
+      "path": "fonts/poppins-medium.woff2",
+      "format": "woff2",
+      "family": "Poppins",
+      "weight": 500,
+      "use": "DOM \u2014 captions",
+      "licence": "SIL Open Font License 1.1",
+      "source": "Poppins by Indian Type Foundry, via Google Fonts. woff2 subset to the game's character set; .fnt generated at 64px by tools/assetgen/fonts.py with tabular digits."
+    },
+    {
+      "id": "bitmapfont.bold",
+      "path": "fonts/poppins-bold-64.fnt",
+      "format": "bmfont",
+      "family": "Poppins",
+      "weight": 700,
+      "size": 64,
+      "use": "Pixi \u2014 numbers, labels, every counter. Digits are tabular.",
+      "licence": "SIL Open Font License 1.1",
+      "source": "Poppins by Indian Type Foundry, via Google Fonts. woff2 subset to the game's character set; .fnt generated at 64px by tools/assetgen/fonts.py with tabular digits."
+    },
+    {
+      "id": "bitmapfont.medium",
+      "path": "fonts/poppins-medium-64.fnt",
+      "format": "bmfont",
+      "family": "Poppins",
+      "weight": 500,
+      "size": 64,
+      "use": "Pixi \u2014 captions",
+      "licence": "SIL Open Font License 1.1",
+      "source": "Poppins by Indian Type Foundry, via Google Fonts. woff2 subset to the game's character set; .fnt generated at 64px by tools/assetgen/fonts.py with tabular digits."
+    }
+  ],
   "assets": [
     {
       "id": "topbar.bg",

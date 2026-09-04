@@ -2,7 +2,7 @@
 
 **Platform:** Royal Fortune Slots · **First slot:** Dragon Run (`dragon-run`)
 **Owner:** Sarvagya Singh · personal learning project · not commercial, not organisational work
-**Status:** design agreed, nothing built · **Date:** 28 Aug 2026 · **Rev 2**
+**Status:** design agreed, nothing built · **Date:** 28 Aug 2026 · **Rev 3**
 
 This document is the authority on *how the system is shaped* — the repository, the
 services, the contracts between them, and the order things get built in.
@@ -23,7 +23,7 @@ disagree, this document wins, and every such case is listed in `ERRATA-design-br
 6. [The client](#6-the-client)
 7. [Session, connection and the round](#7-session-connection-and-the-round)
 8. [The maths](#8-the-maths)
-9. [Money and the wallet](#9-money-and-the-wallet)
+9. [Money, the wallet, and XP](#9-money-and-the-wallet)
 10. [The state machines](#10-the-state-machines)
 11. [Presentation and timing](#11-presentation-and-timing)
 12. [The contracts](#12-the-contracts)
@@ -371,7 +371,9 @@ flowchart LR
     L -.-> P
 ```
 
-- **`TopBarModel`** holds the state: balance, level percentage, and which route is active.
+- **`TopBarModel`** holds the state: balance, `level` / `xp` / `xpToNext` (§9.7), and which
+  route is active. The bar fill and the `66% TO LEVEL 5` caption are *derived* from the last
+  three — the model stores facts, never percentages.
 - **`TopBarController`** turns clicks into intent and pushes state changes to whichever
   view is mounted. `home` is disabled in the lobby and enabled in the game — derived from
   the model's route, never from a flag someone sets by hand.
@@ -811,6 +813,77 @@ Three rules the counter needs regardless of the numbers:
    what the player actually has.
 3. **Ease over a fixed duration; never add a fixed amount per frame.** A 100T win at a fixed
    increment would take an hour.
+
+### 9.7 Experience and levels
+
+Spinning earns XP. XP fills the level bar. Enough XP raises the level. The level number sits in
+the badge, the bar shows progress, and the caption reads `66% TO LEVEL 5`.
+
+**Built at step 13+, not before.** Earning needs the server and the spin. What exists earlier is
+only the shape.
+
+#### The server decides XP, exactly like money
+
+The client never computes XP from the bet. `xpGained` comes back in the spin payload, and a
+level-up is an **event**, not something the client infers by comparing numbers:
+
+```js
+events: [
+  { type: "lineWin", … },
+  { type: "levelUp", from: 4, to: 5 },
+]
+```
+
+That fits §12.4's dispatch model: the kernel has no idea what a level is; a handler registered by
+the game does. The banner, the sound and the badge animation are then one handler added later,
+with nothing above it changed.
+
+#### What the model holds
+
+```ts
+level:    4,      // the badge
+xp:       1320,   // progress into the current level
+xpToNext: 2000,   // what this level requires
+```
+
+**Three raw numbers, not a percentage.** The bar fill (`xp / xpToNext`) and the caption
+(`"66% TO LEVEL 5"`) are both derived in the view, so they cannot disagree — and a later
+`1,320 / 2,000 XP` readout needs no model change. Deriving is a view's job; storing a derived
+value is how two things that must agree stop agreeing.
+
+#### Where the config lives — platform, not per-game
+
+**A player has one level across every slot**, so the level table belongs to the platform service:
+
+```
+services/platform/config/levels.json
+```
+
+Not `games/dragon-run/math/`. At slot #2 a per-game copy would be an obvious bug, and a shared
+one would need moving — cheaper to place it correctly while it does not exist yet. Owned by
+backend in the ownership map.
+
+Authored the way a designer edits it — XP to get from each level to the next:
+
+```json
+{ "levels": [ { "level": 1, "xpToNext": 500 },
+              { "level": 2, "xpToNext": 1200 }, … ] }
+```
+
+#### What is deliberately not decided yet
+
+`xpGained` is some function of `totalBet`, and **the curve is tuned in the testing phase, after
+the slot is playable.** The bet ladder spans 1,000 to 2,000,000, so a proportional rule makes a
+max-bet player level two thousand times faster than a min-bet one — which is the intended
+incentive, but it means the ladder and the level table have to be balanced together, by feel,
+with the game running. Choosing numbers now would be choosing them blind.
+
+Two related things to remember when that day comes:
+
+- **Bet levels may become gated by player level** — unlock higher bets as you climb. That couples
+  `betLevels.json` to `levels.json`, and both are tuned in the same pass.
+- **XP is another unbounded integer.** The same ceiling discipline as §9.3 applies: assert at
+  load rather than discover at the top of the range.
 
 ---
 
@@ -1267,7 +1340,7 @@ Everything below is deliberately absent, not forgotten. Each has a phase.
 | The paytable / info screen | phase 1 part 2+ — the `i` button is drawn and logs a click |
 | Sound | phase 1 part 2+ — a silent slot feels dead, so it comes early in the deferred list |
 | The hamburger menu, the lobby bottom bar | later — space reserved |
-| Level and XP progression, the store | later — drawn, inert |
+| Level and XP progression, the store | step 13+ — designed in §9.7, drawn and inert before then |
 | Portrait layout | later |
 | Database, profile, persistent bankroll | phase 1 part 2 |
 | AWS deployment | phase 2 |

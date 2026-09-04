@@ -64,8 +64,29 @@ SHELL_IDS = [
  ("lobby.badge.popular",None,176,36,(0.5,0.5),"atlas",""),
  ("lobby.tile.placeholder",None,290,195,(0,0),"atlas","thumbnail for a game with no art yet"),
 ]
+LIC_FONT = "SIL Open Font License 1.1"
+SRC_FONT = ("Poppins by Indian Type Foundry, via Google Fonts. woff2 subset to the "
+            "game's character set; .fnt generated at 64px by tools/assetgen/fonts.py "
+            "with tabular digits.")
+
 shell = dict(manifestVersion=1, scope="shell", basePath="assets/v1/",
-  atlases={"shell":{"json":"shell.json","json@2x":"shell@2x.json"}}, assets=[])
+  atlases={"shell":{"json":"shell.json","json@2x":"shell@2x.json"}},
+  fonts=[
+    dict(id="font.bold",         path="fonts/poppins-bold.woff2",   format="woff2",
+         family="Poppins", weight=700, use="DOM — lobby and the DOM top bar",
+         licence=LIC_FONT, source=SRC_FONT),
+    dict(id="font.medium",       path="fonts/poppins-medium.woff2", format="woff2",
+         family="Poppins", weight=500, use="DOM — captions",
+         licence=LIC_FONT, source=SRC_FONT),
+    dict(id="bitmapfont.bold",   path="fonts/poppins-bold-64.fnt",  format="bmfont",
+         family="Poppins", weight=700, size=64,
+         use="Pixi — numbers, labels, every counter. Digits are tabular.",
+         licence=LIC_FONT, source=SRC_FONT),
+    dict(id="bitmapfont.medium", path="fonts/poppins-medium-64.fnt", format="bmfont",
+         family="Poppins", weight=500, size=64, use="Pixi — captions",
+         licence=LIC_FONT, source=SRC_FONT),
+  ],
+  assets=[])
 for id, path, w, h, anc, kind, note in SHELL_IDS:
     shell["assets"].append(A(id, path, w, h, anc,
         atlas=("shell" if kind=="atlas" else None), frame=(id if kind=="atlas" else None), note=note))
