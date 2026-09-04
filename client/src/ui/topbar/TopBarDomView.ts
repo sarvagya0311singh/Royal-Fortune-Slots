@@ -1,0 +1,235 @@
+// client/src/ui/topbar/TopBarDomView.ts — the bar, drawn in DOM, for the lobby.
+//
+// Today: builds the bar's elements once from core/layout.ts (positions) and the
+// asset manifest (sizes and art), then re-renders the four things that can
+// change. Later: unchanged in shape — step 08 adds TopBarPixiView beside it for
+// the game screen, implementing the same TopBarView interface against the same
+// model and controller.
+//
+// It is the ONLY file in the bar that knows about CSS, and the only one that
+// derives anything. The percentage, the caption string and the fill width are
+// all computed here from the model's raw numbers (§9.7): deriving is a view's
+// job, and a value derived in two views from the same facts cannot disagree the
+// way two stored copies could.
+//
+// Nothing here draws art. Every visible thing on the bar is a manifest id
+// pulled from the atlas (§6.4); the only CSS colours are text colours, which
+// are type, not art.
+import { topBar } from '../../core/layout';
+import { formatCoins } from '../../core/money';
+import type { Assets } from '../../core/assets';
+import { applySprite } from '../domAssets';
+import type { TopBarIntents, TopBarView } from './TopBarController';
+import type { TopBarState } from './TopBarModel';
+
+// Type colours, sampled from docs/reference/mock-lobby.png. Not art: these are
+// the colours of live text drawn on top of the art, which is exactly why the
+// labels are text and not baked into the atlas.
+//
+// The type SIZES below were not guessed either: each string's ink width was
+// measured in mock-lobby.png, then solved back through the real Poppins metrics
+// with a canvas measureText — balance 20px, STORE 18px, caption 10px, all with
+// no letter-spacing. Guessing from the ink HEIGHT gives the wrong answer,
+// because the mock's text carries a glow that inflates it by several pixels.
+const INK_BALANCE = '#ffecba';
+const INK_STORE = '#462402';
+const INK_CAPTION = '#c4b4e0';
+const INK_BADGE = '#ffffff';
+
+/** Position an element so `point` lands on the asset's own anchor. */
+function place(el: HTMLElement, assets: Assets, id: string, point: { x: number; y: number }): void {
+  const { width, height, anchor } = assets.frameFor(id);
+  el.style.position = 'absolute';
+  el.style.left = `${String(point.x - anchor[0] * width)}px`;
+  el.style.top = `${String(point.y - anchor[1] * height)}px`;
+}
+
+/** A sprite element: art from the manifest, position from the layout. */
+function sprite(assets: Assets, id: string, point: { x: number; y: number }): HTMLDivElement {
+  const el = document.createElement('div');
+  applySprite(el, assets, id);
+  place(el, assets, id, point);
+  return el;
+}
+
+/** A live-text element, centred on `point` unless told to align left. */
+function label(
+  point: { x: number; y: number },
+  size: number,
+  weight: 500 | 700,
+  colour: string,
+  align: 'centre' | 'left' = 'centre',
+): HTMLDivElement {
+  const el = document.createElement('div');
+  el.style.position = 'absolute';
+  el.style.top = `${String(point.y)}px`;
+  el.style.left = `${String(point.x)}px`;
+  // translate(-50%) rather than a measured width: the text has no fixed size
+  // until it is laid out, and step 21's fitText will change it again.
+  el.style.transform = align === 'centre' ? 'translate(-50%, -50%)' : 'translate(0, -50%)';
+  el.style.whiteSpace = 'nowrap';
+  el.style.fontFamily = "Poppins, system-ui, -apple-system, 'Segoe UI', sans-serif";
+  el.style.fontWeight = String(weight);
+  el.style.fontSize = `${String(size)}px`;
+  el.style.color = colour;
+  el.style.pointerEvents = 'none'; // labels sit on buttons; never eat the click
+  return el;
+}
+
+/** A <button> wrapping one sprite, so it is focusable and keyboard-operable. */
+function spriteButton(
+  assets: Assets,
+  id: string,
+  point: { x: number; y: number },
+  name: string,
+  onClick: () => void,
+): HTMLButtonElement {
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.setAttribute('aria-label', name);
+  el.style.padding = '0';
+  el.style.border = 'none';
+  el.style.background = 'transparent';
+  el.style.cursor = 'pointer';
+  applySprite(el, assets, id);
+  place(el, assets, id, point);
+  el.addEventListener('click', onClick);
+  return el;
+}
+
+export class TopBarDomView implements TopBarView {
+  readonly #root: HTMLDivElement;
+
+  // The four things that change. Everything else is built once and never
+  // touched again — a bar that rebuilt itself on every balance change would
+  // throw away the artwork sixty times a second at step 21.
+  readonly #home: HTMLButtonElement;
+  readonly #balanceText: HTMLDivElement;
+  readonly #badgeText: HTMLDivElement;
+  readonly #fillClip: HTMLDivElement;
+  readonly #caption: HTMLDivElement;
+  readonly #trackWidth: number;
+
+  constructor(mount: HTMLElement, assets: Assets, intents: TopBarIntents) {
+    const root = document.createElement('div');
+    root.id = 'top-bar';
+    root.style.position = 'absolute';
+    // (0, 0) of the 1180 × 800 stage — design brief §3. Centring the stage in
+    // the window with letterboxing is step 07, not here.
+    root.style.left = '0';
+    root.style.top = '0';
+    root.style.width = `${String(topBar.width)}px`;
+    root.style.height = `${String(topBar.height)}px`;
+    root.style.overflow = 'hidden';
+    applySprite(root, assets, 'topbar.bg');
+    this.#root = root;
+
+    // --- home ------------------------------------------------------------
+    this.#home = spriteButton(assets, 'topbar.home', topBar.home, 'Home', () => {
+      intents.home();
+    });
+    root.appendChild(this.#home);
+
+    // --- profile: ring + avatar, one button ------------------------------
+    const profile = spriteButton(assets, 'topbar.profile.ring', topBar.profileRing, 'Profile', () => {
+      intents.profile();
+    });
+    root.appendChild(profile);
+    const avatar = sprite(assets, 'topbar.avatar.default', topBar.avatar);
+    avatar.style.pointerEvents = 'none'; // the ring is the button
+    root.appendChild(avatar);
+
+    // --- balance: pill + coin + number -----------------------------------
+    root.appendChild(sprite(assets, 'topbar.balancePill', topBar.balancePill));
+    root.appendChild(sprite(assets, 'topbar.coin', topBar.coin));
+    this.#balanceText = label(topBar.balanceText, 20, 700, INK_BALANCE);
+    root.appendChild(this.#balanceText);
+
+    // --- store: pill + icon + live label ---------------------------------
+    const store = spriteButton(assets, 'topbar.store', topBar.store, 'Store', () => {
+      intents.store();
+    });
+    root.appendChild(store);
+    const storeIcon = sprite(assets, 'topbar.store.icon', topBar.storeIcon);
+    storeIcon.style.pointerEvents = 'none';
+    root.appendChild(storeIcon);
+    // Text, never baked into the art, so the word can change or be translated
+    // without anybody redrawing a pill.
+    const storeLabel = label(topBar.storeLabel, 18, 700, INK_STORE);
+    storeLabel.textContent = 'STORE';
+    root.appendChild(storeLabel);
+
+    // --- level: badge + track + fill + caption ---------------------------
+    root.appendChild(sprite(assets, 'topbar.levelBadge', topBar.levelBadge));
+    this.#badgeText = label(topBar.levelBadge, 20, 700, INK_BADGE);
+    root.appendChild(this.#badgeText);
+
+    root.appendChild(sprite(assets, 'topbar.levelTrack', topBar.levelTrack));
+
+    // The fill is CLIPPED, never scaled (docs/ART-BRIEF.md). A wrapper of the
+    // progress width with overflow:hidden holds a full-size fill sprite, so the
+    // art keeps its proportions and only less of it is visible. Scaling it with
+    // a transform would stretch the rounded cap into an oval.
+    this.#trackWidth = assets.frameFor('topbar.levelTrack').width;
+    const fillClip = document.createElement('div');
+    // The clip sits exactly where the fill would sit; render() then narrows it.
+    place(fillClip, assets, 'topbar.levelFill', topBar.levelTrack);
+    fillClip.style.height = `${String(assets.frameFor('topbar.levelFill').height)}px`;
+    fillClip.style.overflow = 'hidden';
+    // Full-size fill art pinned to the clip's top-left, so narrowing the clip
+    // reveals less of it rather than squashing it.
+    const fillArt = document.createElement('div');
+    applySprite(fillArt, assets, 'topbar.levelFill');
+    fillArt.style.position = 'absolute';
+    fillArt.style.left = '0';
+    fillArt.style.top = '0';
+    fillClip.appendChild(fillArt);
+    root.appendChild(fillClip);
+    this.#fillClip = fillClip;
+
+    this.#caption = label(topBar.levelCaption, 10, 500, INK_CAPTION, 'left');
+    root.appendChild(this.#caption);
+
+    // --- menu -------------------------------------------------------------
+    root.appendChild(
+      spriteButton(assets, 'topbar.menu', topBar.menu, 'Menu', () => {
+        intents.menu();
+      }),
+    );
+
+    mount.appendChild(root);
+  }
+
+  /**
+   * Render a state snapshot.
+   *
+   * Everything below the balance is DERIVED here, from the model's three raw
+   * level numbers — never read from a stored percentage.
+   */
+  render(state: TopBarState): void {
+    this.#balanceText.textContent = formatCoins(state.balance);
+
+    this.#badgeText.textContent = String(state.level);
+
+    // Guard xpToNext: a zero would make this Infinity and blow the bar out.
+    const progress = state.xpToNext > 0 ? Math.min(1, Math.max(0, state.xp / state.xpToNext)) : 0;
+    // Whole pixels. A fractional width puts the fill's clipped edge on a half
+    // pixel and softens it — the same crispness rule as step 01.
+    this.#fillClip.style.width = `${String(Math.round(progress * this.#trackWidth))}px`;
+    this.#caption.textContent = `${String(Math.floor(progress * 100))}% TO LEVEL ${String(state.level + 1)}`;
+
+    // Derived from the route, arriving here already computed by the model.
+    // The view never decides whether home is enabled; it only shows it.
+    this.#home.disabled = !state.homeEnabled;
+    this.#home.style.cursor = state.homeEnabled ? 'pointer' : 'default';
+    // A placeholder for disabled art. The atlas has one `topbar.home` frame, so
+    // the disabled look is a filter on the real art rather than a CSS drawing.
+    // When an artist supplies `topbar.home.disabled`, this becomes an id swap.
+    this.#home.style.filter = state.homeEnabled ? 'none' : 'grayscale(1) brightness(0.55)';
+    this.#home.style.opacity = state.homeEnabled ? '1' : '0.65';
+  }
+
+  destroy(): void {
+    this.#root.remove();
+  }
+}

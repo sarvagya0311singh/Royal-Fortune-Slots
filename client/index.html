@@ -26,6 +26,17 @@
       }
       #stage-root {
         height: 100%;
+        /* The top bar is absolutely positioned inside this element, so it must
+           be a positioning context. Step 07 turns this into the 1180 x 800
+           stage that scales to fit; today it is just the window. */
+        position: relative;
+      }
+      /* The DOM bar sits above the Pixi canvas. Both are children of
+         #stage-root, and the canvas has no z-index, so this is what keeps the
+         bar visible over it. Temporary: the canvas only exists on this page
+         because there is no router yet (see docs/decisions.md, step 05 debt). */
+      #top-bar {
+        z-index: 1;
       }
       /* A canvas is inline by default, which leaves ~4px of descender gap
          under it and makes the window scrollable by a hair. */
