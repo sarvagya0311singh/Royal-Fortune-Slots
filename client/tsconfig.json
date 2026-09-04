@@ -1,8 +1,28 @@
 {
+  "// what this is": "The client is an APP, not a library. tsc emits nothing here — esbuild (inside Vite) does the transpiling, and esbuild does not type-check. So tsc's whole job in this package is to be the type checker, and package.json runs it before `vite build` so a type error fails the build instead of shipping.",
+  "// note on comments": "The annotations below are real JSONC comments, not the \"// key\": \"...\" trick tsconfig.base.json uses. That trick only works at the top level — inside compilerOptions tsc rejects an unknown key with TS5025.",
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "rootDir": "src",
-    "outDir": "dist"
+    // tsc is a checker, not a compiler, in this package. No rootDir and no
+    // outDir, because nothing comes out.
+    "noEmit": true,
+
+    // Overrides the base config's `true`. Nothing imports the client's types —
+    // it is the leaf of the dependency graph — so .d.ts files would be output
+    // that nobody reads.
+    "declaration": false,
+
+    // Required, not cosmetic. tsconfig.base.json sets no `lib`, so the default
+    // for target ES2022 is the ES2022 library and NO DOM: window, document and
+    // HTMLElement would not compile. DOM belongs here rather than in the base
+    // config because the services are Node and must not silently inherit
+    // browser globals.
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+
+    // esbuild transpiles one file at a time and cannot see across modules.
+    // This rejects the constructs that need whole-program knowledge, so tsc
+    // cannot pass on code esbuild would emit wrongly.
+    "isolatedModules": true
   },
   "include": ["src"]
 }

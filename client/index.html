@@ -1,0 +1,41 @@
+<!doctype html>
+<!--
+  Vite's entry document, and the only HTML document the site will ever have.
+  It lives at the client package root because that is where Vite looks for it;
+  it is the build entry, not an asset. Today it does three things: sets the
+  viewport so a phone reports CSS pixels honestly, kills the default body
+  margin and page scrollbars so a full-window canvas has nothing to fight, and
+  names the one module Vite should bundle. Later the lobby DOM (ARCHITECTURE
+  §6.1) and the game canvas (§6.2) both mount inside #stage-root, which is why
+  the mount point is a div and not the body.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Royal Fortune Slots</title>
+    <style>
+      /* Reset only. No layout here — layout is step 07, in core/layout.ts. */
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        overflow: hidden; /* the canvas is exactly the window; never scroll it */
+        background: #05070d;
+      }
+      #stage-root {
+        height: 100%;
+      }
+      /* A canvas is inline by default, which leaves ~4px of descender gap
+         under it and makes the window scrollable by a hair. */
+      #stage-root canvas {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage-root"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
