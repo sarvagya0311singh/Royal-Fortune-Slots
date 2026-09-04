@@ -108,4 +108,4 @@ find a conflict that is *not* in the errata, stop and raise it — do not pick a
 
 ---
 
-**Current step: 00 — the monorepo skeleton.** Nothing has been built yet.
+**Current step: 01 — client boots.**
