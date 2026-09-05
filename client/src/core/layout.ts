@@ -106,15 +106,105 @@ export const stage = { width: 1180, height: 800 } as const;
  */
 const LOBBY_BOTTOM_BAR_HEIGHT = 86;
 
-/** The page's left and right margin. Measured from the mock; see step 03. */
+/** The page's left and right margin — a property of the STAGE. */
 const GUTTER = 32;
 
 /** The gap between the top bar and the first thing under it. */
 const TOP_BAR_GAP = 14;
 
+/**
+ * THE gap inside the middle band. One constant, not three.
+ *
+ * Step 03's first cut carried `mock.py`'s numbers verbatim and inherited its
+ * defects: a 32px left margin against a 108px right one, gaps of 28 / 20 / 25
+ * that disagreed with each other, and 145px of dead height. Those were drawn by
+ * eye. Every space between two things in the band is now this one number, and
+ * the band closes exactly — see BAND_CLOSES below, which refuses to load if it
+ * ever stops closing.
+ */
+const BAND_GAP = 20;
+
+/**
+ * The band's top edge, and the one number here that is written rather than
+ * derived: 80 (content top) + 36 (the badge) + 10 (the badge's gap) = 126.
+ *
+ * The 36 is `lobby.badge.popular`'s height, and it lives in the MANIFEST, not
+ * here — sizes are art (§6.4, and step 02's decision). So this file cannot do
+ * that addition without holding a copy of a number it does not own. The
+ * arithmetic is recorded in this comment instead of in code, which is the
+ * honest version of the trade.
+ *
+ * Note that the badge's 10px gap is deliberately NOT BAND_GAP. It sits between
+ * the badge and the band rather than inside the band. Flagged rather than
+ * silently unified: it is the owner's number to keep or change.
+ */
+const BAND_TOP = 126;
+
+/**
+ * The reserved sizes of the band's two kinds of region.
+ *
+ * These are REGION sizes — how much space the layout holds open — not art
+ * sizes, which is why they can live here without contradicting step 02's
+ * "positions only" decision. Step 03 draws neither a hero nor a tile; these
+ * rectangles are empty.
+ *
+ * They do have to AGREE with the art, though, and at step 04 that becomes
+ * checkable: when the tile view reads `lobby.tile.placeholder` from the
+ * manifest, its size must equal TILE_REGION. If it does not, one of the two is
+ * wrong and step 04 should refuse to render rather than letting a tile sit in a
+ * slot it does not fill.
+ */
+const HERO_REGION = { width: 380, height: 560 } as const;
+const TILE_REGION = { width: 348, height: 270 } as const;
+
+/** Two columns of tiles, two rows. */
+const TILE_COLUMNS = 2;
+const TILE_ROWS = 2;
+
+// Everything below is computed. Nothing is pasted.
+const CONTENT_LEFT = GUTTER; //                                             32
+const CONTENT_RIGHT = stage.width - GUTTER; //                            1148
+const GRID_LEFT = CONTENT_LEFT + HERO_REGION.width + BAND_GAP; //           432
+const COLUMN_PITCH = TILE_REGION.width + BAND_GAP; //                       368
+const ROW_PITCH = TILE_REGION.height + BAND_GAP; //                         290
+const GRID_WIDTH = TILE_COLUMNS * TILE_REGION.width + (TILE_COLUMNS - 1) * BAND_GAP; // 716
+const GRID_HEIGHT = TILE_ROWS * TILE_REGION.height + (TILE_ROWS - 1) * BAND_GAP; //     560
+
+/**
+ * The band closes, in both axes, or this module refuses to load.
+ *
+ * Not decoration. The entire promise of step 03 is that step 04 drops tiles in
+ * and NOTHING MOVES — and space reserved at the wrong size does not do that.
+ * These two equalities are what "reserved correctly" actually means:
+ *
+ *   the grid's right edge  == the content box's right edge  (margins 32 / 32)
+ *   the grid's bottom edge == the hero's bottom edge        (no dead height)
+ *
+ * Change BAND_GAP or a region size to something that does not close, and the
+ * page fails immediately with the arithmetic in the message, rather than
+ * quietly going lopsided again the way the mock did.
+ */
+const BAND_CLOSES = (() => {
+  const gridRight = GRID_LEFT + GRID_WIDTH;
+  const gridBottom = BAND_TOP + GRID_HEIGHT;
+  const heroBottom = BAND_TOP + HERO_REGION.height;
+  if (gridRight !== CONTENT_RIGHT || gridBottom !== heroBottom) {
+    throw new Error(
+      'layout: the lobby band no longer closes.\n' +
+        `  grid right  = ${String(gridRight)}, content right = ${String(CONTENT_RIGHT)}\n` +
+        `  grid bottom = ${String(gridBottom)}, hero bottom   = ${String(heroBottom)}\n` +
+        'Both pairs must be equal, or the reserved space is the wrong size and ' +
+        'step 04 will move things when it fills it.',
+    );
+  }
+  return { gridRight, gridBottom, heroBottom };
+})();
+
 export const lobby = {
   gutter: GUTTER,
   topBarGap: TOP_BAR_GAP,
+  /** Exported so a view can label it, and so there is visibly ONE of them. */
+  bandGap: BAND_GAP,
 
   /**
    * Everything between the two bars. HEIGHT IS DERIVED, never typed: it is
@@ -147,28 +237,31 @@ export const lobby = {
    * 380 × 560 is `lobby.hero.dragon-run`'s size in docs/ART-BRIEF.md, which
    * owns every asset's exact size. It supersedes design brief §1.2's "230px
    * wide column" — the same element, an early number the art overtook.
-   *
-   * y 126 is 10px under the badge; x 32 is the gutter.
    */
-  heroColumn: { x: GUTTER, y: 126, width: 380, height: 560 } as Rect,
+  heroColumn: { x: CONTENT_LEFT, y: BAND_TOP, ...HERO_REGION } as Rect,
 
   /**
-   * Reserved tile slots, BESIDE the hero rather than below it. There is no
-   * "below": the hero ends at 686 and the middle ends at 714, and 28 pixels is
-   * not a row. The design brief's word "rows" describes how tiles are arranged
-   * INSIDE this grid, not a full-width band under the hero.
+   * NOTE: there is deliberately no `tileGrid` region exported. The four slots
+   * below are what the page holds; a rectangle around them would be a region
+   * nothing occupies and nothing checks. It gets added when something needs it.
    *
-   * 290 × 195 is an art size (`lobby.tile.placeholder`). The gutters between
-   * them are not, and they are uneven — 28 from the hero, 20 between columns,
-   * 25 between rows, 108 left over on the right. Written out literally rather
-   * than derived from a pitch so that the lopsidedness is visible in the
-   * source instead of hidden in arithmetic. Step 03's doc reports the numbers;
-   * fixing them is not this step's decision.
+   * The grid as a whole is still verified — that is what BAND_CLOSES does.
    */
-  tileSlots: [
-    { x: 440, y: 126, width: 290, height: 195 },
-    { x: 750, y: 126, width: 290, height: 195 },
-    { x: 440, y: 346, width: 290, height: 195 },
-    { x: 750, y: 346, width: 290, height: 195 },
-  ] as readonly Rect[],
+
+  /**
+   * The four reserved tile slots, DERIVED from the pitch. Empty until step 04.
+   * Row-major, so slot 1 and 2 are the top row.
+   */
+  tileSlots: Array.from({ length: TILE_ROWS * TILE_COLUMNS }, (_, i): Rect => {
+    const row = Math.floor(i / TILE_COLUMNS);
+    const column = i % TILE_COLUMNS;
+    return {
+      x: GRID_LEFT + column * COLUMN_PITCH,
+      y: BAND_TOP + row * ROW_PITCH,
+      ...TILE_REGION,
+    };
+  }) as readonly Rect[],
+
+  /** What BAND_CLOSES proved, so a debug view can print it. */
+  bandCloses: BAND_CLOSES,
 } as const;

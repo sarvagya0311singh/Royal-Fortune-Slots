@@ -62,7 +62,7 @@ SHELL_IDS = [
  ("overlay.winFrame",None,178,180,(0.5,0.5),"atlas","drawn over a winning cell; centre is transparent"),
  ("lobby.playButton",None,140,48,(0.5,0.5),"atlas",""),
  ("lobby.badge.popular",None,176,36,(0.5,0.5),"atlas",""),
- ("lobby.tile.placeholder",None,290,195,(0,0),"atlas","thumbnail for a game with no art yet"),
+ ("lobby.tile.placeholder",None,348,270,(0,0),"atlas","thumbnail for a game with no art yet; 348x270 makes the lobby band close with a single 20px gap (step 03)"),
 ]
 LIC_FONT = "SIL Open Font License 1.1"
 SRC_FONT = ("Poppins by Indian Type Foundry, via Google Fonts. woff2 subset to the "

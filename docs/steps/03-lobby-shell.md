@@ -87,46 +87,132 @@ true: nothing imports it, an unimported module is not in the bundle, and it surv
 worked reference for constructing a Pixi display object and adding it to the stage. Step 05
 deletes it, per its own schedule.
 
-**`.claude/launch.json`** — new, and not part of the step: tells the tooling how to start the
-dev server (`pnpm --filter @rfs/client dev`, port 5173).
+**`package.json` (root)** — added a `dev` script. **`pnpm dev` did not exist**: the root had only
+`build` and `lint`, so `pnpm dev` fell through to a recursive exec and failed with
+`[ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL] Command "dev" not found`. That is a gap left over from step
+01, and it is why a `.claude/launch.json` briefly got committed — tooling config papering over a
+missing script. Fixed where the owner can read it, with a `"//dev"` note saying why it is
+`pnpm --filter @rfs/client dev` and not `pnpm -r dev` (recursive would try `dev` in every package
+and only the client has one).
+*What would have broken otherwise:* nothing at runtime — but the documented way to run the
+project would have stayed one machine's private config.
+
+**`.gitignore`** — `.claude/` added, and `.claude/launch.json` removed from the index. One
+machine's tooling config is not project truth.
+
+**`tools/assetgen/scene.py` and `tools/assetgen/manifest.py`** — `lobby.tile.placeholder` from
+290 × 195 to **348 × 270**. `art_slot()` takes logical pixels and `M()` doubles them, so this
+emits **696 × 540** at @2x with no other change. The preview contact sheet's paste size and the
+lobby-bg thumbnail beside it were adjusted so the wider tile does not overlap.
+*What would have broken otherwise:* the band would not close, and step 04 would drop a 290-wide
+tile into a 348-wide slot — the exact failure reserving space is supposed to prevent.
 
 ---
 
 ## The two measurements you asked for
 
-### i · The band's right margin — **the band is lopsided, and the arithmetic is below**
+### i · The band — **the mock's geometry was defective; the band was rebuilt**
 
-Content box: **x 32 → 1148** (gutter 32 both sides), **width 1116**.
+**What was found first** (`mock.py`'s numbers, carried in verbatim on the first pass):
 
 | From | To | Span | What it is |
 |---|---|---|---|
-| 0 | 32 | **32** | left gutter |
-| 32 | 412 | 380 | `heroColumn` |
-| 412 | 440 | **28** | gap, hero → tile grid |
-| 440 | 730 | 290 | `tileSlot 1` / `3` |
-| 730 | 750 | **20** | gap, column 1 → column 2 |
-| 750 | 1040 | 290 | `tileSlot 2` / `4` |
+| 0 | 32 | 32 | left gutter |
+| 32 | 412 | 380 | hero |
+| 412 | 440 | **28** | gap, hero → grid |
+| 440 | 730 | 290 | tile |
+| 730 | 750 | **20** | gap, column → column |
+| 750 | 1040 | 290 | tile |
 | 1040 | 1148 | **108** | left over |
-| 1148 | 1180 | 32 | right gutter |
 
-**Left margin 32, right margin 108.** Three inconsistencies, none of which I have touched:
+Left margin **32** against a right margin of **108**; three gaps that disagreed (28 / 20 / 25);
+**145px of dead height** below the grid; and the 108 was *unusable* rather than spare — a third
+column at that pitch runs 1060 → 1350 against a content box ending at 1148.
 
-1. **The 108.** Nothing occupies it, and it is 3.4× the left gutter. The band reads
-   left-weighted on screen.
-2. **The two gaps disagree** — 28 between the hero and the grid, 20 between the grid's own
-   columns. `mock.py`'s `x = 440 + j·310` produces the 20; the 28 falls out of wherever the hero
-   happens to end.
-3. **A third column does not fit.** At the same 310 pitch it would run 1060 → 1350, and the
-   content box ends at 1148. So 108px is not "room for a bit more" — it is unusable at this
-   pitch.
+**Rebuilt, on the owner's decision, to fill the region.** One gap constant, everything else
+derived, and it closes exactly in both axes:
 
-Vertically, same picture: rows at `y = 126 + i·220` with 195-tall tiles gives a **25px row gap**
-(126→321, 346→541), while the badge-to-hero gap is **10**. And the grid bottoms out at **541**
-inside a band whose hero runs to **686** — **145px of the tile grid's own height is unused**.
+```
+  32 + 380 + 20                = 432     grid left
+  432 + 348 + 20 + 348         = 1148    grid right == content right
+  126 + 270 + 20 + 270         = 686     grid bottom == hero bottom
+```
 
-`290 × 195` is `lobby.tile.placeholder`'s art size and is not mine to change. **The gutters are
-open, and I have changed none of them** — every number above is `mock.py`'s, carried into
-`layout.ts` verbatim and written out literally there so the lopsidedness is visible in the source.
+Re-measured **from the rendered page**, not from the source:
+
+```
+THE BAND, RE-MEASURED FROM THE RENDERED PAGE
+  left margin        32
+  hero               x 32 -> 412   (380 wide)
+  gap hero -> grid   20
+  tile               348 x 270
+  gap column->column 20
+  gap row->row       20
+  grid right edge    1148
+  right margin       32
+
+  hero bottom        686
+  grid bottom        686
+  dead height        0
+
+  SYMMETRIC?         left 32 == right 32  -> true
+  ONE GAP?           20 / 20 / 20
+```
+
+**32 / 32, gap 20 throughout, zero slack in either axis.**
+
+This is why it had to happen now rather than at step 04: the whole justification for reserving
+space in step 03 is that step 04 drops tiles in and *nothing moves*. Space reserved at the wrong
+size does not do that.
+
+`core/layout.ts` now derives all of it from `BAND_GAP`, `TILE_REGION` and `HERO_REGION`, and
+carries **`BAND_CLOSES`** — a module-load check that throws if the two equalities above ever stop
+holding. Watched it fail: setting `BAND_GAP = 21` gives
+
+```
+layout: the lobby band no longer closes.
+  grid right  = 1150, content right = 1148
+  grid bottom = 687, hero bottom   = 686
+Both pairs must be equal, or the reserved space is the wrong size and step 04 will move
+things when it fills it.
+```
+
+**One number is written rather than derived, deliberately:** `BAND_TOP = 126`. It is
+`80 + 36 + 10` — content top, the badge's height, the badge's gap. The 36 is
+`lobby.badge.popular`'s size and lives in the **manifest**, not in `layout.ts` (§6.4, and step
+02's positions-only decision), so this file cannot do that addition without holding a copy of a
+number it does not own. The arithmetic is in a comment instead of in code.
+
+**And one gap is not 20:** the badge's 10px gap above the band. It sits *between* the badge and
+the band rather than inside it, so it is outside `BAND_GAP`'s remit. Flagged rather than silently
+unified — it is the owner's number.
+
+### Is the tile a real asset? **Yes** — unlike the lobby's bottom bar
+
+Asked before changing anything, because the bottom bar turned out to be a `mock.py` rectangle
+with no asset behind it. The tile is not:
+
+```
+$ manifest entry (client/public/assets/manifest.json)
+{ "id": "lobby.tile.placeholder", "w": 290, "h": 195, "anchor": [0,0],
+  "atlas": "shell", "frame": "lobby.tile.placeholder", … }
+
+$ packed frames
+client/public/assets/v1/shell.json    -> {'lobby.tile.placeholder': {'x':0,'y':0,'w':290,'h':195}}
+client/public/assets/v1/shell@2x.json -> {'lobby.tile.placeholder': {'x':0,'y':0,'w':580,'h':390}}
+
+$ grep -rn tile tools/assetgen/*.py
+tools/assetgen/manifest.py:65  ("lobby.tile.placeholder",None,290,195,…)
+tools/assetgen/scene.py:139    A['lobby.tile.placeholder'] = art_slot(290, 195, …)
+tools/assetgen/pack.py:127     shell_items['lobby.tile.placeholder'] = scA['lobby.tile.placeholder']
+```
+
+Real entry, real frames in both density lanes, really generated. So the generator was updated:
+`scene.py` now calls `art_slot(348, 270, …)` and `manifest.py` declares `348, 270`. `art_slot`
+takes logical pixels and `M()` doubles them, so it emits **696 × 540** at @2x with no other
+change — the generator was already density-aware.
+
+**The atlas was NOT regenerated, and that is a blocker, not an omission.** See Outstanding below.
 
 ### ii · The bottom bar's height — **86 is right, and the documents do not disagree**
 
@@ -195,15 +281,15 @@ bytes:  502,711
 ```
 ✓ 14 modules transformed.
 dist/index.html                 2.41 kB │ gzip: 1.20 kB
-dist/assets/index-CppIDdHl.js  10.53 kB │ gzip: 3.92 kB
-✓ built in 54ms
+dist/assets/index-CEeyS5J_.js  11.03 kB │ gzip: 4.23 kB
+✓ built in 40ms
 EXIT=0
 
 $ ls -la client/dist/assets/*.js
--rw-r--r--@ 1 sarvagyasingh  staff  10531 Sep  5 12:58 client/dist/assets/index-CppIDdHl.js
+-rw-r--r--@ 1 sarvagyasingh  staff  11030 Sep  5 13:24 client/dist/assets/index-CEeyS5J_.js
 
 chunks: 1
-bytes:  10,531
+bytes:  11,030
 
 $ ls client/dist/assets/ | grep -Ei 'geometry|renderer|rendertarget|buffer|canvaspool|webgl|webgpu|browserall|webworkerall|canvasutils|batch|init-'
 (none)
@@ -212,8 +298,8 @@ $ grep -c -Ei 'pixi|WebGLRenderer|RenderTargetSystem|GraphicsContext' client/dis
 0
 ```
 
-**720 modules → 14. 17 chunks → 1. 502,711 bytes → 10,531.** 492,180 bytes (481 KB) removed,
-**97.9%** of the JavaScript. **PASS.**
+**720 modules → 14. 17 chunks → 1. 502,711 bytes → 11,030.** 491,681 bytes (480 KB) removed,
+**97.8%** of the JavaScript. **PASS.**
 
 > Sizes above are byte counts (`cat …/*.js | wc -c`), not `du`. `du` reports disk blocks and
 > rounds 17 small files up to 536 KB — a 33 KB overstatement, and the reason the total is quoted
@@ -222,17 +308,19 @@ $ grep -c -Ei 'pixi|WebGLRenderer|RenderTargetSystem|GraphicsContext' client/dis
 ### B · The debug outlines are not in the production bundle
 
 ```
-rfs-debug-layout         0 hits
-#ff2d95                  0 hits
-ff2d95                   0 hits
-installLayoutOutlines    0 hits
-debug=layout             0 hits
-outlines on              0 hits
+rfs-debug-layout         0 hits in dist
+#ff2d95                  0 hits in dist
+ff2d95                   0 hits in dist
+installLayoutOutlines    0 hits in dist
+debug=layout             0 hits in dist
+STALE ASSET              0 hits in dist
+band gap                 0 hits in dist
 
--- and the same greps against the SOURCE, to prove the needles are real --
+-- same needles against SOURCE, to prove they are real --
 rfs-debug-layout         1 hits in client/src
 #ff2d95                  1 hits in client/src
 installLayoutOutlines    3 hits in client/src
+STALE ASSET              1 hits in client/src
 ```
 
 The second block matters: a grep that finds nothing anywhere proves nothing. **PASS.**
@@ -244,46 +332,70 @@ Two ways, because one of them could be a coincidence.
 **In-document toggle** — outlines removed with no reload, forced reflow, boxes re-read:
 
 ```
-OUTLINES ON  -> OFF, same document
-  middle                                         x=0 y=66 w=1180 h=648
-  middle                                         x=0 y=66 w=1180 h=648
-  heroColumn — MOST POPULAR, tiles at step 04    x=32 y=126 w=380 h=560
-  heroColumn — MOST POPULAR, tiles at step 04    x=32 y=126 w=380 h=560
-  tileSlot 1                                     x=440 y=126 w=290 h=195
-  tileSlot 1                                     x=440 y=126 w=290 h=195
-  tileSlot 2                                     x=750 y=126 w=290 h=195
-  tileSlot 2                                     x=750 y=126 w=290 h=195
-  tileSlot 3                                     x=440 y=346 w=290 h=195
-  tileSlot 3                                     x=440 y=346 w=290 h=195
-  tileSlot 4                                     x=750 y=346 w=290 h=195
-  tileSlot 4                                     x=750 y=346 w=290 h=195
-  bottomBar — reserved, empty in v1              x=0 y=714 w=1180 h=86
-  bottomBar — reserved, empty in v1              x=0 y=714 w=1180 h=86
+TEST C — OUTLINES ON -> OFF, same document, with `outline`
+  on : middle                                         x=0 y=66 w=1180 h=648
+  off: middle                                         x=0 y=66 w=1180 h=648
+  on : heroColumn — MOST POPULAR, tiles at step 04    x=32 y=126 w=380 h=560
+  off: heroColumn — MOST POPULAR, tiles at step 04    x=32 y=126 w=380 h=560
+  on : tileSlot 1                                     x=432 y=126 w=348 h=270
+  off: tileSlot 1                                     x=432 y=126 w=348 h=270
+  on : tileSlot 2                                     x=800 y=126 w=348 h=270
+  off: tileSlot 2                                     x=800 y=126 w=348 h=270
+  on : tileSlot 3                                     x=432 y=416 w=348 h=270
+  off: tileSlot 3                                     x=432 y=416 w=348 h=270
+  on : tileSlot 4                                     x=800 y=416 w=348 h=270
+  off: tileSlot 4                                     x=800 y=416 w=348 h=270
+  on : bottomBar — reserved, empty in v1              x=0 y=714 w=1180 h=86
+  off: bottomBar — reserved, empty in v1              x=0 y=714 w=1180 h=86
 
 regions compared: 7
 boxes that MOVED: 0
 ```
 
-**Across a reload, with the flag absent entirely:**
+**And the same test in its FAILING form**, so the re-run is proven capable of failing rather than
+merely passing. `outline` → `border` in `ui/debugOutline.ts`:
 
 ```
-NO FLAG (/?  no debug param)
-  middle                                         x=0 y=66 w=1180 h=648
-  heroColumn — MOST POPULAR, tiles at step 04    x=32 y=126 w=380 h=560
-  tileSlot 1                                     x=440 y=126 w=290 h=195
-  tileSlot 2                                     x=750 y=126 w=290 h=195
-  tileSlot 3                                     x=440 y=346 w=290 h=195
-  tileSlot 4                                     x=750 y=346 w=290 h=195
-  bottomBar — reserved, empty in v1              x=0 y=714 w=1180 h=86
+TEST C, FAILING FORM — `border` INSTEAD OF `outline`
+  on : middle                                         x=0 y=66 w=1182 h=650
+  off: middle                                         x=0 y=66 w=1180 h=648
+  on : heroColumn — MOST POPULAR, tiles at step 04    x=32 y=126 w=382 h=562
+  off: heroColumn — MOST POPULAR, tiles at step 04    x=32 y=126 w=380 h=560
+  on : tileSlot 1                                     x=432 y=126 w=350 h=272
+  off: tileSlot 1                                     x=432 y=126 w=348 h=270
+  on : tileSlot 2                                     x=800 y=126 w=350 h=272
+  off: tileSlot 2                                     x=800 y=126 w=348 h=270
+  on : tileSlot 3                                     x=432 y=416 w=350 h=272
+  off: tileSlot 3                                     x=432 y=416 w=348 h=270
+  on : tileSlot 4                                     x=800 y=416 w=350 h=272
+  off: tileSlot 4                                     x=800 y=416 w=348 h=270
+  on : bottomBar — reserved, empty in v1              x=0 y=714 w=1182 h=88
+  off: bottomBar — reserved, empty in v1              x=0 y=714 w=1180 h=86
 
-elements with an outline: 0
-debug elements in the DOM: 0
-styleSheets injected: 1
+regions compared: 7
+boxes that MOVED: 7
 ```
 
-Identical to the pixel. **PASS.** It is structural, not lucky, for two independent reasons:
-`outline` takes part in no layout calculation (a `border` would have), and every region is
-already `position: absolute` at a rectangle from `layout.ts`, so there is no flow to disturb.
+**0 of 7 with `outline`, 7 of 7 with `border`. PASS**, and demonstrably able to fail. A border is
+part of the box model; an outline is drawn outside it and takes part in no layout calculation.
+The second independent reason nothing can move: every region is `position: absolute` at a
+rectangle from `layout.ts`, so there is no flow to disturb.
+
+**The dev console, same run:**
+
+```
+[info] [debug] layout outlines on — 7 regions, band gap 20px throughout.
+        grid right 1148 == content right, grid bottom 686 == hero bottom 686.
+        Remove ?debug=layout to turn them off; nothing should move.
+[warn] [debug] STALE ASSET: 'lobby.tile.placeholder' is 290×195 in the manifest but its
+        reserved slot is 348×270.
+        tools/assetgen has been updated; the atlas has not been regenerated. See
+        "Outstanding" in docs/steps/03-lobby-shell.md.
+```
+
+That warning is the blocked regeneration announcing itself. It is a **warning, not a throw**, so
+the page still runs and can still be broken on purpose — and it is dev-only, which is why test B
+greps for `STALE ASSET` too and finds nothing in production.
 
 ### D · Build and lint
 
@@ -295,7 +407,7 @@ packages/contracts build: Done
 games/dragon-run build: Done
 services/platform build: Done
 client build: ✓ 14 modules transformed.
-client build: dist/assets/index-CppIDdHl.js  10.53 kB │ gzip: 3.92 kB
+client build: dist/assets/index-CEeyS5J_.js  11.03 kB │ gzip: 4.23 kB
 client build: Done
 EXIT CODE = 0
 
@@ -356,7 +468,7 @@ pnpm install
 ```
 
 ```bash
-pnpm --filter @rfs/client dev
+pnpm dev
 ```
 
 Open **http://localhost:5173/** — background, top bar, MOST POPULAR badge, and otherwise
@@ -396,8 +508,9 @@ pnpm --filter @rfs/client build             # expect EXIT 0 — GREEN
 ls -la client/dist/assets/*.js
 ```
 
-**Expect both to pass, and the bundle to have quietly gone from 1 chunk / 10,531 bytes to
-5 chunks / 205,436 bytes.** Measured exactly that:
+**Expect both to pass, and the bundle to have quietly gone from 1 chunk / 11,030 bytes to
+5 chunks / 205,436 bytes.** Measured exactly that (the 12.34 kB `index` chunk below is the
+10.5 kB the lobby had at the time plus Pixi's entry code):
 
 ```
 ✓ 720 modules transformed.
@@ -423,9 +536,18 @@ import type { Application } from 'pixi.js';
 export type StepSixWillUse = Application;
 ```
 
-**Expect the bundle to stay at exactly 1 chunk / 10,531 bytes.** Verified: unchanged, byte for
-byte. Types are erased before the bundler sees them and carry no runtime edge. So the rule to
-carry forward is "a **value** import pulls the renderer in", not "the word pixi does".
+**Expect the bundle to stay at exactly 1 chunk, unchanged byte for byte.** Verified. Types are
+erased before the bundler sees them and carry no runtime edge. So the rule to carry forward is
+"a **value** import pulls the renderer in", not "the word pixi does".
+
+**There is deliberately no lint rule for this, and that is a decision rather than an omission.**
+The invariant is *the lobby ships no renderer* — a property of the **bundle**, not of the import
+graph. Any rule that enumerates module names is permanently one clever import behind: `@pixi/core`
+directly, or any package that pulls a renderer in transitively. A rule that is trivially evaded is
+worse than no rule, because it reads as protection. So the **measurement** is the guard —
+hand-run, and recorded in every step doc — until the build order reaches a step that legitimately
+introduces automated checks. Not before: CLAUDE.md is explicit that a CI matrix built now is a
+guess.
 
 ### 3. Delete the bottom bar's reservation and watch the middle grow
 
@@ -502,7 +624,46 @@ step 01's rectangle and step 02's bar: the honest partial state, not a half-buil
 lobby that reflowed would stop being the same 1180 × 800 stage the game screen shares a top bar
 with — which is the whole point of §6.0.
 
-### 6. Ask the background for a lane it cannot have
+### 6. Break the band and watch `layout.ts` refuse to load
+
+In `client/src/core/layout.ts`:
+
+```ts
+const BAND_GAP = 20;   →   const BAND_GAP = 21;
+```
+
+**Expect a blank page and one error carrying the arithmetic.** Ran it:
+
+```
+layout: the lobby band no longer closes.
+  grid right  = 1150, content right = 1148
+  grid bottom = 687, hero bottom   = 686
+Both pairs must be equal, or the reserved space is the wrong size and step 04 will move
+things when it fills it.
+```
+
+This is the guard that stops the band drifting back to what the mock had. Try
+`TILE_REGION = { width: 340, height: 270 }` too — same refusal, different numbers. Then find the
+*one* other value of `BAND_GAP` that closes horizontally, and note that it does **not** close
+vertically; the two equalities together are what pin the geometry.
+
+### 7. Change the tile's reserved size and watch the stale-asset warning follow
+
+In `layout.ts`, set `TILE_REGION` to `{ width: 290, height: 195 }` — the old size — and reload
+`/?debug=layout`.
+
+**Expect the band guard to fire first** (290 does not close). Now instead regenerate the atlas
+per Outstanding above and reload with `TILE_REGION` back at 348 × 270. **Expect the `STALE ASSET`
+warning to disappear**, because the manifest and the region finally agree:
+
+```
+[warn] [debug] STALE ASSET: 'lobby.tile.placeholder' is 290×195 in the manifest but its
+        reserved slot is 348×270.
+```
+
+That warning is the seam between art and layout, and it is the thing that makes step 04 safe.
+
+### 8. Ask the background for a lane it cannot have
 
 In `LobbyDomView.ts`, change `applyBackground(root, assets, 'lobby.bg')` to
 `'lobby.badge.popular'`. **Expect a specific error, not a blank background:**
@@ -515,7 +676,7 @@ so it has no density lanes. Use frameFor() for an atlas asset.
 Then try `'lobby.bgg'` and expect the other message, naming the id and listing the standalone
 ids. Two messages because they need two different fixes.
 
-### 7. MUST STAY WORKING — the top bar is exactly step 02's
+### 9. MUST STAY WORKING — the top bar is exactly step 02's
 
 Nothing in this step touched `ui/topbar/`. In the console:
 
@@ -533,19 +694,55 @@ and **only the hamburger moves** — the lobby regions below it in the same file
 
 ---
 
-## Outstanding — owed by the owner's session, not this one
+## Outstanding
 
-Two documentation corrections that fall out of this step's decisions. **Neither file was
-edited.**
+### Blocked in this session — needs one command on a machine with Python 3.11+
 
-1. **`docs/ART-BRIEF.md`** — horizontal padding **16 → 32**. Line 141's arithmetic
-   (`800 − 66 − 86 = 648`) is right; the padding figure it sits beside is not.
-2. **`ERRATA-design-brief.md`** — **§1.2 is currently listed in the "Nothing below has changed"
-   section, which is now wrong.** It needs removing from that list, plus a superseding entry:
-   design brief §1.2's "230px wide column" → **380 × 560**, on the grounds that
-   `docs/ART-BRIEF.md` owns every asset's exact size and the asset is drawn at 380 × 560.
+**The atlas was not regenerated.** `tools/assetgen` now says 348 × 270, but
+`client/public/assets/` still contains the old 290 × 195 tile, so the committed assets are
+**stale relative to the generator**. Nothing on screen is wrong today — step 03 draws no tile —
+and the dev console warns about it on every load.
 
----
+Why it is blocked, measured rather than assumed:
+
+```
+$ python3 --version
+Python 3.9.6
+$ command -v python3.11 python3.12 python3.13     → (nothing)
+$ python3 -c "import PIL"
+ModuleNotFoundError: No module named 'PIL'
+$ ls tools/assetgen/.venv                          → No such file or directory
+$ python3 tools/assetgen/pack.py
+ModuleNotFoundError: No module named 'PIL'
+```
+
+The only route to 3.11+ here is a Homebrew install. **I did not install one** — that is a
+system-level change, and `docs/decisions.md` records two prior sessions being told not to. Say
+the word and I will; otherwise:
+
+```bash
+python3.11 -m venv tools/assetgen/.venv
+tools/assetgen/.venv/bin/pip install -r tools/assetgen/requirements.txt
+tools/assetgen/.venv/bin/python tools/assetgen/pack.py
+tools/assetgen/.venv/bin/python tools/assetgen/manifest.py
+tools/assetgen/.venv/bin/python tools/assetgen/mock.py
+```
+
+Afterwards the `STALE ASSET` warning stops, `lobby.tile.placeholder` reads 348 × 270 / 696 × 540
+in both atlases, and this is also the first real opportunity to run the
+**regenerate → `git status` clean** reproducibility check that has been pending since step 00.
+
+### Owed by the owner's session, not this one
+
+Four documentation corrections. **None of these files were edited.**
+
+1. **`docs/ART-BRIEF.md`** — horizontal padding **16 → 32**.
+2. **`ERRATA-design-brief.md`** — §1.2 is currently in the "Nothing below has changed" list and
+   should not be; plus a superseding entry, "230px wide column" → **380 × 560**.
+3. **`ARCHITECTURE.md` §6.1** — a line saying the lobby's bottom bar (86) and the game's (78) are
+   **different bars**.
+4. **`docs/ART-BRIEF.md`** — the tile entry at **348 × 270 (@2x 696 × 540)**, alongside the
+   padding correction in (1).
 
 ## Not done here, deliberately
 

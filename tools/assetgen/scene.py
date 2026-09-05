@@ -136,7 +136,13 @@ def build():
         return img
 
     A['lobby.hero.dragon-run'] = art_slot(380, 560, "DRAGON RUN", "PLACEHOLDER KEY ART")
-    A['lobby.tile.placeholder'] = art_slot(290, 195, "GAME TITLE", "PLACEHOLDER TILE")
+    # 348 x 270 (@2x 696 x 540), not the original 290 x 195. Step 03 measured
+    # the lobby band and found mock.py's numbers did not close: a 32px left
+    # margin against 108 on the right, gaps of 28 / 20 / 25, and 145px of dead
+    # height. At 348 x 270 with a single 20px gap the band closes exactly in
+    # both axes — see the arithmetic in client/src/core/layout.ts. art_slot
+    # takes LOGICAL pixels and M() doubles them, so this emits 696 x 540.
+    A['lobby.tile.placeholder'] = art_slot(348, 270, "GAME TITLE", "PLACEHOLDER TILE")
     return A
 
 if __name__ == "__main__":
@@ -149,7 +155,8 @@ if __name__ == "__main__":
         im = A[k].resize((1180, A[k].size[1]//Z), Image.LANCZOS); sheet.paste(im, (0, 810 + i*90), im)
     js = A['jackpot.strip'].resize((936, 44), Image.LANCZOS); sheet.paste(js, (122, 990), js)
     h = A['lobby.hero.dragon-run'].resize((380, 590), Image.LANCZOS); sheet.paste(h, (30, 1050), h)
-    t = A['lobby.tile.placeholder'].resize((290, 195), Image.LANCZOS); sheet.paste(t, (440, 1050), t)
-    lb = A['lobby.bg'].resize((450, 305), Image.LANCZOS); sheet.paste(lb, (700, 1050))
+    t = A['lobby.tile.placeholder'].resize((348, 270), Image.LANCZOS); sheet.paste(t, (440, 1050), t)
+    # Narrowed from 450 and moved right: the tile grew to 348 and would overlap.
+    lb = A['lobby.bg'].resize((372, 252), Image.LANCZOS); sheet.paste(lb, (808, 1050))
     PREVIEW.mkdir(exist_ok=True)
     sheet.save(PREVIEW / 'scene.png'); print('sheet ok')

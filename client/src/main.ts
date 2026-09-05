@@ -13,7 +13,7 @@
 // `core/app.ts` still exists and still boots Pixi — step 06 is what calls it —
 // but the import is gone, and with it every byte of pixi.js from the bundle.
 // The import graph IS the bundle: adding one `import { Application }` anywhere
-// in this file's reach puts 536 KB of renderer back on a page that does not
+// in this file's reach puts 481 KB of renderer back on a page that does not
 // render anything. Step 03's doc lists the before and after.
 import { loadShellAssets } from './core/assets';
 import { installFonts } from './ui/domAssets';
@@ -56,7 +56,7 @@ const lobby = new LobbyDomView(mount, assets);
 // Turn the outlines on with /?debug=layout.
 if (import.meta.env.DEV) {
   const { installLayoutOutlines } = await import('./ui/debugOutline');
-  installLayoutOutlines(lobby.regions());
+  installLayoutOutlines(lobby.regions(), assets);
 }
 
 // The bar: one model, one controller, one view — and at step 08 a second view

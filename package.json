@@ -7,7 +7,9 @@
   "packageManager": "pnpm@11.25.0",
   "scripts": {
     "build": "pnpm -r build",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "//dev": "NOT `pnpm -r dev`. Recursive would try to run `dev` in every workspace package, and only the client has one — the others fail with ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL. There is exactly one thing to run in a browser, so the root names it. Added at step 03, after `pnpm dev` turned out not to exist; step 06 does not change it, because the game screen is a route on the same dev server.",
+    "dev": "pnpm --filter @rfs/client dev"
   },
   "devDependencies": {
     "eslint": "^9.36.0",

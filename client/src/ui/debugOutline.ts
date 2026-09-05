@@ -19,6 +19,8 @@
 // step's claim asserted rather than measured, which is the same distinction the
 // Pixi removal is built around.
 import type { HeldRegion } from '../lobby/LobbyDomView';
+import { lobby } from '../core/layout';
+import type { Assets } from '../core/assets';
 
 /** The class the outlines hang off, and the string test B greps for. */
 const DEBUG_CLASS = 'rfs-debug-layout';
@@ -47,7 +49,7 @@ function requested(): boolean {
  * The label is an absolutely-positioned child of an absolutely-positioned
  * parent, so it is out of flow for the same reason.
  */
-export function installLayoutOutlines(regions: readonly HeldRegion[]): void {
+export function installLayoutOutlines(regions: readonly HeldRegion[], assets: Assets): void {
   if (!requested()) return;
 
   const style = document.createElement('style');
@@ -79,8 +81,38 @@ export function installLayoutOutlines(regions: readonly HeldRegion[]): void {
     region.el.appendChild(label);
   }
 
+  // Print the thing the outlines cannot show you: that the band actually
+  // closes. `bandCloses` is computed in core/layout.ts and throws there if it
+  // ever stops being true, so reading it here is reporting, not re-checking.
+  const { gridRight, gridBottom, heroBottom } = lobby.bandCloses;
   console.info(
-    `[debug] layout outlines on — ${String(regions.length)} regions. ` +
-      'Remove ?debug=layout to turn them off; nothing should move.',
+    `[debug] layout outlines on — ${String(regions.length)} regions, ` +
+      `band gap ${String(lobby.bandGap)}px throughout.\n` +
+      `        grid right ${String(gridRight)} == content right, ` +
+      `grid bottom ${String(gridBottom)} == hero bottom ${String(heroBottom)}.\n` +
+      '        Remove ?debug=layout to turn them off; nothing should move.',
   );
+
+  // A reserved region only works if the art that lands in it is the same size.
+  // Step 03 resized the band and the tile together, but regenerating the atlas
+  // needs Python 3.11 + Pillow, which this machine does not have — so the
+  // committed manifest can be STALE relative to core/layout.ts. Warn here,
+  // where someone is already looking at the layout, rather than letting step
+  // 04 discover it as a tile that does not fill its slot.
+  //
+  // A warning and not a throw: the page must still run so the step can be
+  // broken on purpose. Dev-only, like everything else in this file.
+  const slot = lobby.tileSlots[0];
+  if (slot !== undefined) {
+    const art = assets.frameFor('lobby.tile.placeholder');
+    if (art.width !== slot.width || art.height !== slot.height) {
+      console.warn(
+        `[debug] STALE ASSET: 'lobby.tile.placeholder' is ${String(art.width)}×` +
+          `${String(art.height)} in the manifest but its reserved slot is ` +
+          `${String(slot.width)}×${String(slot.height)}.\n` +
+          '        tools/assetgen has been updated; the atlas has not been regenerated. ' +
+          'See "Outstanding" in docs/steps/03-lobby-shell.md.',
+      );
+    }
+  }
 }
