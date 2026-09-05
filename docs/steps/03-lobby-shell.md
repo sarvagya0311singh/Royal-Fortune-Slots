@@ -34,6 +34,17 @@ inside `if (import.meta.env.DEV)`, Vite substitutes the literal `false`, Rollup 
 and with it the only edge into this module. A static import could not be dropped — an `import`
 at the top of a file happens whether or not the code using it is reachable.
 
+**`client/src/core/layoutAudit.ts`** (128) — Tier 1. Where `core/layout.ts`'s numbers are checked
+against the art they must fit. Today: `assertLayoutAnchors` re-does BAND_TOP's arithmetic against
+the real manifest and **throws**; `auditReservedSizes` compares every reserved region to the asset
+that will fill it and **returns** the disagreements. Later: every screen with reserved space uses
+the same two — step 06's jackpot strip, step 07's reel frame — so "nothing stretches" is enforced
+once instead of remembered per step. It is a separate file from `layout.ts` because `layout.ts`
+must stay **pure and synchronous**: the moment it reaches into the manifest it stops being the file
+you read top to bottom to find out where everything is. The literals live there; the checking lives
+here, after the await. It is kernel and not `ui/` because it touches no DOM and step 08's Pixi
+screens need the identical check without importing DOM code.
+
 ### Changes to existing files — what changed, and what would have broken
 
 **`client/src/main.ts`** — **the deliverable.** Dropped `import { createApp }` and
@@ -44,14 +55,20 @@ DEV-gated dynamic import of the outlines, and `window.lobby` beside `window.topB
 pixi.js on a page that renders nothing with it, and no test in the project before this step
 would have said a word about it.
 
-**`client/src/core/layout.ts`** — added a `lobby` region set (and `Rect`, `stage`) beside the
-**untouched** `topBar`. The middle's height and the bottom band's `y` are **derived** from one
+**`client/src/core/layout.ts`** — `BADGE_GAP` promoted from an inline 10 to a named, exported
+constant, so `assertLayoutAnchors` can re-do BAND_TOP's arithmetic against it and so its comment
+can say out loud that it must not be merged into `BAND_GAP`. Also added a `lobby` region set (and
+`Rect`, `stage`) beside the **untouched** `topBar`. The middle's height and the bottom band's `y` are **derived** from one
 `LOBBY_BOTTOM_BAR_HEIGHT` constant, not typed.
 *What would have broken otherwise:* if the middle's 648 were typed as a literal, deleting the
 86px reservation would leave the middle unchanged and the reservation would be decorative. The
 derivation is what makes break test 3 below actually prove something.
 
-**`client/src/core/assets.ts`** — added `densityUrlsFor(id)` and the `DensityUrls` type,
+**`client/src/core/assets.ts`** — added `hasFrame(id)`, because "absent" and "wrong" are
+different answers: the layout audit must SKIP a region whose art lives in a pack the client has
+not loaded yet (the game's hero, until step 12) rather than report it as a mismatch. Asking
+`frameFor` and catching its throw would turn a normal condition into exception handling. Also
+added `densityUrlsFor(id)` and the `DensityUrls` type,
 returning **both** lanes of a standalone asset. It reuses the same `name@2x.ext` derivation the
 lane-picking code already does, hoisted into one `at2x` const so there is still exactly one
 place a filename is derived. Throws two different messages: one for a typo, one for an atlas id
@@ -59,6 +76,17 @@ place a filename is derived. Throws two different messages: one for a typo, one 
 *What would have broken otherwise:* `frameFor` only ever returns the **one** lane this module
 picked at boot. Building `image-set()` from it would have meant writing `lobby-bg@2x.jpg`
 somewhere in the lobby — a hardcoded filename, which is the rule this project is built around.
+
+**`client/src/lobby/LobbyDomView.ts`** — every held region now declares the art that will fill it
+(`artId`, or `null` for space that is never a picture), and `HeldRegion` extends the kernel's
+`ReservedRegion`. The art id is declared in the **view**, not in `layout.ts`: which picture goes in
+which rectangle is a screen's decision, and `layout.ts` holds no art ids at all.
+*What would have broken otherwise:* the size audit would have had nothing to compare against, or
+`layout.ts` would have grown asset ids and stopped being pure geometry.
+
+**`client/src/ui/debugOutline.ts`** — the one-tile staleness check replaced by the general audit
+over **every** region. *What would have broken otherwise:* it was scaffolding for one asset on one
+step; the rule it actually enforces — nothing stretches — applies to every region on every step.
 
 **`client/src/ui/domAssets.ts`** — added `applyBackground(el, assets, id)`: `image-set()` from
 both lanes, `background-size` at the manifest's logical size.
@@ -177,15 +205,27 @@ Both pairs must be equal, or the reserved space is the wrong size and step 04 wi
 things when it fills it.
 ```
 
-**One number is written rather than derived, deliberately:** `BAND_TOP = 126`. It is
-`80 + 36 + 10` — content top, the badge's height, the badge's gap. The 36 is
-`lobby.badge.popular`'s size and lives in the **manifest**, not in `layout.ts` (§6.4, and step
-02's positions-only decision), so this file cannot do that addition without holding a copy of a
-number it does not own. The arithmetic is in a comment instead of in code.
+**One number is written rather than derived, deliberately — and it is now GUARDED.** `BAND_TOP`
+is 126, which is `80 + 36 + 10`: the badge's top edge, the badge's height, the badge's gap. Only
+the middle term is art, and it lives in the **manifest** (§6.4, step 02's positions-only
+decision). Deriving it would mean either holding a copy of a number `layout.ts` does not own, or
+reaching into the manifest — which would make `layout.ts` asynchronous and destroy the property
+that makes it useful. So the literal stays, and `assertLayoutAnchors` re-does the addition
+against the real manifest at boot and refuses to run if it stops holding. **A literal that cannot
+silently go stale is a different thing from a literal nobody checks.** Test E below.
 
-**And one gap is not 20:** the badge's 10px gap above the band. It sits *between* the badge and
-the band rather than inside it, so it is outside `BAND_GAP`'s remit. Flagged rather than silently
-unified — it is the owner's number.
+> A note on the formula, since it differed from the brief. The instruction wrote
+> `BAND_TOP === topBar.y + badge.height + 10`, but `topBar.y` is 0, and `0 + 36 + 10 = 46`, not
+> 126. I read it as the badge's **top edge** — `topBar.height + TOP_BAR_GAP` = `66 + 14` = 80 —
+> which is also what the `80 + 36 + 10` in the same instruction says. Implemented as
+> `topBar.height + lobby.topBarGap + badge.height + lobby.badgeGap`. Flagging the shorthand
+> rather than silently correcting it.
+
+**And one gap is deliberately not 20:** `BADGE_GAP`, the 10px above the band. It sits *between*
+the badge and the band; `BAND_GAP` is the spacing *inside* the band. They are two different
+measurements that happen to be near each other, and unifying them would be a coincidence dressed
+up as a rule — the next person to change one would silently move the other. The constant now says
+so in its own comment, so it does not get "tidied" later.
 
 ### Is the tile a real asset? **Yes** — unlike the lobby's bottom bar
 
@@ -281,15 +321,15 @@ bytes:  502,711
 ```
 ✓ 14 modules transformed.
 dist/index.html                 2.41 kB │ gzip: 1.20 kB
-dist/assets/index-CEeyS5J_.js  11.03 kB │ gzip: 4.23 kB
-✓ built in 40ms
+dist/assets/index-BX8KBDHe.js  11.69 kB │ gzip: 4.48 kB
+✓ built in 50ms
 EXIT=0
 
 $ ls -la client/dist/assets/*.js
--rw-r--r--@ 1 sarvagyasingh  staff  11030 Sep  5 13:24 client/dist/assets/index-CEeyS5J_.js
+-rw-r--r--@ 1 sarvagyasingh  staff  11699 Sep  5 13:39 client/dist/assets/index-BX8KBDHe.js
 
 chunks: 1
-bytes:  11,030
+bytes:  11,699
 
 $ ls client/dist/assets/ | grep -Ei 'geometry|renderer|rendertarget|buffer|canvaspool|webgl|webgpu|browserall|webworkerall|canvasutils|batch|init-'
 (none)
@@ -298,8 +338,11 @@ $ grep -c -Ei 'pixi|WebGLRenderer|RenderTargetSystem|GraphicsContext' client/dis
 0
 ```
 
-**720 modules → 14. 17 chunks → 1. 502,711 bytes → 11,030.** 491,681 bytes (480 KB) removed,
-**97.8%** of the JavaScript. **PASS.**
+**720 modules → 14. 17 chunks → 1. 502,711 bytes → 11,699.** 491,012 bytes (479 KB) removed,
+**97.7%** of the JavaScript. **PASS.**
+
+The 669 bytes added since the previous pass are `layoutAudit.ts`'s anchor check, which **does**
+ship — see test B.
 
 > Sizes above are byte counts (`cat …/*.js | wc -c`), not `du`. `du` reports disk blocks and
 > rounds 17 small files up to 536 KB — a 33 KB overstatement, and the reason the total is quoted
@@ -314,16 +357,29 @@ ff2d95                   0 hits in dist
 installLayoutOutlines    0 hits in dist
 debug=layout             0 hits in dist
 STALE ASSET              0 hits in dist
-band gap                 0 hits in dist
+Nothing stretches        0 hits in dist
+region sizes             0 hits in dist
 
 -- same needles against SOURCE, to prove they are real --
 rfs-debug-layout         1 hits in client/src
 #ff2d95                  1 hits in client/src
 installLayoutOutlines    3 hits in client/src
 STALE ASSET              1 hits in client/src
+Nothing stretches        2 hits in client/src
 ```
 
 The second block matters: a grep that finds nothing anywhere proves nothing. **PASS.**
+
+**And one string that SHOULD ship, checked in the same breath:**
+
+```
+$ grep -c -F 'BAND_TOP has gone stale' client/dist/assets/*.js
+1
+```
+
+The anchor guard is not debug scaffolding — it is a correctness check, it throws, and the
+manifest lives in `public/` where it can change without this bundle changing. So it belongs in
+production, and test B asserting "zero hits" for it would have been the wrong test.
 
 ### C · Toggling the outlines moves nothing
 
@@ -387,15 +443,18 @@ rectangle from `layout.ts`, so there is no flow to disturb.
 [info] [debug] layout outlines on — 7 regions, band gap 20px throughout.
         grid right 1148 == content right, grid bottom 686 == hero bottom 686.
         Remove ?debug=layout to turn them off; nothing should move.
-[warn] [debug] STALE ASSET: 'lobby.tile.placeholder' is 290×195 in the manifest but its
-        reserved slot is 348×270.
-        tools/assetgen has been updated; the atlas has not been regenerated. See
-        "Outstanding" in docs/steps/03-lobby-shell.md.
+[warn] [debug] STALE ASSET — 4 reserved region(s) do not match their art:
+        tileSlot 1: reserved 348×270, but 'lobby.tile.placeholder' is 290×195 in the manifest
+        tileSlot 2: reserved 348×270, but 'lobby.tile.placeholder' is 290×195 in the manifest
+        tileSlot 3: reserved 348×270, but 'lobby.tile.placeholder' is 290×195 in the manifest
+        tileSlot 4: reserved 348×270, but 'lobby.tile.placeholder' is 290×195 in the manifest
+        Nothing stretches (CLAUDE.md): a region and its asset must be the same size.
+        See "Outstanding" in docs/steps/03-lobby-shell.md.
 ```
 
-That warning is the blocked regeneration announcing itself. It is a **warning, not a throw**, so
-the page still runs and can still be broken on purpose — and it is dev-only, which is why test B
-greps for `STALE ASSET` too and finds nothing in production.
+Four findings, not one — the check is now over every region. `heroColumn` is correctly **skipped**
+(its art is `lobby.hero.dragon-run`, which lives in the game's pack and is not in this manifest
+until step 12), and `middle` and `bottomBar` are skipped because they have no art by design.
 
 ### D · Build and lint
 
@@ -417,6 +476,73 @@ EXIT CODE = 0
 ```
 
 **PASS.**
+
+### E · The BAND_TOP guard fires
+
+Two ways, because they fail for different reasons.
+
+**Break the code side** — `BADGE_GAP` 10 → 12 in `core/layout.ts`:
+
+```
+layout: BAND_TOP has gone stale against the manifest.
+  BAND_TOP (core/layout.ts) = 126
+  the manifest says         = 128
+    top bar 66 + gap 14 = 80 (badge top)
+    + badge height 36 (lobby.badge.popular)
+    + badge gap 12
+The badge art changed size. Update BAND_TOP to the second number.
+```
+
+**Break the ART side, which is the scenario the guard actually exists for** — `lobby.badge.popular`
+height 36 → 40 in `client/public/assets/manifest.json`, **no code changed at all**:
+
+```
+layout: BAND_TOP has gone stale against the manifest.
+  BAND_TOP (core/layout.ts) = 126
+  the manifest says         = 130
+    top bar 66 + gap 14 = 80 (badge top)
+    + badge height 40 (lobby.badge.popular)
+    + badge gap 10
+The badge art changed size. Update BAND_TOP to the second number.
+```
+
+Blank page, one error, and the fix is the second number. **That is the whole point:** art is
+replaceable without touching code (§6.4), which is also exactly how a hand-written anchor goes
+quietly wrong — a 4px taller badge would have started overlapping the band with nothing anywhere
+reporting a problem. Both restored; the page loads and the guard is silent. **PASS, and watched to
+fail in both directions.**
+
+### F · The generalised size check fires on a region it was not watching
+
+`bottomBar`'s `artId` changed from `null` to `'topbar.bg'` (1180 × 66, against a reserved
+1180 × 86):
+
+```
+[warn] [debug] STALE ASSET — 5 reserved region(s) do not match their art:
+        tileSlot 1: reserved 348×270, but 'lobby.tile.placeholder' is 290×195 in the manifest
+        tileSlot 2: reserved 348×270, but 'lobby.tile.placeholder' is 290×195 in the manifest
+        tileSlot 3: reserved 348×270, but 'lobby.tile.placeholder' is 290×195 in the manifest
+        tileSlot 4: reserved 348×270, but 'lobby.tile.placeholder' is 290×195 in the manifest
+        bottomBar — reserved, empty in v1: reserved 1180×86, but 'topbar.bg' is 1180×66 in the manifest
+        Nothing stretches (CLAUDE.md): a region and its asset must be the same size.
+        See "Outstanding" in docs/steps/03-lobby-shell.md.
+```
+
+4 → 5, and note it caught a **height-only** difference where the widths matched exactly — a
+mismatch that would be easy to miss by eye and impossible to miss here. Reverted.
+
+**And the other direction — can it reach silence?** The atlas cannot be regenerated on this
+machine (see Outstanding), so I simulated the result: `lobby.tile.placeholder` set to 348 × 270 in
+the manifest, atlas PNG untouched.
+
+```
+[info] [debug] region sizes: all 7 regions agree with their art (or have none,
+        or have art this manifest does not carry).
+```
+
+Silent. So the check is not stuck warning — the **only** thing it is complaining about is the
+un-regenerated atlas, and a real `pack.py` run will quiet it. Manifest restored to its committed
+bytes afterwards (`git status` clean for `client/public/`). **PASS, both directions.**
 
 ### Also measured — the things that had to keep working
 
@@ -647,21 +773,50 @@ This is the guard that stops the band drifting back to what the mock had. Try
 *one* other value of `BAND_GAP` that closes horizontally, and note that it does **not** close
 vertically; the two equalities together are what pin the geometry.
 
-### 7. Change the tile's reserved size and watch the stale-asset warning follow
+### 7. Break the anchor from the ART side — no code change at all
 
-In `layout.ts`, set `TILE_REGION` to `{ width: 290, height: 195 }` — the old size — and reload
-`/?debug=layout`.
+This is the one worth doing by hand, because it is the failure the guard exists for and it looks
+like nothing is wrong. In `client/public/assets/manifest.json`, find `lobby.badge.popular` and
+change `"h": 36` to `"h": 40` — as if an artist redrew the badge slightly taller.
 
-**Expect the band guard to fire first** (290 does not close). Now instead regenerate the atlas
-per Outstanding above and reload with `TILE_REGION` back at 348 × 270. **Expect the `STALE ASSET`
-warning to disappear**, because the manifest and the region finally agree:
+**Expect a blank page and this, with no source file touched:**
 
 ```
-[warn] [debug] STALE ASSET: 'lobby.tile.placeholder' is 290×195 in the manifest but its
-        reserved slot is 348×270.
+layout: BAND_TOP has gone stale against the manifest.
+  BAND_TOP (core/layout.ts) = 126
+  the manifest says         = 130
+    top bar 66 + gap 14 = 80 (badge top)
+    + badge height 40 (lobby.badge.popular)
+    + badge gap 10
+The badge art changed size. Update BAND_TOP to the second number.
 ```
 
-That warning is the seam between art and layout, and it is the thing that makes step 04 safe.
+Now do what the message says — `BAND_TOP = 130` — and the page loads with the band 4px lower,
+correctly clear of the taller badge. **That round trip is the mechanism:** art changes, the code
+is told exactly what to change, and the wrong version is never a thing you have to notice. Put
+both back.
+
+Then the code-side version: `BADGE_GAP` 10 → 12 in `layout.ts`, same guard, different arithmetic.
+
+### 7b. Break the size audit — point a region at the wrong art
+
+In `LobbyDomView.ts`, change `bottomBar`'s art from `null` to `'topbar.bg'`:
+
+```ts
+this.#hold(root, 'bottomBar — reserved, empty in v1', lobby.bottomBar, 'topbar.bg');
+```
+
+Reload `/?debug=layout`. **Expect the warning to go from 4 regions to 5**, with:
+
+```
+bottomBar — reserved, empty in v1: reserved 1180×86, but 'topbar.bg' is 1180×66 in the manifest
+```
+
+Note it catches a **height-only** mismatch where the widths are identical. Then try the opposite —
+point `heroColumn` at `'lobby.badge.popular'` and watch it report; point it back at
+`'lobby.hero.dragon-run'` and watch it go **silent again**, because that id is not in the shell
+manifest at all. *Absent is not the same as wrong*, and a check that cried about the game's art
+before step 12 loads it would be noise you learned to ignore.
 
 ### 8. Ask the background for a lane it cannot have
 
@@ -696,53 +851,96 @@ and **only the hamburger moves** — the lobby regions below it in the same file
 
 ## Outstanding
 
-### Blocked in this session — needs one command on a machine with Python 3.11+
+### Blocked — the repo-local venv route was tried and it fails
 
-**The atlas was not regenerated.** `tools/assetgen` now says 348 × 270, but
-`client/public/assets/` still contains the old 290 × 195 tile, so the committed assets are
-**stale relative to the generator**. Nothing on screen is wrong today — step 03 draws no tile —
-and the dev console warns about it on every load.
+**The atlas is still not regenerated.** `tools/assetgen` says 348 × 270; `client/public/assets/`
+still holds the 290 × 195 tile, so the committed assets are **stale relative to the generator**.
+Nothing on screen is wrong today (step 03 draws no tile) and the dev console names it on every
+load.
 
-Why it is blocked, measured rather than assumed:
+The instruction was to try a repo-local venv on the existing Python 3.9.6, with no Homebrew and no
+system change, and to stop and ask if that failed. It failed. Here is the whole chain.
+
+**a · Does the generator source need 3.10+?** No. Nothing 3.10+ in it — no `match`, no PEP 604
+`X | Y` annotations, no `tomllib`, `ExceptionGroup`, `except*`, `Self`, `zip(strict=)`,
+`pairwise`, `StrEnum`, or `slots=`/`kw_only=` dataclasses. And 3.9 compiles all eight files:
 
 ```
 $ python3 --version
 Python 3.9.6
-$ command -v python3.11 python3.12 python3.13     → (nothing)
-$ python3 -c "import PIL"
-ModuleNotFoundError: No module named 'PIL'
-$ ls tools/assetgen/.venv                          → No such file or directory
-$ python3 tools/assetgen/pack.py
-ModuleNotFoundError: No module named 'PIL'
+$ for f in tools/assetgen/*.py; do python3 -m py_compile "$f"; done
+OK    tools/assetgen/fonts.py      OK    tools/assetgen/pack.py
+OK    tools/assetgen/kit.py        OK    tools/assetgen/scene.py
+OK    tools/assetgen/manifest.py   OK    tools/assetgen/symbols.py
+OK    tools/assetgen/mock.py       OK    tools/assetgen/ui.py
 ```
 
-The only route to 3.11+ here is a Homebrew install. **I did not install one** — that is a
-system-level change, and `docs/decisions.md` records two prior sessions being told not to. Say
-the word and I will; otherwise:
+**b · The venv, and where it actually breaks.** The blocker is not the source — it is the
+**pinned dependencies**. Created the venv and upgraded pip *inside it* first, so an old pip could
+not be blamed (pip 21.2.4 → 26.0.1; nothing outside the repo touched):
 
-```bash
-python3.11 -m venv tools/assetgen/.venv
-tools/assetgen/.venv/bin/pip install -r tools/assetgen/requirements.txt
-tools/assetgen/.venv/bin/python tools/assetgen/pack.py
-tools/assetgen/.venv/bin/python tools/assetgen/manifest.py
-tools/assetgen/.venv/bin/python tools/assetgen/mock.py
+```
+$ python3 -m venv .venv && ./.venv/bin/python --version
+Python 3.9.6
+$ ./.venv/bin/python -m pip --version
+pip 26.0.1
+$ ./.venv/bin/python -m pip install -r tools/assetgen/requirements.txt
+ERROR: Ignored the following versions that require a different python version:
+       12.0.0 Requires-Python >=3.10; 12.1.0 Requires-Python >=3.10;
+       12.1.1 Requires-Python >=3.10; 12.2.0 Requires-Python >=3.10;
+       12.3.0 Requires-Python >=3.10
+ERROR: Could not find a version that satisfies the requirement pillow==12.2.0
+ERROR: No matching distribution found for pillow==12.2.0
+
+$ ./.venv/bin/python -m pip install "numpy==2.4.4"
+ERROR: Ignored the following versions that require a different python version:
+       … 2.4.4 Requires-Python >=3.11 …
+ERROR: No matching distribution found for numpy==2.4.4
 ```
 
-Afterwards the `STALE ASSET` warning stops, `lobby.tile.placeholder` reads 348 × 270 / 696 × 540
-in both atlases, and this is also the first real opportunity to run the
-**regenerate → `git status` clean** reproducibility check that has been pending since step 00.
+**`pillow==12.2.0` requires ≥ 3.10. `numpy==2.4.4` requires ≥ 3.11.** The newest versions that
+support 3.9 are **Pillow 11.3.0** and **NumPy 2.0.2** — both older than the pins.
+
+**c–e · Not run**, because b did not succeed. The venv was deleted; it only ever contained pip.
+
+**Why I did not just install Pillow 11.3.0.** It would have produced assets, and they would have
+been wrong in a way that is hard to see. `docs/decisions.md` pins these exactly, and says why:
+*"a different Pillow encodes JPEG and resamples LANCZOS differently, so a floor would make
+regeneration produce different bytes and break the reproducibility check."* Installing 11.3.0
+would re-encode all 30 outputs, and step (d) of the instruction — diff everything, stop if
+anything unrelated to the tile changed — would have tripped on every single file. Loosening the
+pin to get a green run would destroy the one property the pin exists to protect.
+
+**So this is the stop-and-ask.** Three ways forward, none of which I have taken:
+
+1. **Install Python 3.11+** (Homebrew, or a python.org installer). Restores the pinned toolchain
+   exactly and keeps the reproducibility check meaningful. Needs your say-so — it changes the
+   machine, and `docs/decisions.md` records two prior sessions being told not to.
+2. **Re-pin to the 3.9 ceiling** (Pillow 11.3.0 / NumPy 2.0.2) and accept a one-off re-encode of
+   all 30 assets, recording that the committed bytes changed generator. Cheapest, but it spends
+   the reproducibility guarantee to buy one tile.
+3. **Leave it.** The generator is correct, the divergence is recorded, the dev console warns on
+   every load, and step 04 is where a wrong-sized tile would actually bite. Regenerate on a
+   machine that has 3.11+.
+
+**On the reproducibility check pending since step 00:** it is still pending, and this run did not
+advance it. What it *did* establish is narrower but real — the check **cannot be run on this
+machine at all**, and the reason is the Python floor in the pins rather than anything about the
+generator. Worth recording, because "not yet run" and "cannot be run here" are different states.
+And a venv on 3.9.6 would never have been the evidence wanted anyway: same machine, same
+filesystem, same fonts. Reproducibility means a *second machine* agreeing, and only that.
 
 ### Owed by the owner's session, not this one
 
-Four documentation corrections. **None of these files were edited.**
+Four documentation corrections. **`docs/ART-BRIEF.md`, `ERRATA-design-brief.md`,
+`ARCHITECTURE.md` and `CLAUDE.md` were not edited.**
 
 1. **`docs/ART-BRIEF.md`** — horizontal padding **16 → 32**.
-2. **`ERRATA-design-brief.md`** — §1.2 is currently in the "Nothing below has changed" list and
-   should not be; plus a superseding entry, "230px wide column" → **380 × 560**.
-3. **`ARCHITECTURE.md` §6.1** — a line saying the lobby's bottom bar (86) and the game's (78) are
+2. **`docs/ART-BRIEF.md`** — tile **290 × 195 → 348 × 270** (@2x **696 × 540**).
+3. **`ERRATA-design-brief.md`** — remove §1.2 from the "Nothing below has changed" list; add the
+   superseding entry, "230px wide column" → **380 × 560**.
+4. **`ARCHITECTURE.md` §6.1** — a line saying the lobby's bottom bar (86) and the game's (78) are
    **different bars**.
-4. **`docs/ART-BRIEF.md`** — the tile entry at **348 × 270 (@2x 696 × 540)**, alongside the
-   padding correction in (1).
 
 ## Not done here, deliberately
 

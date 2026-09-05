@@ -70,6 +70,16 @@ export interface Assets {
   /** Which density lane was chosen. Exposed so a view can report it. */
   readonly scale: number;
   frameFor(id: string): SpriteFrame;
+  /**
+   * Is this id in the loaded manifest at all?
+   *
+   * Needed because "absent" and "wrong" are different answers. The layout audit
+   * checks reserved regions against their art, and a region whose art lives in
+   * a pack the client has not loaded yet (the game's hero, until step 12) must
+   * be skipped rather than reported — asking frameFor and catching its throw
+   * would turn a normal condition into exception handling.
+   */
+  hasFrame(id: string): boolean;
   /** Both lanes of a standalone asset, for CSS image-set(). Throws for an atlas id. */
   densityUrlsFor(id: string): DensityUrls;
   fontsFor(format: string): readonly FontEntry[];
@@ -232,6 +242,9 @@ export async function loadShellAssets(): Promise<Assets> {
         );
       }
       return frame;
+    },
+    hasFrame(id: string): boolean {
+      return frames.has(id);
     },
     densityUrlsFor(id: string): DensityUrls {
       const urls = lanes.get(id);

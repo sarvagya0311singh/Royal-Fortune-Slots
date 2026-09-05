@@ -21,6 +21,7 @@
 import type { HeldRegion } from '../lobby/LobbyDomView';
 import { lobby } from '../core/layout';
 import type { Assets } from '../core/assets';
+import { auditReservedSizes, describeMismatch } from '../core/layoutAudit';
 
 /** The class the outlines hang off, and the string test B greps for. */
 const DEBUG_CLASS = 'rfs-debug-layout';
@@ -77,7 +78,7 @@ export function installLayoutOutlines(regions: readonly HeldRegion[], assets: As
     label.className = `${DEBUG_CLASS}-label`;
     // The measured size, not the intended one: if a region is ever the wrong
     // size, the label is where you find out.
-    label.textContent = `${region.name}  ${String(region.rect.width)}×${String(region.rect.height)}`;
+    label.textContent = `${region.label}  ${String(region.rect.width)}×${String(region.rect.height)}`;
     region.el.appendChild(label);
   }
 
@@ -93,26 +94,31 @@ export function installLayoutOutlines(regions: readonly HeldRegion[], assets: As
       '        Remove ?debug=layout to turn them off; nothing should move.',
   );
 
-  // A reserved region only works if the art that lands in it is the same size.
-  // Step 03 resized the band and the tile together, but regenerating the atlas
-  // needs Python 3.11 + Pillow, which this machine does not have — so the
-  // committed manifest can be STALE relative to core/layout.ts. Warn here,
-  // where someone is already looking at the layout, rather than letting step
-  // 04 discover it as a tile that does not fill its slot.
+  // "NOTHING STRETCHES" (CLAUDE.md), checked rather than remembered.
   //
-  // A warning and not a throw: the page must still run so the step can be
-  // broken on purpose. Dev-only, like everything else in this file.
-  const slot = lobby.tileSlots[0];
-  if (slot !== undefined) {
-    const art = assets.frameFor('lobby.tile.placeholder');
-    if (art.width !== slot.width || art.height !== slot.height) {
-      console.warn(
-        `[debug] STALE ASSET: 'lobby.tile.placeholder' is ${String(art.width)}×` +
-          `${String(art.height)} in the manifest but its reserved slot is ` +
-          `${String(slot.width)}×${String(slot.height)}.\n` +
-          '        tools/assetgen has been updated; the atlas has not been regenerated. ' +
-          'See "Outstanding" in docs/steps/03-lobby-shell.md.',
-      );
-    }
+  // Every reserved region is compared against the art that will fill it. A
+  // region whose size does not match its asset is that rule already broken one
+  // step early: either the art gets scaled to fit, or it sits in a slot it does
+  // not fill. Catching it here means step 04 cannot discover it as "the tile
+  // looks wrong" — the class of bug is caught on every load, on every step.
+  //
+  // A warning and not a throw: a mismatch usually means the art pipeline is one
+  // step behind the layout, and the page must still run so the step can be
+  // broken on purpose. The anchor check in main.ts is the one that throws,
+  // because a wrong anchor is a code defect rather than a stale asset.
+  const mismatches = auditReservedSizes(regions, assets);
+  if (mismatches.length === 0) {
+    console.info(
+      `[debug] region sizes: all ${String(regions.length)} regions agree with their art ` +
+        '(or have none, or have art this manifest does not carry).',
+    );
+  } else {
+    console.warn(
+      `[debug] STALE ASSET — ${String(mismatches.length)} reserved region(s) do not match ` +
+        'their art:\n' +
+        mismatches.map((m) => `        ${describeMismatch(m)}`).join('\n') +
+        '\n        Nothing stretches (CLAUDE.md): a region and its asset must be the ' +
+        'same size.\n        See "Outstanding" in docs/steps/03-lobby-shell.md.',
+    );
   }
 }

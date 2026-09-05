@@ -21,13 +21,20 @@
 import { lobby, stage } from '../core/layout';
 import type { Rect } from '../core/layout';
 import type { Assets } from '../core/assets';
+import type { ReservedRegion } from '../core/layoutAudit';
 import { applyBackground, applySprite } from '../ui/domAssets';
 
-/** A region the layout holds open, and the element holding it. */
-export interface HeldRegion {
-  /** What it is, for the dev outline's label and for a devtools search. */
-  readonly name: string;
-  readonly rect: Rect;
+/**
+ * A region the layout holds open, the element holding it, and the art that will
+ * eventually fill it.
+ *
+ * It satisfies the kernel's `ReservedRegion`, which is what lets
+ * `auditReservedSizes` check it without the kernel knowing what a DOM element
+ * is. `artId` is declared HERE rather than in core/layout.ts on purpose: which
+ * picture goes in which rectangle is a screen's decision, and layout.ts holds
+ * no art ids at all.
+ */
+export interface HeldRegion extends ReservedRegion {
   readonly el: HTMLElement;
 }
 
@@ -99,22 +106,31 @@ export class LobbyDomView {
     // flow, so no region can push another. That is what makes turning the dev
     // outlines off a no-op structurally, rather than something to hope for.
     // ---------------------------------------------------------------------
-    this.#hold(root, 'middle', lobby.middle);
-    this.#hold(root, 'heroColumn — MOST POPULAR, tiles at step 04', lobby.heroColumn);
+    // The second argument is the art that will fill the region, or null for a
+    // region that is space rather than a picture. It is what the size audit
+    // checks against; null means there is deliberately nothing to check.
+    this.#hold(root, 'middle', lobby.middle, null);
+    this.#hold(root, 'heroColumn — MOST POPULAR, tiles at step 04', lobby.heroColumn,
+      // In the GAME's pack, not the shell manifest — the client does not load
+      // it until step 12, so the audit skips it until then rather than
+      // reporting an absence as a mismatch.
+      'lobby.hero.dragon-run');
     lobby.tileSlots.forEach((slot, i) => {
-      this.#hold(root, `tileSlot ${String(i + 1)}`, slot);
+      this.#hold(root, `tileSlot ${String(i + 1)}`, slot, 'lobby.tile.placeholder');
     });
-    this.#hold(root, 'bottomBar — reserved, empty in v1', lobby.bottomBar);
+    // No asset, and that is the point: the reserved band is space, and nothing
+    // is drawn in it in v1 (design brief §1.6).
+    this.#hold(root, 'bottomBar — reserved, empty in v1', lobby.bottomBar, null);
 
     mount.appendChild(root);
     this.#root = root;
   }
 
-  #hold(parent: HTMLElement, name: string, rect: Rect): void {
+  #hold(parent: HTMLElement, label: string, rect: Rect, artId: string | null): void {
     const el = box(rect);
-    el.dataset.region = name;
+    el.dataset.region = label;
     parent.appendChild(el);
-    this.#regions.push({ name, rect, el });
+    this.#regions.push({ label, rect, el, artId });
   }
 
   /** The held regions, for the dev-only outline installer. */

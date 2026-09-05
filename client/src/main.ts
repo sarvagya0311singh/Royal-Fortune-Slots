@@ -16,6 +16,7 @@
 // in this file's reach puts 481 KB of renderer back on a page that does not
 // render anything. Step 03's doc lists the before and after.
 import { loadShellAssets } from './core/assets';
+import { assertLayoutAnchors } from './core/layoutAudit';
 import { installFonts } from './ui/domAssets';
 import { LobbyDomView } from './lobby/LobbyDomView';
 import { TopBarModel } from './ui/topbar/TopBarModel';
@@ -42,6 +43,12 @@ const assets = await loadShellAssets();
 // painting them in a fallback first would reflow the moment the real font
 // lands. Awaiting here costs two small woff2 files.
 await installFonts(assets);
+
+// Before anything is positioned: re-do core/layout.ts's one written coordinate
+// against the real manifest. Not dev-only, and it throws — a stale anchor means
+// the page lays out wrongly, which is a defect rather than a pipeline lag, and
+// the manifest lives in public/ so it can change without this bundle changing.
+assertLayoutAnchors(assets);
 
 // The page, then the bar over it. Order matters only for paint order — both
 // are absolutely positioned children of #stage-root, and #top-bar's z-index in

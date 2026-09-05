@@ -125,18 +125,30 @@ const TOP_BAR_GAP = 14;
 const BAND_GAP = 20;
 
 /**
- * The band's top edge, and the one number here that is written rather than
- * derived: 80 (content top) + 36 (the badge) + 10 (the badge's gap) = 126.
+ * The gap between the MOST POPULAR badge and the band beneath it.
  *
- * The 36 is `lobby.badge.popular`'s height, and it lives in the MANIFEST, not
- * here — sizes are art (§6.4, and step 02's decision). So this file cannot do
- * that addition without holding a copy of a number it does not own. The
- * arithmetic is recorded in this comment instead of in code, which is the
- * honest version of the trade.
+ * DELIBERATELY NOT `BAND_GAP`, AND NOT TO BE "TIDIED" INTO IT. This gap sits
+ * between the badge and the band; BAND_GAP is the spacing *inside* the band.
+ * They are two different measurements that happen to be near each other, and
+ * unifying them would be a coincidence dressed up as a rule — the next person
+ * to change one would silently move the other.
+ */
+const BADGE_GAP = 10;
+
+/**
+ * The band's top edge, and the one number in this file that is WRITTEN rather
+ * than derived: 80 (badge top) + 36 (the badge) + 10 (BADGE_GAP) = 126.
  *
- * Note that the badge's 10px gap is deliberately NOT BAND_GAP. It sits between
- * the badge and the band rather than inside the band. Flagged rather than
- * silently unified: it is the owner's number to keep or change.
+ * The 36 is `lobby.badge.popular`'s height, and it lives in the MANIFEST — a
+ * size is art (§6.4, and step 02's decision). Deriving this would mean either
+ * holding a copy of a number this file does not own, or reaching into the
+ * manifest, which would make layout.ts asynchronous and stop it being the file
+ * you can read top to bottom and know where everything is. Neither is worth it.
+ *
+ * SO IT IS GUARDED INSTEAD. `assertLayoutAnchors` in core/layoutAudit.ts
+ * re-does this addition against the real manifest at boot and refuses to run if
+ * it no longer holds. A literal that cannot silently go stale is a different
+ * thing from a literal nobody checks.
  */
 const BAND_TOP = 126;
 
@@ -205,6 +217,8 @@ export const lobby = {
   topBarGap: TOP_BAR_GAP,
   /** Exported so a view can label it, and so there is visibly ONE of them. */
   bandGap: BAND_GAP,
+  /** Exported so the boot-time anchor check can re-do BAND_TOP's arithmetic. */
+  badgeGap: BADGE_GAP,
 
   /**
    * Everything between the two bars. HEIGHT IS DERIVED, never typed: it is
