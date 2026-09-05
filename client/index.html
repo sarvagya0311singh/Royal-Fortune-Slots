@@ -31,15 +31,22 @@
            stage that scales to fit; today it is just the window. */
         position: relative;
       }
-      /* The DOM bar sits above the Pixi canvas. Both are children of
-         #stage-root, and the canvas has no z-index, so this is what keeps the
-         bar visible over it. Temporary: the canvas only exists on this page
-         because there is no router yet (see docs/decisions.md, step 05 debt). */
+      /* Both the lobby page and the bar are absolutely positioned children of
+         #stage-root, so paint order would otherwise be document order. The bar
+         is declared second in main.ts but says so explicitly here, because
+         "which one is on top" should not depend on the order of two lines in
+         another file. As of step 03 there is no canvas on this page at all —
+         the lobby is DOM and imports no renderer (ARCHITECTURE §6.1). */
+      #lobby {
+        z-index: 0;
+      }
       #top-bar {
         z-index: 1;
       }
-      /* A canvas is inline by default, which leaves ~4px of descender gap
-         under it and makes the window scrollable by a hair. */
+      /* Inert until step 06 boots the game screen, and kept because it is a
+         reset rather than layout: a canvas is inline by default, which leaves
+         ~4px of descender gap under it and makes the window scrollable by a
+         hair. */
       #stage-root canvas {
         display: block;
       }

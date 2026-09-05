@@ -75,3 +75,37 @@ export async function installFonts(assets: Assets): Promise<void> {
   });
   await Promise.all(faces);
 }
+
+/**
+ * Paint a standalone asset as an element's background, letting the BROWSER pick
+ * the density lane.
+ *
+ * `image-set()` is the point. Every sprite on the page takes the lane this
+ * module's caller chose once at boot; a full-bleed background instead declares
+ * both files and lets the browser decide, which buys two things:
+ *
+ * - a 1x display never downloads the 2x file at all (here: 33 KB instead of
+ *   81 KB), and
+ * - the choice is re-evaluated when devicePixelRatio changes. Step 01 measured
+ *   that browser zoom changes devicePixelRatio, so a lane picked once in JS
+ *   goes stale the moment the player zooms. This one cannot.
+ *
+ * The three assignments are a deliberate fallback ladder, not a mistake. Each
+ * one that the browser cannot parse is dropped on the floor and leaves the
+ * previous value standing, so the last one it understands wins: plain `url()`
+ * everywhere, `-webkit-image-set` on older Safari, `image-set` on everything
+ * current.
+ *
+ * `backgroundSize` is the manifest's LOGICAL size, so the 2360 × 1600 file
+ * paints at 1180 × 800 — twice the source pixels in the same box, which is what
+ * sharp means. Nothing stretches: the element is exactly the asset's size.
+ */
+export function applyBackground(el: HTMLElement, assets: Assets, id: string): void {
+  const { x1, x2, width, height } = assets.densityUrlsFor(id);
+  el.style.backgroundImage = `url("${x1}")`;
+  el.style.backgroundImage = `-webkit-image-set(url("${x1}") 1x, url("${x2}") 2x)`;
+  el.style.backgroundImage = `image-set(url("${x1}") 1x, url("${x2}") 2x)`;
+  el.style.backgroundSize = `${String(width)}px ${String(height)}px`;
+  el.style.backgroundRepeat = 'no-repeat';
+  el.dataset.assetId = id;
+}

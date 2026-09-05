@@ -1,18 +1,24 @@
-// client/src/scaffold-rectangle.ts — TEMPORARY. Delete this file at step 05.
+// client/src/scaffold-rectangle.ts — NOT IMPORTED BY ANYTHING. Deleted at step 05.
 //
-// One centred rectangle whose only job is to prove the renderer is alive and
-// correctly configured: if it is on screen, centred, and its edges are sharp,
-// then the Application booted, the ticker is running, the resize path works and
-// the high-DPI settings are right. That is the whole deliverable of step 01.
+// As of step 03 nothing reaches this file. The lobby is DOM and imports no
+// renderer (ARCHITECTURE §6.1), so main.ts dropped its import along with the
+// Pixi boot, and an unimported module is not in the bundle at all — which is
+// what step 03's bundle listing measures.
 //
-// It sits OUTSIDE core/ on purpose, and the reason is the two rules it breaks.
-// CLAUDE.md says no coordinate appears anywhere except core/layout.ts, and
-// nothing an artist will draw is ever a Graphics call. Both are true of this
-// file. Neither is a problem, because nobody will ever draw this rectangle and
-// it does not survive to step 06 — but they *would* be a problem inside the
-// kernel. Keeping the throwaway out of core/ keeps both rules literally true
-// of every permanent file, and makes the throwaway obviously a throwaway:
-// deleting it is deleting this file and one import line in main.ts.
+// It survives on purpose, and not because deleting it was forgotten. It is the
+// worked reference for how a Pixi display object is made and added to the
+// stage: construct a Graphics, draw it around its own origin, add it to
+// `app.stage`, and move it on the ticker. Step 06 needs exactly that shape for
+// the reel frame and the win box, and a file you can read beats a diff you have
+// to go and find. Step 05 deletes it when the real screen replaces it.
+//
+// It sits OUTSIDE core/ for the two rules it breaks: CLAUDE.md says no
+// coordinate appears anywhere except core/layout.ts, and nothing an artist will
+// draw is ever a Graphics call. Both are true of this file, and neither is a
+// problem while it is a throwaway outside the kernel — inside it they would be.
+//
+// It is still type-checked (tsconfig includes all of src/), so it cannot rot
+// silently into something that no longer compiles.
 import { Graphics } from 'pixi.js';
 import type { Application } from 'pixi.js';
 

@@ -19,6 +19,14 @@
     // browser globals.
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
 
+    // What teaches TypeScript that `import.meta.env` exists. Vite injects that
+    // object at build time, so it is real at runtime whether or not this line
+    // is here — what is missing without it is the TYPE, and step 03's
+    // `if (import.meta.env.DEV)` gate fails to compile with TS2339 rather than
+    // failing in a browser. It also brings the types for asset imports
+    // (?url, ?raw) that step 13's loader will want.
+    "types": ["vite/client"],
+
     // esbuild transpiles one file at a time and cannot see across modules.
     // This rejects the constructs that need whole-program knowledge, so tsc
     // cannot pass on code esbuild would emit wrongly.

@@ -38,6 +38,26 @@ export interface SpriteFrame {
   readonly anchor: readonly [number, number];
 }
 
+/**
+ * Both density lanes of one STANDALONE (non-atlas) asset.
+ *
+ * Everywhere else in the client the lane is chosen once, in JS, at load. A
+ * loose background is the one case where it is better to let the BROWSER
+ * choose, with CSS image-set(): the browser re-evaluates on a devicePixelRatio
+ * change, and step 01 measured that browser zoom changes devicePixelRatio. A
+ * lane picked in JS at boot goes stale when the player zooms; image-set() does
+ * not. It also means a 1x display never downloads the 2x file.
+ */
+export interface DensityUrls {
+  /** The @1x file. */
+  readonly x1: string;
+  /** The @2x file, by the pack's `name@2x.ext` convention. */
+  readonly x2: string;
+  /** Logical size, from the manifest. The image is painted at this size. */
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface FontEntry {
   readonly id: string;
   readonly url: string;
@@ -50,6 +70,8 @@ export interface Assets {
   /** Which density lane was chosen. Exposed so a view can report it. */
   readonly scale: number;
   frameFor(id: string): SpriteFrame;
+  /** Both lanes of a standalone asset, for CSS image-set(). Throws for an atlas id. */
+  densityUrlsFor(id: string): DensityUrls;
   fontsFor(format: string): readonly FontEntry[];
 }
 
@@ -136,6 +158,7 @@ export async function loadShellAssets(): Promise<Assets> {
   const atlas = await fetchJson<Atlas>(base + atlasFile);
 
   const frames = new Map<string, SpriteFrame>();
+  const lanes = new Map<string, DensityUrls>();
 
   for (const asset of manifest.assets) {
     if (asset.frame !== undefined) {
@@ -162,7 +185,16 @@ export async function loadShellAssets(): Promise<Assets> {
       // bar. Its density twin follows the pack's `name@2x.ext` convention.
       // This is the single place a filename is DERIVED rather than read; the
       // caller still only ever says an id.
-      const file = scale === 2 ? asset.path.replace(/(\.[^.]+)$/, '@2x$1') : asset.path;
+      const at2x = asset.path.replace(/(\.[^.]+)$/, '@2x$1');
+      const file = scale === 2 ? at2x : asset.path;
+      // Both lanes, for the callers that want the browser to choose rather
+      // than take the one this module picked. Same derivation, one place.
+      lanes.set(asset.id, {
+        x1: base + asset.path,
+        x2: base + at2x,
+        width: asset.w,
+        height: asset.h,
+      });
       frames.set(asset.id, {
         imageUrl: base + file,
         x: 0,
@@ -200,6 +232,22 @@ export async function loadShellAssets(): Promise<Assets> {
         );
       }
       return frame;
+    },
+    densityUrlsFor(id: string): DensityUrls {
+      const urls = lanes.get(id);
+      if (urls === undefined) {
+        // Two different failures, one message each, because they need
+        // different fixes: a typo needs correcting, an atlas id needs a
+        // different function.
+        throw new Error(
+          frames.has(id)
+            ? `assets: '${id}' is packed in an atlas and has no standalone file, ` +
+              'so it has no density lanes. Use frameFor() for an atlas asset.'
+            : `assets: unknown id '${id}'. It is not in ${MANIFEST_URL}. ` +
+              `Standalone ids: ${[...lanes.keys()].sort().join(', ')}`,
+        );
+      }
+      return urls;
     },
     fontsFor(format: string): readonly FontEntry[] {
       return fonts.filter((f) => f.format === format);

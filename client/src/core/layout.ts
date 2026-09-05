@@ -65,3 +65,110 @@ export const topBar = {
 
   menu: { x: 1140, y: 33 },
 } as const;
+
+// ---------------------------------------------------------------------------
+// THE LOBBY (step 03)
+//
+// Regions, not elements. Every entry below is a rectangle the lobby holds open;
+// what eventually sits inside one is somebody else's problem. Today the hero
+// column and the four tile slots are EMPTY — step 04 fetches the catalog and
+// fills them — and the bottom band is reserved space, not a bar.
+//
+// The two spacing numbers are different KINDS of number and are named that way
+// on purpose, because collapsing them into one phrase is what put a wrong 16 in
+// the design brief:
+//   GUTTER      the page's left/right margin — a property of the stage
+//   TOP_BAR_GAP the gap below the top bar — component-to-component spacing
+// ---------------------------------------------------------------------------
+
+/** A held rectangle in stage coordinates: top-left corner plus a size. */
+export interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The logical stage. Everything below is expressed inside it (§6.0). */
+export const stage = { width: 1180, height: 800 } as const;
+
+/**
+ * The lobby's reserved bottom band — 86px, design brief §1.2 and §1.6.
+ *
+ * NOT the game screen's bottom bar, which is 78px at (0, 722) and is a
+ * different element with a different asset (`bar.bg`). The two are easy to
+ * confuse and the step doc works the arithmetic out in full.
+ *
+ * It is a named constant because the middle's height is DERIVED from it below.
+ * Set it to 0 and the middle grows into the space — which is the only way the
+ * reservation is provably real rather than a rectangle that happens to be the
+ * right size.
+ */
+const LOBBY_BOTTOM_BAR_HEIGHT = 86;
+
+/** The page's left and right margin. Measured from the mock; see step 03. */
+const GUTTER = 32;
+
+/** The gap between the top bar and the first thing under it. */
+const TOP_BAR_GAP = 14;
+
+export const lobby = {
+  gutter: GUTTER,
+  topBarGap: TOP_BAR_GAP,
+
+  /**
+   * Everything between the two bars. HEIGHT IS DERIVED, never typed: it is
+   * whatever the stage has left after the top bar and the reserved band.
+   */
+  middle: {
+    x: 0,
+    y: topBar.height,
+    width: stage.width,
+    height: stage.height - topBar.height - LOBBY_BOTTOM_BAR_HEIGHT,
+  } as Rect,
+
+  /** Reserved, empty, and drawn by nothing. Its Y is derived too. */
+  bottomBar: {
+    x: 0,
+    y: stage.height - LOBBY_BOTTOM_BAR_HEIGHT,
+    width: stage.width,
+    height: LOBBY_BOTTOM_BAR_HEIGHT,
+  } as Rect,
+
+  /**
+   * The MOST POPULAR badge, at its own anchor point. The asset is 176 × 36
+   * anchored [0.5, 0.5], so this is its centre: (32 + 88, 80 + 18).
+   */
+  popularBadge: { x: 120, y: 98 },
+
+  /**
+   * The featured / MOST POPULAR region — 380 × 560, EMPTY until step 04.
+   *
+   * 380 × 560 is `lobby.hero.dragon-run`'s size in docs/ART-BRIEF.md, which
+   * owns every asset's exact size. It supersedes design brief §1.2's "230px
+   * wide column" — the same element, an early number the art overtook.
+   *
+   * y 126 is 10px under the badge; x 32 is the gutter.
+   */
+  heroColumn: { x: GUTTER, y: 126, width: 380, height: 560 } as Rect,
+
+  /**
+   * Reserved tile slots, BESIDE the hero rather than below it. There is no
+   * "below": the hero ends at 686 and the middle ends at 714, and 28 pixels is
+   * not a row. The design brief's word "rows" describes how tiles are arranged
+   * INSIDE this grid, not a full-width band under the hero.
+   *
+   * 290 × 195 is an art size (`lobby.tile.placeholder`). The gutters between
+   * them are not, and they are uneven — 28 from the hero, 20 between columns,
+   * 25 between rows, 108 left over on the right. Written out literally rather
+   * than derived from a pitch so that the lopsidedness is visible in the
+   * source instead of hidden in arithmetic. Step 03's doc reports the numbers;
+   * fixing them is not this step's decision.
+   */
+  tileSlots: [
+    { x: 440, y: 126, width: 290, height: 195 },
+    { x: 750, y: 126, width: 290, height: 195 },
+    { x: 440, y: 346, width: 290, height: 195 },
+    { x: 750, y: 346, width: 290, height: 195 },
+  ] as readonly Rect[],
+} as const;

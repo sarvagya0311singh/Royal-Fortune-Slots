@@ -1,20 +1,26 @@
 // client/src/main.ts — the browser entry point, and the only module index.html
 // names. Everything the client does is reachable from here.
 //
-// Today: loads the asset manifest and the fonts, boots the Pixi renderer with
-// step 01's scaffold rectangle, and mounts the DOM top bar over it. Later: the
-// router's front door (step 05), reading the URL and mounting either the lobby
-// (DOM, no Pixi) or a game.
+// Today: loads the asset manifest and the fonts, mounts the lobby (DOM), and
+// mounts the DOM top bar over it. Later: the router's front door (step 05),
+// reading the URL and mounting either the lobby or a game.
 //
 // It sits outside core/ because it is the app's wiring, not kernel. The kernel
 // is the parts a screen uses; this is the file that decides which screen.
+//
+// WHAT THIS FILE MUST NOT IMPORT, and why it is worth knowing (§6.1): nothing
+// reachable from here may import a renderer while the lobby is the only screen.
+// `core/app.ts` still exists and still boots Pixi — step 06 is what calls it —
+// but the import is gone, and with it every byte of pixi.js from the bundle.
+// The import graph IS the bundle: adding one `import { Application }` anywhere
+// in this file's reach puts 536 KB of renderer back on a page that does not
+// render anything. Step 03's doc lists the before and after.
 import { loadShellAssets } from './core/assets';
-import { createApp } from './core/app';
 import { installFonts } from './ui/domAssets';
+import { LobbyDomView } from './lobby/LobbyDomView';
 import { TopBarModel } from './ui/topbar/TopBarModel';
 import { TopBarController } from './ui/topbar/TopBarController';
 import { TopBarDomView } from './ui/topbar/TopBarDomView';
-import { addScaffoldRectangle } from './scaffold-rectangle';
 
 const mount = document.getElementById('stage-root');
 
@@ -26,9 +32,8 @@ if (mount === null) {
   throw new Error('main.ts: no #stage-root element — index.html and main.ts disagree.');
 }
 
-// Top-level await, not a floating promise. Pixi v8's Application initialises
-// asynchronously (v7's constructor did not), and Vite targets browsers with
-// native module-level await, so there is no reason to wrap this in an
+// Top-level await, not a floating promise. Vite targets browsers with native
+// module-level await, so there is no reason to wrap this in an
 // immediately-invoked async function. If any of these reject, the failure
 // surfaces as an unhandled module error instead of being swallowed.
 const assets = await loadShellAssets();
@@ -38,13 +43,21 @@ const assets = await loadShellAssets();
 // lands. Awaiting here costs two small woff2 files.
 await installFonts(assets);
 
-// TEMPORARY — this page boots Pixi, which ARCHITECTURE §6.1 says the lobby must
-// never do. There is no router until step 05, so there is only one page, and
-// step 01's rectangle is standing in for the middle of the screen. Recorded as
-// debt in docs/decisions.md; step 05 is where the two paths separate and the
-// lobby stops importing any of this.
-const app = await createApp(mount);
-addScaffoldRectangle(app);
+// The page, then the bar over it. Order matters only for paint order — both
+// are absolutely positioned children of #stage-root, and #top-bar's z-index in
+// index.html is what actually keeps the bar on top.
+const lobby = new LobbyDomView(mount, assets);
+
+// DEV ONLY, and the `if` is load-bearing rather than defensive. Vite substitutes
+// the literal `false` for `import.meta.env.DEV` in a production build, so Rollup
+// drops this branch and the dynamic import inside it — which is the ONLY edge
+// into ui/debugOutline.ts, so that module never enters the graph and never
+// reaches the bundle. A plain top-level import could not be dropped this way.
+// Turn the outlines on with /?debug=layout.
+if (import.meta.env.DEV) {
+  const { installLayoutOutlines } = await import('./ui/debugOutline');
+  installLayoutOutlines(lobby.regions());
+}
 
 // The bar: one model, one controller, one view — and at step 08 a second view
 // on the game screen, with neither the model nor the controller changing.
@@ -67,6 +80,11 @@ const controller = new TopBarController(
 declare global {
   interface Window {
     topBar: { model: TopBarModel; controller: TopBarController; assetScale: number };
+    lobby: LobbyDomView;
   }
 }
 window.topBar = { model, controller, assetScale: assets.scale };
+// Exposed for the same reason and with the same lifetime: reading every held
+// region's real box back out of the DOM is how step 03's "nothing moves" test
+// is measured rather than eyeballed.
+window.lobby = lobby;

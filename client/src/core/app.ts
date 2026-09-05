@@ -8,6 +8,18 @@
 // is exactly why the boot code is an explicit import here and not a side
 // effect of loading the kernel.
 //
+// AS OF STEP 03 NOTHING CALLS createApp — and that is the deliverable, not a
+// regression. Step 02 recorded a debt: the lobby booted Pixi, which §6.1 says it
+// must never do. Step 03 pays it by removing the import from main.ts. STEP 06 IS
+// WHAT CALLS THIS FILE, when the game screen becomes a real screen. It is staged
+// code, not dead code, and it is deliberately still type-checked and still
+// buildable so that step 06 starts from something known to work.
+//
+// This is also why the boot lives here as an explicit import rather than as a
+// side effect of loading the kernel: an import you have to write is an import
+// the router can decline to write, and that is the entire mechanism keeping the
+// renderer off the lobby path.
+//
 // It names no game, and it never will. That is the defining property of core/.
 import { Application } from 'pixi.js';
 
