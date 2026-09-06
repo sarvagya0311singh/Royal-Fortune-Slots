@@ -1,0 +1,2 @@
+When making any changes in the server, run the command to compile the changes from /src to /dist 
+pnpm -r build && pnpm --filter @rfs/platform start
