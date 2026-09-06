@@ -85,6 +85,7 @@ the day it crossed nobody would know how long it had been moving.
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from PIL import Image, ImageChops
@@ -117,21 +118,26 @@ BASELINE = {
 }
 
 
-def committed_copy(dest: Path, ref: str) -> None:
-    """Extract `ref`'s assets to `dest`.
+def committed_copy(ref: str) -> Path:
+    """Extract `ref`'s assets to a FRESH temporary directory and return it.
 
-    The rmtree is not tidiness. Extracting over a previous run's leftovers
-    silently mixes two references together, and this tool reported a false
-    2.000% on hero.png exactly once before that line existed. A verification
-    tool that can lie about its own reference is worse than none, because its
-    output is trusted.
+    A fresh mkdtemp every run, never a fixed path, and this is structural
+    rather than tidiness. An earlier version extracted into a fixed
+    `.verify-committed/`; when a run left files behind, the next extraction
+    landed on top of them and silently compared a MIXTURE of two references.
+    It reported a false 2.000% difference on hero.png that way.
+
+    A fixed path makes correctness depend on remembering to clean up. A fresh
+    directory makes stale state impossible. Same lesson as the getbbox() trap
+    below: a tool that can lie about its own inputs is worse than no tool,
+    because its output is the thing nobody re-derives.
     """
-    shutil.rmtree(dest, ignore_errors=True)
-    dest.mkdir(parents=True, exist_ok=True)
+    dest = Path(tempfile.mkdtemp(prefix='rfs-verify-'))
     archive = subprocess.run(
         ['git', 'archive', ref, *TREES], cwd=REPO, capture_output=True, check=True
     ).stdout
     subprocess.run(['tar', '-x', '-C', str(dest)], input=archive, check=True)
+    return dest
 
 
 def delta_map(old: Path, new: Path):
@@ -169,8 +175,7 @@ def main() -> int:
         against = sys.argv[sys.argv.index('--against') + 1]
     print(f'comparing the working tree against {against}\n')
 
-    committed_copy(REPO / '.verify-committed', against)
-    ref = REPO / '.verify-committed'
+    ref = committed_copy(against)
 
     failures, notes = [], []
     print(f"{'asset':44}  {'verdict':10}  measurements")
@@ -230,6 +235,8 @@ def main() -> int:
           f'{MARGIN:g}x their measured cross-platform baseline.')
     for n in notes:
         print(f'note: {n}')
+
+    shutil.rmtree(ref, ignore_errors=True)
 
     if failures:
         print(f'\nFAIL — {len(failures)} asset(s) outside the envelope:')

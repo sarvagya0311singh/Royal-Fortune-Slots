@@ -8,3 +8,16 @@
 # Needs Python >= 3.11. macOS ships 3.9 — do not install into it; see README.
 pillow==12.2.0
 numpy==2.4.4
+
+# fonts.py only. It shells out to `python -m fontTools.subset` to cut the two
+# .woff2 subsets, and woff2 output needs brotli — without it fontTools raises
+# `ImportError: No module named brotli` from inside the subsetter, which reads
+# as a fontTools bug rather than a missing dependency. zopfli comes with the
+# same extra (it is woff1's compressor) and is pinned rather than left to float.
+#
+# Found at step 03: fonts.py had never been pinned at all, because it is run
+# only when the character set changes and nobody had run it since the pack was
+# first generated. Same class of hole as the font faces themselves.
+fonttools==4.64.0
+brotli==1.2.0
+zopfli==0.4.3

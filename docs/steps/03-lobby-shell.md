@@ -6,7 +6,9 @@ lobby**, paying the debt step 02 recorded.
 **Done when:** the built bundle contains **no Pixi chunks at all** — measurable, not asserted.
 Hiding the reserved-region outlines moves nothing.
 
-Everything below was watched succeed **and** watched fail before this doc was written.
+**Status: CLOSED.** Everything below was watched succeed **and** watched fail before this doc was
+written. Two conclusions in an earlier draft were reached through a broken measurement; the
+correction is stated ahead of the finding it replaces rather than quietly folded in.
 
 ---
 
@@ -1246,6 +1248,77 @@ threshold crossings.
 > no tool, because its output is trusted — which is the same lesson as the `getbbox()` correction
 > above, twice in one session.
 
+### Close-out — three loose ends, and one new finding
+
+**`verify.py` hardened structurally.** The stale-leftover bug is fixed at the mechanism, not
+documented around: a fresh `tempfile.mkdtemp()` every run, never a fixed path, so stale state is
+impossible rather than a discipline someone has to remember. Regression test — two consecutive
+runs, no cleanup between:
+
+```
+--- RUN 1 ---
+  mock-lobby.png  text OK  area 0.918%  strong 0.3557%  mean 61.4  max 246
+  hero.png        text OK  area 2.180%  strong 0.3604%  mean 27.0  max 234
+  hero@2x.png     text OK  area 0.538%  strong 0.2770%  mean 94.8  max 245
+  symbols.png     text OK  area 1.212%  strong 0.1568%  mean 22.4  max 135
+--- RUN 2 (no cleanup) ---
+  ...identical, line for line...
+
+IDENTICAL — the stale-leftover bug cannot recur
+```
+
+The now-dead `.verify-committed/` gitignore entry was removed with it.
+
+**The `getbbox()` lesson is a standing warning in the code**, at the top of `kit.py` and
+`pack.py` — the files someone adding a comparison will actually be reading — not only in the
+decisions log. It says what the trap is (`Image.getbbox()` on RGBA is computed from the alpha
+channel alone), that `.convert('L')` fails the same way from the other side, and what to do
+instead.
+
+**`fontTools` pinned.** `requirements.txt` is a file this side owns and maintains, so leaving it
+as prose debt would have been passing along a bug rather than recording a decision:
+
+```
+pillow==12.2.0
+numpy==2.4.4
+fonttools==4.64.0
+brotli==1.2.0
+zopfli==0.4.3
+```
+
+`brotli` is not optional — woff2 output fails *inside* the subsetter with
+`ImportError: No module named brotli`, which reads as a fontTools bug rather than a missing
+dependency. Validated from a **clean** venv rebuilt from the updated file: `fonts.py`, `pack.py`,
+`manifest.py` and `mock.py` all exit 0.
+
+#### New finding: the bitmap font METRICS are environment-sensitive, and this is not committed
+
+Running `fonts.py` for the first time since the pack was created produced a result worth
+recording:
+
+| output | regenerated on macOS |
+|---|---|
+| `poppins-bold.woff2` | **byte-identical** |
+| `poppins-medium.woff2` | **byte-identical** |
+| `poppins-bold-64.fnt` | 144 glyph lines differ |
+| `poppins-bold-64.png` | **10.08%** of pixels differ, max 255 |
+
+fontTools' subsetting is deterministic across platforms — the `.woff2` files reproduce exactly.
+The **rasterised** bitmap atlases do not, which is the same text story as everywhere else in this
+step. But this one goes further than antialiasing:
+
+```
+xadvance CHANGED:  id=35 '#'  58 -> 57
+                   id=38 '&'  51 -> 50
+                   tabular digits  43 (Linux)  ->  44 (macOS)
+```
+
+**`xadvance` is what lays text out at runtime**, not merely how it is antialiased. The step-02
+invariant survives — all ten digits still share a single advance, so a rolling counter still will
+not jitter — but the *value* differs by platform. **Not committed:** the run was to validate the
+dependency pin, not to change art, and this is a larger change than this step authorised. It is a
+live question for **step 08**, which is the first step that actually renders with these files.
+
 ### Owed by the owner's session, not this one
 
 Six documentation corrections. **`docs/ART-BRIEF.md`, `ERRATA-design-brief.md`,
@@ -1266,10 +1339,10 @@ Six documentation corrections. **`docs/ART-BRIEF.md`, `ERRATA-design-brief.md`,
 
 ### Found in passing, and not fixed
 
-**`fonts.py` needs `fontTools`, which is not in `requirements.txt`.** A fourth unpinned input,
-alongside the three font faces that this session vendored. It does not bite today because
-`fonts.py` runs only when the character set changes, and it is why the licence copy lives in
-`pack.py` instead. Recorded, not fixed.
+**`fonts.py` needed `fontTools`, which was not in `requirements.txt`.** ~~Recorded, not fixed.~~
+**Fixed in the close-out above** — `requirements.txt` is a file this side owns, so this was a bug
+in scope rather than owner's prose. The licence copy still lives in `pack.py`, because `fonts.py`
+runs only when the character set changes.
 
 **The `licence:` field in the manifest is a name, not a licence.** Now belt-and-braces: the real
 `OFL.txt` ships beside the fonts, so the field can stay as the human-readable label it is.
@@ -1290,5 +1363,11 @@ No tiles, no tile component, no tile config array, no hero art, no PLAY button, 
 space, not a bar, and it has no asset. No scale-to-fit and no letterbox (step 07). No
 `TopBarPixiView` (step 08). Nothing under `packages/`, `services/` or `games/`. `core/app.ts`
 and `scaffold-rectangle.ts` both survive untouched but unimported.
+
+**Step 03 is closed.** One open question is carried forward and blocks nothing: the exact
+mechanism behind the cross-platform text difference is not isolated. The settling test — record
+`PIL.features.version('freetype2')` at generation time and compare two known builds — is **not
+implemented**, and `verify.py`'s envelope bounds the effect either way. The bitmap-font `xadvance`
+difference above is the same question wearing different clothes, and lands at step 08.
 
 Step 04 is the platform service and the catalog. We do not start it now.

@@ -1,6 +1,30 @@
 import sys, os, json, math, shutil
 sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))
 from PIL import Image, ImageChops
+# ---------------------------------------------------------------------------
+# WARNING — COMPARING TWO RGBA IMAGES. READ THIS BEFORE WRITING ANY DIFF CODE.
+#
+#   Image.getbbox() ON AN RGBA IMAGE IS COMPUTED FROM THE ALPHA CHANNEL ALONE.
+#
+# Two images with matching alpha and wildly different RGB read as IDENTICAL.
+# `ImageChops.difference(a, b).getbbox() is None` is therefore NOT an identity
+# test: the difference image's alpha is zero wherever the inputs share an alpha
+# value, which for two renders of the same artwork is everywhere, so the bbox
+# comes back None while the colours differ by up to 234/255.
+#
+# `.convert('L')` has the SAME failure mode from the other direction: it
+# discards alpha before comparing, and these assets differ in alpha too — up to
+# 218/255 on the symbol atlases.
+#
+# COMPARE CHANNELS EXPLICITLY. Identity means every channel's extrema are zero;
+# a per-pixel delta is the maximum across R, G, B and A. See
+# tools/assetgen/verify.py, which does it correctly.
+#
+# This cost step 03 four wrong published conclusions before it was caught. It is
+# written here, not only in the decisions log, because the next person to add a
+# comparison will be reading this file and not that one.
+# ---------------------------------------------------------------------------
+
 from kit import *
 import symbols as SY, ui as UI, scene as SC
 
