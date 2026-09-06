@@ -94,31 +94,69 @@ offsets `[5,4,7,6,2]`, so you can trace every symbol on screen by hand in the st
 build step 13 — and it only works because **every placeholder symbol carries its own name**.
 When real art arrives, the names go with the placeholders.
 
-## Setting up
+## The toolchain is three things, not two
 
-The generator needs **Python 3.11+**. macOS ships 3.9 — do not install into the system Python.
-Create a virtualenv beside the generator and install the pinned deps:
+Reproducing this pack byte for byte needs all three pinned. Two of them were pinned from the
+start; the third was found missing at step 03.
+
+1. **Python 3.11+.** macOS ships 3.9 — do not install into the system Python.
+2. **Pillow and NumPy, at exact versions** (`requirements.txt`). Not floors: a different Pillow
+   encodes JPEG and resamples LANCZOS differently, which would make regeneration produce
+   different bytes for the same input and break the "re-run → `git status` clean" check.
+3. **The three font faces** — `tools/assetgen/fonts-src/`. **See that directory's README for
+   provenance and SHA-256.**
+
+### Why the faces are committed rather than installed
+
+The generator used to load them from `/usr/share/fonts/truetype/google-fonts/` and
+`/usr/share/fonts/truetype/dejavu/`: absolute Linux paths, at whatever version the host distro's
+font packages carried. That made the pins in (2) a guarantee this generator could not honour —
+every pin green, and the actual pixels coming from an uncontrolled input. Different glyph rasters,
+different atlas packing, a different `.fnt` with different metrics, and **nothing anywhere would
+have said so**. A guarantee that fails silently is worse than an obvious failure.
+
+Vendoring is not the macOS workaround it looks like. It is what makes (1) and (2) mean anything.
+
+| File | Source | Version | SHA-256 (first 16) |
+|---|---|---|---|
+| `Poppins-Bold.ttf` | google/fonts `ofl/poppins` @ `8b0a1d0` | 4.004 | `983676516167748b…` |
+| `Poppins-Medium.ttf` | google/fonts `ofl/poppins` @ `8b0a1d0` | 4.004 | `90373e7d838d3246…` |
+| `DejaVuSerif-Bold.ttf` | dejavu-fonts release `version_2_37` | 2.37 | `c47b5527bcdc8dcf…` |
+
+Full hashes, links and the licence analysis (including why Poppins' lack of a Reserved Font Name
+matters to the `.woff2` subsets) are in `fonts-src/README.md`. A missing face fails with a message
+naming the file and pointing there — never Pillow's bare `OSError: cannot open resource`.
+
+### Setting up
 
 ```bash
-python3.11 -m venv tools/assetgen/.venv
-tools/assetgen/.venv/bin/pip install -r tools/assetgen/requirements.txt
+uv python install 3.11
+uv venv --python 3.11
+uv pip install -r tools/assetgen/requirements.txt
 ```
 
-`requirements.txt` pins Pillow and NumPy to **exact** versions, not floors (`>=`): a different
-Pillow encodes JPEG and resamples LANCZOS differently, so a floor would make regeneration produce
-different bytes for the same input and break the "re-run → `git status` clean" reproducibility check.
-
-Once set up, run the generator commands below with `tools/assetgen/.venv/bin/python`.
+`uv` installs a standalone CPython into its own directory and touches no system Python. A
+`python3.11 -m venv` works equally well if 3.11 is already present. Either way the venv lives at
+the repo root (`.venv/`, gitignored) and the commands below use `.venv/bin/python`.
 
 ## Regenerating everything
 
-Run from the repo root, using the venv's Python:
+Run from the repo root, using the venv's Python, **in this order**:
 
 ```bash
-tools/assetgen/.venv/bin/python tools/assetgen/pack.py
-tools/assetgen/.venv/bin/python tools/assetgen/manifest.py
-tools/assetgen/.venv/bin/python tools/assetgen/mock.py
+.venv/bin/python tools/assetgen/pack.py
+.venv/bin/python tools/assetgen/manifest.py
+.venv/bin/python tools/assetgen/mock.py
 ```
+
+### Never run `manifest.py` on its own
+
+`pack.py` draws and packs the atlases; `manifest.py` only writes JSON *describing* them. Run alone
+after a size change, it emits a manifest declaring — say — a 348 × 270 tile over an atlas still
+packed at 290 × 195. **That is art lying about itself**, and every consumer downstream believes
+it: the client sizes an element from the manifest, positions it from the layout, and draws the
+wrong frame rectangle out of the sheet. Nothing errors. The `manifest.py`-only shortcut is
+tempting exactly when a size has changed, which is exactly when it is most damaging.
 
 The scripts derive every path from their own location, so they write **straight into the repo** —
 `client/public/assets/`, `games/dragon-run/assets/` and `docs/reference/`. There is no staging

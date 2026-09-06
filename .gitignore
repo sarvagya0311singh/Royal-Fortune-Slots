@@ -8,10 +8,17 @@ dist/
 tools/assetgen/preview/
 
 # The generator's virtualenv (Python 3.11+, pinned Pillow + NumPy). Local only.
+# BOTH locations: the README used to say `tools/assetgen/.venv`, but `uv venv`
+# creates `.venv/` at the repo root, which this file did not cover — found at
+# step 03 by checking rather than assuming.
 tools/assetgen/.venv/
+.venv/
 
 # One machine's editor/agent tooling config, not project truth. Step 03 briefly
 # committed a .claude/launch.json describing how to start the dev server; the
 # real fix was that the root package.json had no `dev` script at all, so the
 # answer belongs in package.json where the owner can read it.
 .claude/
+
+# Python bytecode from running the generator.
+__pycache__/

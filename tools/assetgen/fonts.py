@@ -22,11 +22,14 @@ import sys, os, subprocess
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from PIL import Image, ImageDraw, ImageFont
-from kit import SHELL_DIR
+from kit import SHELL_DIR, FONT_UI, FONT_UIM, f as load_face
 
+# The same two vendored faces kit.py draws with — imported rather than named
+# again, so the woff2/.fnt outputs and the atlas art can never be generated
+# from two different cuts of Poppins. See tools/assetgen/fonts-src/README.md.
 SRC = {
-    'bold':   '/usr/share/fonts/truetype/google-fonts/Poppins-Bold.ttf',
-    'medium': '/usr/share/fonts/truetype/google-fonts/Poppins-Medium.ttf',
+    'bold':   FONT_UI,
+    'medium': FONT_UIM,
 }
 OUT   = SHELL_DIR / 'fonts'
 SIZE  = 64          # authored size; scaled down for every use in the game
@@ -38,7 +41,9 @@ DIGITS = set('0123456789')
 
 
 def glyphs(ttf, size):
-    f = ImageFont.truetype(ttf, size)
+    # Through kit's guarded loader, so a missing face fails here with the
+    # same explaining message the drawing scripts get, not a bare OSError.
+    f = load_face(ttf, size)
     ascent, descent = f.getmetrics()
     out, missing = {}, []
     # tabular digits: one advance for all ten, glyphs centred inside it

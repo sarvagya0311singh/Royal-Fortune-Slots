@@ -17,9 +17,25 @@ MATH_DIR  = REPO / 'games' / 'dragon-run' / 'math'
 DOCS_REF  = REPO / 'docs' / 'reference'
 PREVIEW   = HERE / 'preview'                         # scratch contact sheets, gitignored
 
-FONT_UI    = "/usr/share/fonts/truetype/google-fonts/Poppins-Bold.ttf"
-FONT_UIM   = "/usr/share/fonts/truetype/google-fonts/Poppins-Medium.ttf"
-FONT_SERIF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
+# The three faces the whole pack is drawn with. VENDORED into the repo rather
+# than resolved from a system font directory, and that is not a macOS
+# concession — it is the difference between a reproducible generator and one
+# that only looks reproducible.
+#
+# requirements.txt pins Pillow and NumPy to the byte so that regenerating
+# produces identical output. Until now the actual PIXELS came from three files
+# at /usr/share/fonts/truetype/, at whatever version the host distro's font
+# packages happened to carry. Every pin green, different rasters, different
+# atlas packing, a different .fnt — and nothing anywhere would have said so.
+# A guarantee the generator could not honour is worse than an obvious failure.
+#
+# Their provenance and SHA-256 are in fonts-src/README.md and in the assetgen
+# README. Those hashes are the pin; without them this is an unpinned vendored
+# dependency instead of an unpinned system one.
+FONTS_SRC  = HERE / 'fonts-src'
+FONT_UI    = FONTS_SRC / 'Poppins-Bold.ttf'
+FONT_UIM   = FONTS_SRC / 'Poppins-Medium.ttf'
+FONT_SERIF = FONTS_SRC / 'DejaVuSerif-Bold.ttf' 
 
 P = dict(
     ink=(10, 6, 22), deep=(18, 9, 38), purple_d=(38, 15, 74), purple=(72, 26, 132),
@@ -30,7 +46,34 @@ P = dict(
     white=(255, 255, 255),
 )
 
-def f(path, size): return ImageFont.truetype(path, size)
+def f(path, size):
+    """Load a vendored face, or say exactly what is wrong.
+
+    This used to be a bare ImageFont.truetype(), which on a missing file gives
+    `OSError: cannot open resource` — no filename, no hint, and the same
+    message whether the file is absent, unreadable or not a font. On a machine
+    without the old /usr/share/fonts path that was the entire diagnosis.
+
+    Same principle as the tier lint (ARCHITECTURE §4): the rule is enforced by
+    the filesystem either way, and the message exists so the failure explains
+    itself rather than needing to be investigated.
+    """
+    path = Path(path)
+    if not path.is_file():
+        raise SystemExit(
+            f"assetgen: missing font face {path.name}\n"
+            f"  expected at: {path}\n"
+            f"  Every face the generator draws with is committed in "
+            f"tools/assetgen/fonts-src/.\n"
+            f"  If it is gone, restore it from git (git checkout -- "
+            f"tools/assetgen/fonts-src/) —\n"
+            f"  do NOT substitute a system font: the committed assets were "
+            f"drawn with these exact\n"
+            f"  files, and a different cut of the same family regenerates "
+            f"different pixels.\n"
+            f"  Provenance and SHA-256: tools/assetgen/fonts-src/README.md"
+        )
+    return ImageFont.truetype(str(path), size)
 
 def lin(size, stops, horizontal=False):
     """stops = [(pos0..1, (r,g,b,a)), ...]"""
