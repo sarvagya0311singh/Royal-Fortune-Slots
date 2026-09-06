@@ -1,4 +1,4 @@
-import sys, os, json, math
+import sys, os, json, math, shutil
 sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))
 from PIL import Image, ImageChops
 from kit import *
@@ -135,6 +135,25 @@ files['game.bg']     = save_pair(scA['game.bg'],    GAME,  'game-bg', jpg=True)
 files['game.frame']  = save_pair(scA['game.frame'], GAME,  'frame')
 files['jackpot.strip'] = save_pair(scA['jackpot.strip'], GAME, 'jackpot-strip')
 files['lobby.hero.dragon-run'] = save_pair(scA['lobby.hero.dragon-run'], GAME, 'hero')
+
+# ---------------------------------------------------------------- licences
+# The OFL has to travel WITH the fonts, and client/public/assets/v1/fonts/ is
+# where redistribution to a browser actually happens — the .woff2 files are
+# subsets of Poppins and the .fnt + PNG pairs are rasterisations of it, which
+# the licence's own definition of a "Modified Version" covers ("by changing
+# formats"). Clause 2 asks each copy to carry the copyright notice AND the
+# licence; the manifest's `licence: "SIL Open Font License 1.1"` string names
+# it but is not it.
+#
+# Copied by pack.py rather than by fonts.py, which is the script that actually
+# writes that directory, for one practical reason: fonts.py needs fontTools and
+# is run only when the character set changes, while pack.py runs on every
+# regeneration. The licence must not depend on remembering to run the rarer
+# script. Recorded in README.md so nobody deletes the file as stray.
+font_out = SHELL_DIR / 'fonts'
+font_out.mkdir(parents=True, exist_ok=True)
+shutil.copyfile(FONTS_SRC / 'OFL.txt', font_out / 'OFL.txt')
+print('licence      ', str((font_out / 'OFL.txt').relative_to(REPO)))
 
 print('symbols atlas', sym_at)
 print('blur atlas   ', blur_at)

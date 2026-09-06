@@ -575,7 +575,31 @@ regions: 7   findings: 4
   a check that cried about the hero for nine steps is a check you would learn to ignore. It starts
   being checked the moment that pack is loaded, with no code change.
 
-### On the tests after Phase 2
+### Tests A–F, re-run after the regeneration
+
+Source and assets have both changed, so these can finally fail for a real reason.
+
+**A** — 1 chunk, **11,699 bytes**, no Pixi chunk names, 0 Pixi identifiers, exit 0.
+**B** — `rfs-debug-layout`, `#ff2d95`, `installLayoutOutlines`, `debug=layout`, `STALE ASSET`,
+`Nothing stretches`: **0 hits each** in production. `BAND_TOP has gone stale`: **1 hit**, as it
+should be — a correctness check ships, a debug affordance does not.
+**C** — 7 regions, **0 moved**; in its failing form (`border` for `outline`) **7 of 7 moved**.
+**D** — `pnpm -r build` and `pnpm lint` both **exit 0**.
+**E** — the badge's height changed 36 → 40 in the manifest with **no code touched**:
+
+```
+layout: BAND_TOP has gone stale against the manifest.
+  BAND_TOP (core/layout.ts) = 126
+  the manifest says         = 130
+    top bar 66 + gap 14 = 80 (badge top)
+    + badge height 40 (lobby.badge.popular)
+    + badge gap 10
+```
+
+**F** — `bottomBar` pointed at `topbar.bg`: findings **0 → 1**, catching a height-only mismatch
+(1180×86 reserved against 1180×66 art) where the widths were identical. Restored, back to 0.
+
+### On the tests in the previous pass
 
 **The assets were reverted, so nothing the tests measure changed.** A, B and D were re-run and are
 unchanged: 1 chunk / 11,699 bytes, no Pixi, every debug needle 0 in production, `BAND_TOP has gone
@@ -875,7 +899,7 @@ before step 12 loads it would be noise you learned to ignore.
 
 ### 7c. Delete a font face and watch the generator explain itself
 
-The generator's faces are committed in `tools/assetgen/fonts-src/`. Move one aside:
+The faces are committed in `tools/assetgen/fonts-src/`. Move one aside:
 
 ```bash
 mv tools/assetgen/fonts-src/Poppins-Bold.ttf /tmp/
@@ -894,60 +918,88 @@ assetgen: missing font face Poppins-Bold.ttf
   Provenance and SHA-256: tools/assetgen/fonts-src/README.md
 ```
 
-Put it back with `git checkout -- tools/assetgen/fonts-src/` and confirm the hash:
+Restore it and confirm the hash:
 
 ```bash
+git checkout -- tools/assetgen/fonts-src/
 shasum -a 256 tools/assetgen/fonts-src/Poppins-Bold.ttf
 # 983676516167748b74de6f4771fb384c664fd913acb8b471122ecacf5da5ea6c
 ```
 
-The message exists for the same reason the tier lint's does: the filesystem enforces the rule
-either way, and the words are there so the failure explains itself instead of needing to be
-investigated. **The "do NOT substitute a system font" line is the load-bearing one** — the
-obvious workaround is the one that silently changes the output.
+**The load-bearing sentence is "do NOT substitute a system font"** — the obvious workaround is
+precisely the one that silently changes the output, which is the failure the whole `fonts-src/`
+directory exists to prevent.
 
-### 7d. Prove that a byte diff on a PNG means nothing by itself
+### 7d. Break the art and watch the reproducibility check catch it
 
-The lesson from this step's regeneration, reproducible in one command. Regenerate, then compare
-bytes and pixels:
+The check that replaced `regenerate → git status clean`. First see it pass:
 
 ```bash
 .venv/bin/python tools/assetgen/pack.py
-git status --short games/dragon-run/assets    # many files "changed"
+.venv/bin/python tools/assetgen/verify.py
 ```
 
-Then ask what actually changed. Extract `HEAD` beside it and compare pixel-wise:
+**Expect `PASS`, exit 0, and no rows** — regeneration is deterministic on one machine.
+
+Now break one thing. In `tools/assetgen/symbols.py`, line 88:
+
+```python
+fnt = f(FONT_UI, 30)     →     fnt = f(FONT_SERIF, 30)
+```
 
 ```bash
-rm -rf /tmp/committed && mkdir -p /tmp/committed
-git archive HEAD games/dragon-run/assets client/public/assets docs/reference | tar -x -C /tmp/committed
+.venv/bin/python tools/assetgen/pack.py && .venv/bin/python tools/assetgen/verify.py
 ```
+
+**Expect exit 1 and all four symbol atlases over their envelopes:**
+
+```
+  symbols.png           text OVER  area 0.999%  strong 0.4107%  mean 72.7  | caps strong 0.3136% mean 44.8
+  symbols@2x.png        text OVER  area 0.472%  strong 0.3636%  mean 149.6 | caps strong 0.2760% mean 166.0
+  symbols-blur.png      text OVER  area 5.886%  strong 0.0000%  mean 11.2  | caps strong 0.0002% mean 8.6
+  symbols-blur@2x.png   text OVER  area 4.492%  strong 0.0000%  mean 14.6  | caps strong 0.0002% mean 13.6
+FAIL — 4 asset(s) outside the envelope
+```
+
+Note **`area` went DOWN** on `symbols.png` — 0.999% against the innocent run's 1.212%. A check
+built on area would have passed the broken build and failed the good one. That is why the metric
+is `strong`, and why the blur atlases fall back to `mean`. `git checkout -- tools/assetgen` and
+regenerate to restore.
+
+Then the other direction, which is the reason the check exists at all:
 
 ```bash
-.venv/bin/python -c "
-from PIL import Image, ImageChops
-import pathlib
-for f in sorted(pathlib.Path('games/dragon-run/assets/v1').glob('*.png')):
-    old = Image.open('/tmp/committed/' + str(f)).convert('RGBA')
-    new = Image.open(f).convert('RGBA')
-    same_bytes = open('/tmp/committed/' + str(f),'rb').read() == f.read_bytes()
-    if same_bytes: continue
-    box = ImageChops.difference(old, new).getbbox() if old.size == new.size else 'SIZE'
-    print(f'{f.name:26} bytes differ, pixels', 'IDENTICAL' if box is None else 'differ')
-"
+.venv/bin/python tools/assetgen/verify.py --against HEAD~1
 ```
 
-**Expect `frame.png`,
-`hero.png`, `topbar-bg.png`, `bottombar-bg.png`, `jackpot-strip.png` and both mockups to be
-byte-different and pixel-IDENTICAL.** They are the same image re-compressed: this machine's Pillow
-links zlib-ng, the committed pack was built against ordinary zlib, and the two make different but
-equally valid DEFLATE choices.
+**Expect every text asset to pass its envelope** while the shell/manifest files flag, because
+`HEAD~1` predates the tile resize. Those rows *are* the cross-platform baseline: a Linux-built
+pack against a macOS regeneration, non-text assets identical to the pixel.
 
-Then look at `symbols.png`, which really does differ — **1.06% of the sheet, all of it at text
-edges, three of ten cells pixel-perfect.** `git checkout -- games/dragon-run/assets` afterwards.
+### 7e. Prove that a byte diff on a PNG means nothing by itself
 
-The rule worth taking away: **`git status` is not a reproducibility check for binary art.** It
-answers "did the bytes change", and the question is "did the picture change".
+```bash
+.venv/bin/python tools/assetgen/pack.py
+git status --short games/dragon-run/assets    # files "changed"
+.venv/bin/python tools/assetgen/verify.py     # PASS
+```
+
+On this machine regeneration is byte-stable, so try it the honest way — compare against the
+Linux-built pack in history, where twelve assets came back byte-different and pixel-identical:
+
+```bash
+.venv/bin/python tools/assetgen/verify.py --against HEAD~1
+```
+
+`topbar-bg`, `bottombar-bg`, `frame` and `jackpot-strip` do not appear in the output at all —
+different bytes, identical pixels, nothing to report. **`git status` is not a reproducibility
+check for binary art.** It answers "did the bytes change"; the question is "did the picture
+change".
+
+And the trap one level down, which cost this step four wrong conclusions: do **not** test identity
+with `ImageChops.difference(a, b).getbbox() is None`. It treats alpha-0 pixels as empty, the alpha
+difference is zero for two renders of the same art, and it returns `None` while the colours differ
+by 234/255. `verify.py`'s header spells it out.
 
 ### 8. Ask the background for a lane it cannot have
 
@@ -982,189 +1034,221 @@ and **only the hamburger moves** — the lobby regions below it in the same file
 
 ## Outstanding
 
-### The atlas: the generator is fixed, the regeneration RAN, and it must not be committed yet
+### CORRECTION FIRST — four earlier conclusions in this document were wrong
 
-**The tile is still 290 × 195 in the committed assets, and `auditReservedSizes` still reports 4
-findings.** Not for want of trying — the regeneration ran successfully, and its output is being
-held back on purpose. This section is the result, because the result is the point.
+The previous pass reported that twelve assets came back "IDENTICAL PIXELS", that `hero.png`
+proved the vendored Poppins was correct, and that 25 shell frames with baked text were untouched.
+**All of that used an invalid test.** The correction changes the finding, so it goes before the
+finding.
 
-#### The two blockers, both now cleared
+```python
+ImageChops.difference(a, b).getbbox() is None      # NOT an identity test for RGBA
+```
 
-**Blocker 1 — the pins needed a newer Python than this machine had.** `pillow==12.2.0` requires
-≥ 3.10, `numpy==2.4.4` requires ≥ 3.11; the 3.9 ceilings are Pillow 11.3.0 and NumPy 2.0.2. The
-pins were **not** loosened — lowering a pin because the machine cannot meet it establishes "when
-the environment fights the pins, lower the pins", which is backwards. Cleared with `uv`: a
-standalone CPython 3.11.16 in uv's own directory, `~/.local/bin` for the binaries, `/usr/bin/python3`
-still 3.9.6 and untouched. `uv pip install -r tools/assetgen/requirements.txt` then gave
-`pillow==12.2.0` and `numpy==2.4.4` — both matching the pins character for character.
+`getbbox()` treats a pixel as empty when its **alpha** is zero. The alpha channel of a difference
+image is zero wherever the two inputs share an alpha value — which, for two renders of the same
+artwork, is everywhere. So the bbox comes back `None` while the colour channels differ:
 
-**Blocker 2 — the generator resolved fonts by absolute Linux system path.** `kit.py:20–22` and
-`fonts.py:28–29` named Poppins-Bold, Poppins-Medium and DejaVuSerif-Bold under
-`/usr/share/fonts/truetype/`; none exists on macOS and the directory does not exist at all.
-Cleared by vendoring the three faces into `tools/assetgen/fonts-src/` with provenance and
-SHA-256 — recorded as tool maintenance, not a numbered step. See that directory's README.
+```
+  hero.png, HEAD~1 (Linux) vs regenerated (macOS)
+    RGBA difference bbox      : None            <- what was reported
+    …then .convert('L') bbox  : (116, 493, 281, 541)
+    channel R extrema: (0, 227)
+    channel G extrema: (0, 234)
+    channel B extrema: (0, 212)
+    channel A extrema: (0, 0)                   <- why getbbox() lied
+```
 
-#### The run
+`.convert('L')` is the second trap and would have been the obvious fix: it **drops alpha**, and
+these images differ in alpha too — up to 218/255 on the symbol atlases.
+
+The correct test is the **maximum across all four channels**, and identity means every channel's
+extrema are zero. `tools/assetgen/verify.py` uses that and its header says why, because this is
+the kind of mistake that reads as a passing check.
+
+### What the corrected measurement actually shows — and it is cleaner
+
+Re-run properly, the Linux-built pack against a macOS regeneration with the same pinned Pillow and
+the same vendored faces:
+
+```
+truly identical : 17
+differing       : 10
+
+  shell.png                SIZE          (the tile — expected)
+  shell@2x.png             DIFFERS  (255, 249, 255, 255)
+  mock-game.png            DIFFERS  (234, 234, 171, 0)
+  mock-lobby.png           DIFFERS  (229, 246, 206, 0)
+  hero.png                 DIFFERS  (227, 234, 212, 0)
+  hero@2x.png              DIFFERS  (239, 245, 227, 0)
+  symbols.png              DIFFERS  (114, 116, 113, 135)
+  symbols@2x.png           DIFFERS  (225, 228, 217, 218)
+  symbols-blur.png         DIFFERS  ( 25,  22,  16,  25)
+  symbols-blur@2x.png      DIFFERS  ( 54,  46,  32,  48)
+```
+
+**Every asset that differs contains rendered text. Every asset without text is pixel-identical.**
+That is a far cleaner result than the muddle the broken test produced, and it removes the
+contradiction the previous pass could not resolve.
+
+Per shell frame, correctly tested: 21 identical, 5 differing — and the five are
+`bar.spin.idle` ("SPIN"), `bar.spin.stop` ("STOP"), `bar.spin.auto` ("AUTO"),
+`lobby.badge.popular` ("MOST POPULAR") and the resized tile. `lobby.playButton` ("PLAY") and both
+`bar.turbo.*` ("TURBO") came back identical **despite** carrying text, so it is per glyph and per
+size, not blanket.
+
+### §1 — the DejaVu hypothesis, tested and REFUTED
+
+The question was whether the vendored DejaVu is a different build from the distro's, since
+`fonts-dejavu` is routinely patched downstream. Per-cell, splitting each 360px symbol cell into
+the DejaVu rank-glyph band and the Poppins label band:
+
+```
+symbol   faces used                          GLYPH band (DejaVu)   LABEL band (Poppins)
+  10     DejaVu glyph + Poppins label                0 px                  0 px
+  9      DejaVu glyph + Poppins label             2290 px                315 px
+  A      DejaVu glyph + Poppins label                0 px                  0 px
+  K      DejaVu glyph + Poppins label                0 px                277 px
+  Q      DejaVu glyph + Poppins label                0 px                  0 px
+  PIC1   Poppins label only                          0 px                130 px
+  PIC2   Poppins label only                          0 px                204 px
+  PIC3   Poppins label only                          0 px                485 px
+  PIC4   Poppins label only                          0 px                498 px
+  WILD   Poppins 62 + Poppins 30                   829 px                423 px
+```
+
+**Refuted, decisively.** `PIC1`–`PIC4` contain **no DejaVu at all** — `pic()` calls only
+`label()`, which is Poppins Bold 30 — and all four differ. And four of the five DejaVu rank
+glyphs (`10`, `A`, `K`, `Q`) are pixel-perfect; only `9` differs. A patched distro build would
+not change one glyph of five and leave the Poppins-only cells alone.
+
+Visually, the differences are hollow **glyph-edge outlines** — in `PIC3` only the "PIC" differs,
+not the "3". Subpixel edge shifts, not moved or reshaped glyphs.
+
+**What survives is the third bullet: the rasteriser.** Both faces are affected, per glyph and per
+size, and the fonts are exonerated — the same vendored Poppins reproduces `PLAY` and `TURBO` to
+the pixel while differing on `SPIN` and `PIC`. A Pillow wheel bundles its own FreeType (2.14.3
+here) and `requirements.txt` cannot pin it.
+
+**Stated honestly: the mechanism is not fully isolated.** "FreeType differs" predicts blanket
+divergence, and what is observed is selective. Neither `stroke` nor size nor face explains the
+pattern on its own — `ui.py` draws with `stroke=0` and is mostly identical, but WILD's `stroke=0`
+62px text differs while hero's `stroke=6` 52px text does not. The test that would settle it is
+recording `PIL.features.version('freetype2')` at generation time and comparing two known
+FreeType builds. That is a generator change and was not made.
+
+**Per the instruction, no threshold was written around a DejaVu artefact** — the DejaVu bullet is
+the one that was refuted, so the envelope below is calibrated on the surviving evidence.
+
+### §4 — the licence now travels with the shipped fonts
+
+`pack.py` copies `OFL.txt` into `client/public/assets/v1/fonts/`, beside the `.woff2` subsets and
+the `.fnt` pairs. That is where redistribution to a browser actually happens, and OFL clause 2
+asks each copy to carry the copyright notice **and the licence** — the manifest's
+`licence: "SIL Open Font License 1.1"` names it but is not it.
+
+It is copied by `pack.py` rather than `fonts.py`, which is the script that actually writes that
+directory, for one practical reason: `fonts.py` needs **`fontTools`** (which is *not* in
+`requirements.txt` — a fourth unpinned input, recorded but not fixed) and runs only when the
+character set changes. `pack.py` runs on every regeneration, and the licence must not depend on
+remembering the rarer script. The assetgen README says the file is generated so nobody deletes it
+as stray.
+
+### The regeneration, committed
 
 ```
 $ .venv/bin/python tools/assetgen/pack.py
-no overrides in tools/assetgen/replace/ — all placeholders
-symbols atlas {'@1x': ('symbols.png', (2048, 256), 10), '@2x': ('symbols@2x.png', (2048, 1024), 10)}
-blur atlas    {'@1x': ('symbols-blur.png', (2048, 256), 10), '@2x': ('symbols-blur@2x.png', (2048, 1024), 10)}
+licence       client/public/assets/v1/fonts/OFL.txt
 shell atlas   {'@1x': ('shell.png', (2048, 512), 26), '@2x': ('shell@2x.png', (2048, 1024), 26)}
 $ .venv/bin/python tools/assetgen/manifest.py
 game assets: 24  shell assets: 29
 $ .venv/bin/python tools/assetgen/mock.py
-wrote docs/reference/mock-game.png and mock-lobby.png
+
+  lobby.tile.placeholder 348 x 270      (manifest)
+  shell.json             348 x 270
+  shell@2x.json          696 x 540
 ```
 
-#### The diff — 39 files compared, 21 changed
-
-No file appeared or vanished. Byte deltas:
+`auditReservedSizes` after it, region by region:
 
 ```
-IDENTICAL: 18
-CHANGED  : 21
+  middle                                         1180×648   SKIPPED  no art by design
+  heroColumn — MOST POPULAR, tiles at step 04    380×560    SKIPPED  'lobby.hero.dragon-run' not in this manifest
+  tileSlot 1                                     348×270    OK  'lobby.tile.placeholder' 348×270
+  tileSlot 2                                     348×270    OK  'lobby.tile.placeholder' 348×270
+  tileSlot 3                                     348×270    OK  'lobby.tile.placeholder' 348×270
+  tileSlot 4                                     348×270    OK  'lobby.tile.placeholder' 348×270
+  bottomBar — reserved, empty in v1              1180×86    SKIPPED  no art by design
 
-  client/public/assets/manifest.json                      12907 ->    12976  (+69)
-  client/public/assets/v1/shell.json                       8520 ->     8521  (+1)
-  client/public/assets/v1/shell@2x.json                    8576 ->     8577  (+1)
-  client/public/assets/v1/shell.png                      195751 ->   229089  (+33338)
-  client/public/assets/v1/shell@2x.png                   368642 ->   414634  (+45992)
-  docs/reference/mock-game.png                           543418 ->   546402  (+2984)
-  docs/reference/mock-lobby.png                          358111 ->   359661  (+1550)
-  client/public/assets/v1/bottombar-bg.png                 2364 ->     2281  (-83)
-  client/public/assets/v1/bottombar-bg@2x.png              4558 ->     4365  (-193)
-  client/public/assets/v1/topbar-bg.png                    2775 ->     2647  (-128)
-  client/public/assets/v1/topbar-bg@2x.png                 4060 ->     3863  (-197)
-  games/dragon-run/assets/v1/frame.png                    22255 ->    22755  (+500)
-  games/dragon-run/assets/v1/frame@2x.png                 43017 ->    43951  (+934)
-  games/dragon-run/assets/v1/hero.png                    131953 ->   132550  (+597)
-  games/dragon-run/assets/v1/hero@2x.png                 284920 ->   276769  (-8151)
-  games/dragon-run/assets/v1/jackpot-strip.png             2521 ->     2570  (+49)
-  games/dragon-run/assets/v1/jackpot-strip@2x.png          2542 ->     2507  (-35)
-  games/dragon-run/assets/v1/symbols.png                 267439 ->   269844  (+2405)
-  games/dragon-run/assets/v1/symbols@2x.png              458644 ->   451193  (-7451)
-  games/dragon-run/assets/v1/symbols-blur.png            466543 ->   496934  (+30391)
-  games/dragon-run/assets/v1/symbols-blur@2x.png        1361799 ->  1394450  (+32651)
+regions: 7   findings: 0
 ```
 
-**A byte diff on a PNG is not evidence of anything on its own**, so every changed image was also
-compared **pixel by pixel** against the committed version:
+**4 → 0**, `heroColumn` still skipped until step 12, `middle` and `bottomBar` permanently skipped.
+The `STALE ASSET` warning is gone; the console now reads *"all 7 regions agree with their art"*.
+
+### §3 — the reproducibility check, and proof it can fail
+
+`tools/assetgen/verify.py`. Non-text assets: exact pixel identity, no tolerance. Text-bearing
+assets: a **per-asset** envelope.
+
+Per-asset because a global threshold demonstrably cannot work — the worst *innocent*
+cross-platform difference (`hero.png`, 0.3604% strong pixels) is larger than a genuinely *broken*
+`symbols@2x.png` (0.3636%). An asset compared only against itself is what makes the check mean
+anything.
+
+Two metrics, because neither alone works. Measured against a deliberate break — one symbol
+label's face swapped Poppins → DejaVu, nothing else touched:
+
+| asset | scenario | area% | strong% | mean | max |
+|---|---|---|---|---|---|
+| symbols.png | cross-plat | 1.212% | 0.1568% | 22.4 | 135 |
+| | **FACE SWAP** | 0.999% | **0.4107%** | 72.7 | 255 |
+| symbols@2x.png | cross-plat | 0.271% | 0.1380% | 83.0 | 228 |
+| | **FACE SWAP** | 0.472% | **0.3636%** | 149.6 | 233 |
+| symbols-blur.png | cross-plat | 4.841% | 0.0000% | 4.3 | 25 |
+| | **FACE SWAP** | 5.886% | 0.0000% | **11.2** | 61 |
+| symbols-blur@2x.png | cross-plat | 2.779% | 0.0000% | 6.8 | 54 |
+| | **FACE SWAP** | 4.492% | 0.0000% | **14.6** | 57 |
+
+**Area does not discriminate** — the break changes *less* of `symbols.png` (0.999%) than the
+innocent run does (1.212%), because swapped glyphs overlap the originals heavily. **Max does not
+either**: 228 against 233. **Strong** (pixels differing by more than 64/255) separates the sharp
+atlases by a consistent **2.6×**: edge antialiasing is faint, a changed glyph shape moves ink. The
+**blur** atlases smear everything below the strong threshold to 0.0000% in both scenarios and
+cannot discriminate at all — there **mean** does the work, at 2.6× and 2.1×.
+
+Each asset is checked on both, against its own baseline, with a 2× margin.
+
+**Proven capable of failing.** Three scenarios:
 
 ```
-  bottombar-bg.png / @2x        IDENTICAL PIXELS (encoder only)
-  topbar-bg.png / @2x           IDENTICAL PIXELS (encoder only)
-  frame.png / @2x               IDENTICAL PIXELS (encoder only)
-  hero.png / @2x                IDENTICAL PIXELS (encoder only)
-  jackpot-strip.png / @2x       IDENTICAL PIXELS (encoder only)
-  mock-game.png                 IDENTICAL PIXELS (encoder only)
-  mock-lobby.png                IDENTICAL PIXELS (encoder only)
-
-  shell.png                     SIZE (2048,256) -> (2048,512)
-  shell@2x.png                  PIXELS DIFFER  max=250  px=1,074,471
-  symbols.png                   PIXELS DIFFER  max=115  px=5,558
-  symbols@2x.png                PIXELS DIFFER  max=226  px=5,451
-  symbols-blur.png              PIXELS DIFFER  max=21   px=22,280
-  symbols-blur@2x.png           PIXELS DIFFER  max=44   px=54,067
-
-identical pixels, different bytes : 12
-genuinely different pixels        : 6
+S1  working tree vs HEAD (same machine)          PASS, exit 0, silent
+S2  macOS regen vs the LINUX pack (--against)     every text asset inside its envelope:
+      symbols.png      area 1.212%  strong 0.1568%  mean 22.4  | caps strong 0.3136% mean 44.8
+      symbols@2x.png   area 0.271%  strong 0.1380%  mean 83.0  | caps strong 0.2760% mean 166.0
+      hero.png         area 2.180%  strong 0.3604%  mean 27.0  | caps strong 0.7208% mean 54.0
+      mock-lobby.png   area 0.918%  strong 0.3557%  mean 61.4  | caps strong 0.7114% mean 122.8
+S3  one symbol label's face swapped Poppins -> DejaVu:
+      symbols.png           text OVER  strong 0.4107% > 0.3136%   mean 72.7 > 44.8
+      symbols@2x.png        text OVER  strong 0.3636% > 0.2760%
+      symbols-blur.png      text OVER  mean 11.2 > 8.6
+      symbols-blur@2x.png   text OVER  mean 14.6 > 13.6
+    FAIL — 4 asset(s) outside the envelope
+    EXIT CODE = 1
 ```
 
-**That reclassifies almost everything.** Twelve of the twenty-one "changes" are the same image
-re-compressed: this machine's Pillow links **zlib-ng 1.3.1** where the Linux run had ordinary
-zlib, and zlib-ng makes different (equally valid) DEFLATE choices. `mock-lobby.png` is in that
-list — the band moved in `layout.ts`, but the mock draws its own rectangles from `mock.py`, which
-this pass did not change.
+**All four catch it**, and it prints the numbers every run so drift is visible rather than only
+threshold crossings.
 
-So: **7 expected changes** (the five shell/manifest files carrying the new tile, plus two mockups
-that turned out to be encoder-only), **12 encoder-only**, and **2 genuinely unexpected** —
-`symbols.png` and `symbols@2x.png`, with the two `symbols-blur` files inheriting it, since
-`pack.py` derives the blur atlas from the sharp one rather than drawing it.
-
-#### The unexpected two, localised
-
-Per symbol cell:
-
-```
-  frame     differing px   max
-  9              2755      105
-  K               224      111
-  PIC1            150      109
-  PIC2            180      115
-  PIC3            405      112
-  PIC4            434      115
-  WILD           1410      111
-  10                0        0
-  A                 0        0
-  Q                 0        0
-```
-
-**Only text differs, and only faintly.** 5,558 pixels out of 524,288 — **1.06% of the sheet** —
-and 60% of those differ by ≤ 8/255, which is the signature of antialiasing at glyph edges rather
-than anything moving. Three cells are pixel-perfect.
-
-**It is not the vendored fonts.** That was the first hypothesis and it is wrong: `hero.png`
-carries Poppins Bold at 52px and Poppins Medium at 26px, and it came back **pixel-identical**. The
-faces committed to `fonts-src/` are demonstrably the same ones the Linux run used.
-
-What is left is the text rasteriser. `requirements.txt` pins Pillow's *version*, but a Pillow
-wheel **bundles its own FreeType**, and the macOS aarch64 wheel need not bundle the same one the
-Linux wheel does. This machine reports:
-
-```
-Pillow            : 12.2.0
-freetype2         : 2.14.3
-zlib              : 1.3.1.zlib-ng
-libjpeg_turbo     : 3.1.4.1
-```
-
-FreeType changes hinting and AA per glyph and per size between releases, which fits the evidence
-exactly: some glyphs at 30px differ, the same family at 52px does not. **Strongly indicated, not
-proven** — I cannot inspect the FreeType the Linux run used. The test that would settle it is
-recording `PIL.features.version('freetype2')` at generation time; that is a change to the
-generator and was not made.
-
-#### What this actually proves — stated precisely
-
-The committed pack was generated on Linux with distro fonts. This run was macOS, a different
-CPython build, a different Pillow wheel, and now vendored faces. Against that, **every
-non-text asset reproduced to the pixel** — backgrounds, the reel frame, the jackpot strip, the
-hero art including its Poppins text, and both composed mockups. That is real second-machine
-evidence and it closes most of the step-00 reproducibility question: **the geometry, the
-gradients, the bevels, the glows, the masks and the resampling are all deterministic across
-platforms.**
-
-What it does *not* close is text. Small text rasterises slightly differently, and the pins do not
-reach the thing responsible. The step-00 check as written — *"regenerate → `git status` clean"* —
-**cannot pass on a second machine today**, and now we know exactly why and exactly how much: two
-atlases, 1% of one sheet, at glyph edges.
-
-That is a better outcome than a clean run, because a clean run on this machine would have proved
-that this machine agrees with itself. This names the one uncontrolled input left.
-
-#### Why the regeneration is NOT committed
-
-Per the instruction: anything unrelated to the tile and the mockups changed, so **stop and show,
-do not commit it as re-encoding.** The generated trees were reverted to `HEAD` and verified
-byte-identical (39/39). What *is* committed is the tool maintenance — `fonts-src/`, the two
-repointed scripts, the loud failure, the READMEs, the gitignore fixes.
-
-Three ways forward, none taken:
-
-1. **Accept the diff.** The pixel differences are invisible at 1% of one sheet with max delta
-   115/255 at glyph edges. Commit all 21 files, and record that the symbol atlases were
-   regenerated on macOS/FreeType 2.14.3.
-2. **Pin FreeType too**, by generating in a container that fixes the whole native stack. Makes
-   *"regenerate → `git status` clean"* achievable — and makes the generator need Docker.
-3. **Narrow the check.** Keep the byte-identity requirement for non-text assets, and compare text
-   assets by a perceptual threshold instead. Cheapest, and honest about what is actually
-   controllable.
+> One more bug found and fixed in the checker itself: `committed_copy` extracted over a previous
+> run's leftovers, silently mixing two references and producing a **false 2.000% on `hero.png`**.
+> It `rmtree`s first now. A verification tool that can lie about its own reference is worse than
+> no tool, because its output is trusted — which is the same lesson as the `getbbox()` correction
+> above, twice in one session.
 
 ### Owed by the owner's session, not this one
 
-Five documentation corrections. **`docs/ART-BRIEF.md`, `ERRATA-design-brief.md`,
+Six documentation corrections. **`docs/ART-BRIEF.md`, `ERRATA-design-brief.md`,
 `ARCHITECTURE.md` and `CLAUDE.md` were not edited.**
 
 1. **`docs/ART-BRIEF.md`** — horizontal padding **16 → 32**.
@@ -1176,21 +1260,19 @@ Five documentation corrections. **`docs/ART-BRIEF.md`, `ERRATA-design-brief.md`,
    superseding entry, "230px wide column" → **380 × 560**.
 5. **`ARCHITECTURE.md` §6.1** — a line saying the lobby's bottom bar (86) and the game's (78) are
    **different bars**.
+6. **`ARCHITECTURE.md`** — a line saying the reproducibility primitive is **pixel identity, not
+   byte identity**, with the reason: PNG byte-identity is a property of the encoder, and this
+   repo has a measured case of correct output failing a byte check.
 
 ### Found in passing, and not fixed
 
-**The shipped fonts redistribute Poppins without the licence text travelling with them.**
-`client/public/assets/v1/fonts/` holds `poppins-{bold,medium}.woff2` (subsets) and the
-`poppins-*-64.fnt` + PNG pairs (rasterisations). Both are OFL "Modified Versions" — the licence's
-definition covers derivatives made *"by changing formats"*. OFL clause 2 asks that each copy carry
-the copyright notice **and the licence**; the manifest carries a `licence: "SIL Open Font License
-1.1"` string, which names it but is not it.
+**`fonts.py` needs `fontTools`, which is not in `requirements.txt`.** A fourth unpinned input,
+alongside the three font faces that this session vendored. It does not bite today because
+`fonts.py` runs only when the character set changes, and it is why the licence copy lives in
+`pack.py` instead. Recorded, not fixed.
 
-Vendoring `OFL.txt` into `fonts-src/` discharges this for the *source* faces. It does not reach
-the shipped outputs, which are the actual redistribution. The fix is for the generator to emit
-`OFL.txt` beside the fonts it writes — **deliberately not done in this pass**, because it would
-have added an unexplained new file to the byte-for-byte regeneration diff the same session was
-using as reproducibility evidence.
+**The `licence:` field in the manifest is a name, not a licence.** Now belt-and-braces: the real
+`OFL.txt` ships beside the fonts, so the field can stay as the human-readable label it is.
 
 Also read out of the OFL rather than assumed: **Poppins declares no Reserved Font Name.** Its
 copyright statement is bare, so clause 3 — which would forbid a Modified Version from using the

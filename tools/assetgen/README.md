@@ -149,6 +149,27 @@ Run from the repo root, using the venv's Python, **in this order**:
 .venv/bin/python tools/assetgen/mock.py
 ```
 
+### Then verify
+
+```bash
+.venv/bin/python tools/assetgen/verify.py
+```
+
+Compares the regenerated tree against the committed assets. **Not `git status`** — that answers
+"did the bytes change", and the question is "did the picture change". Step 03 measured twelve
+assets coming back byte-different and pixel-identical on a correct run, because this machine's
+Pillow links zlib-ng. Non-text assets must be pixel-identical; text-bearing ones have a measured
+per-asset envelope. `--against <commit>` compares to any commit. Its header explains the metrics
+and the two RGBA comparison traps.
+
+### `client/public/assets/v1/fonts/OFL.txt` is GENERATED — do not delete it
+
+`pack.py` copies it there on every run. That directory is where Poppins is actually
+redistributed — the `.woff2` are subsets and the `.fnt` pairs rasterisations, both OFL "Modified
+Versions" — and clause 2 requires the licence to travel with them. It lives in `pack.py` rather
+than `fonts.py`, which writes the font files themselves, because `fonts.py` needs `fontTools`
+(not in `requirements.txt`) and runs only when the character set changes.
+
 ### Never run `manifest.py` on its own
 
 `pack.py` draws and packs the atlases; `manifest.py` only writes JSON *describing* them. Run alone
