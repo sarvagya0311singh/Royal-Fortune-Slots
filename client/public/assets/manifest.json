@@ -463,8 +463,8 @@
     },
     {
       "id": "lobby.tile.placeholder",
-      "w": 290,
-      "h": 195,
+      "w": 348,
+      "h": 270,
       "anchor": [
         0,
         0
@@ -474,7 +474,7 @@
       "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
       "atlas": "shell",
       "frame": "lobby.tile.placeholder",
-      "note": "thumbnail for a game with no art yet"
+      "note": "thumbnail for a game with no art yet; 348x270 makes the lobby band close with a single 20px gap (step 03)"
     }
   ]
 }
