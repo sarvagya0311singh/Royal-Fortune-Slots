@@ -2,14 +2,16 @@
   "name": "royal-fortune-slots",
   "version": "0.0.0",
   "private": true,
-  "description": "Royal Fortune Slots — monorepo root. Holds no application code; only the workspace, the shared TS config, and the tier lint rule.",
+  "description": "Royal Fortune Slots \u2014 monorepo root. Holds no application code; only the workspace, the shared TS config, and the tier lint rule.",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "scripts": {
     "build": "pnpm -r build",
     "lint": "eslint .",
-    "//dev": "NOT `pnpm -r dev`. Recursive would try to run `dev` in every workspace package, and only the client has one — the others fail with ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL. There is exactly one thing to run in a browser, so the root names it. Added at step 03, after `pnpm dev` turned out not to exist; step 06 does not change it, because the game screen is a route on the same dev server.",
-    "dev": "pnpm --filter @rfs/client dev"
+    "//dev": "NOT `pnpm -r dev`. Recursive would try to run `dev` in every workspace package, and only the client has one \u2014 the others fail with ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL. There is exactly one thing to run in a browser, so the root names it. It builds @rfs/contracts first because the client imports it and Vite resolves the package through its built dist/ \u2014 without that, `pnpm dev` from a clean clone fails on a missing module. Added at step 03 (the script itself) and extended at step 04 (the contracts build).",
+    "dev": "pnpm --filter @rfs/contracts build && pnpm --filter @rfs/client dev",
+    "//platform": "The platform service (ARCHITECTURE \u00a75.1). Runs COMPILED output, so `pnpm -r build` must have run first. Deliberately a separate command from `dev`: step 04's headline test is 'restart the service, do NOT rebuild the client', which only means something if the two are started independently.",
+    "platform": "pnpm --filter @rfs/platform start"
   },
   "devDependencies": {
     "eslint": "^9.36.0",

@@ -2,11 +2,19 @@
   "name": "@rfs/platform",
   "version": "0.0.0",
   "private": true,
-  "description": "Long-running platform service (ARCHITECTURE §5.1): session, catalog, wallet, rounds. Empty in step 00; first endpoints at step 04.",
+  "description": "Long-running platform service (ARCHITECTURE \u00a75.1): session, catalog, wallet, rounds. Step 04 adds POST /session/open and GET /games over Node's own http module.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "//start": "Runs the COMPILED output, so `pnpm -r build` must have run. There is no watcher: the service is restarted by hand, and step 04's headline test is precisely 'restart the service, do not rebuild the client'.",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@rfs/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2"
   }
 }

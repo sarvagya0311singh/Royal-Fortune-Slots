@@ -21,6 +21,7 @@
 import { lobby, stage } from '../core/layout';
 import type { Rect } from '../core/layout';
 import type { Assets } from '../core/assets';
+import type { GameCatalogEntry } from '@rfs/contracts';
 import type { ReservedRegion } from '../core/layoutAudit';
 import { applyBackground, applySprite } from '../ui/domAssets';
 
@@ -66,6 +67,8 @@ function placeSprite(el: HTMLElement, assets: Assets, id: string, point: { x: nu
 
 export class LobbyDomView {
   readonly #root: HTMLDivElement;
+  /** Kept so `renderCatalog` can draw tiles after the fetch resolves. */
+  readonly #assets: Assets;
   /** Every region held open, in the order they are declared. Read by the
    *  dev-only outline installer — and by nothing in a production build. */
   readonly #regions: HeldRegion[] = [];
@@ -110,7 +113,13 @@ export class LobbyDomView {
     // region that is space rather than a picture. It is what the size audit
     // checks against; null means there is deliberately nothing to check.
     this.#hold(root, 'middle', lobby.middle, null);
-    this.#hold(root, 'heroColumn — MOST POPULAR, tiles at step 04', lobby.heroColumn,
+    // The hero stays EMPTY, and that is a decision rather than a gap.
+    // "MOST POPULAR" is a ranking claim, and there is one game to rank — a
+    // featured slot naming the only entry says nothing. Dragon Run goes in the
+    // GRID's first cell instead. The region is still held at full size, so the
+    // day there are enough games for "most popular" to mean something, filling
+    // it moves nothing.
+    this.#hold(root, 'heroColumn — MOST POPULAR, reserved (one game cannot be "most")', lobby.heroColumn,
       // In the GAME's pack, not the shell manifest — the client does not load
       // it until step 12, so the audit skips it until then rather than
       // reporting an absence as a mismatch.
@@ -124,6 +133,7 @@ export class LobbyDomView {
 
     mount.appendChild(root);
     this.#root = root;
+    this.#assets = assets;
   }
 
   #hold(parent: HTMLElement, label: string, rect: Rect, artId: string | null): void {
@@ -131,6 +141,68 @@ export class LobbyDomView {
     el.dataset.region = label;
     parent.appendChild(el);
     this.#regions.push({ label, rect, el, artId });
+  }
+
+  /**
+   * Fill the reserved tile slots from the server's catalog.
+   *
+   * Called once, after `/games` resolves — the page is already on screen by
+   * then, so a slow or dead service leaves step 03's shell standing rather
+   * than a blank page.
+   *
+   * EVERY ENTRY RENDERS THE SAME WAY: the generic placeholder art, the entry's
+   * `name` as its label. There is no per-game art lookup and no per-game
+   * branch, and that absence is what makes the step's headline test true —
+   * adding a game to the server's catalog adds a tile here with no client
+   * change. The moment this function asks "which game is this?", that stops
+   * being true.
+   *
+   * Entries beyond the reserved slots are DROPPED, loudly. The alternative is
+   * growing the grid, which would move the bottom bar and break the promise
+   * that reserved space does not shift — a layout decision, not something a
+   * server response gets to make.
+   */
+  renderCatalog(games: readonly GameCatalogEntry[]): void {
+    const slots = this.#regions.filter((r) => r.label.startsWith('tileSlot'));
+
+    if (games.length > slots.length) {
+      console.warn(
+        `[lobby] the catalog has ${String(games.length)} games but the layout reserves ` +
+          `${String(slots.length)} tile slots. Showing the first ${String(slots.length)}; ` +
+          'the rest need more reserved space in core/layout.ts, which is a layout change.',
+      );
+    }
+
+    games.slice(0, slots.length).forEach((game, i) => {
+      const slot = slots[i];
+      if (slot === undefined) return;
+      slot.el.appendChild(this.#tile(game));
+      slot.el.dataset.gameId = game.id;
+    });
+  }
+
+  /**
+   * One tile: the placeholder art at the slot's exact size, the name over it.
+   *
+   * NO click handler, no hover state, no cursor change — step 05 owns every
+   * one of those. A tile that looks pressable but is not would be worse than
+   * one that plainly is not yet.
+   */
+  #tile(game: GameCatalogEntry): HTMLElement {
+    const el = document.createElement('div');
+    el.className = 'lobby-tile';
+    // Fills the reserved slot exactly. Never sized here: the slot's rectangle
+    // comes from core/layout.ts and the art's size from the manifest, and the
+    // audit already proves those two agree.
+    el.style.position = 'absolute';
+    el.style.inset = '0';
+    applySprite(el, this.#assets, 'lobby.tile.placeholder');
+
+    const label = document.createElement('div');
+    label.className = 'lobby-tile-name';
+    label.textContent = game.name;
+    el.appendChild(label);
+    return el;
   }
 
   /** The held regions, for the dev-only outline installer. */

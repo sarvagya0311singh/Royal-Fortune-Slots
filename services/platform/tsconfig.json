@@ -1,8 +1,11 @@
 {
+  "// what this is": "The platform service. Unlike the client, this package EMITS — it is run by Node from dist/, so declaration and outDir matter.",
+  "// on types": "@types/node is named explicitly rather than left to ambient discovery: this is the only package that may see Node globals, and the client must never inherit them (see client/tsconfig.json's note on lib).",
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "src",
-    "outDir": "dist"
+    "outDir": "dist",
+    "types": ["node"]
   },
   "include": ["src"]
 }

@@ -43,6 +43,35 @@
       #top-bar {
         z-index: 1;
       }
+      /* A catalog tile's name, drawn over the placeholder art (step 04). It is
+         live text rather than baked into the picture for the same reason the
+         STORE label is: every game shares one generic tile image, and the name
+         is the only thing that differs. Baking it would mean one image per
+         game, which is exactly what makes "add a catalog entry, no client
+         change" impossible.
+
+         IT SITS AT THE TOP, AND THAT POSITION IS TEMPORARY. The design (see
+         docs/reference/mock-lobby.png) puts a game's name at the BOTTOM of its
+         tile, over the art's dark scrim. It cannot go there yet: the
+         placeholder `lobby.tile.placeholder` has "GAME TITLE" and "PLACEHOLDER
+         TILE" baked into those exact pixels — art_slot() in scene.py draws them
+         — so a live name at the bottom lands on top of them and both become
+         unreadable. Real tile art will carry no baked title, because the name
+         is live. When it arrives this becomes `bottom: 34px` and nothing else
+         changes. Recorded in docs/steps/04-platform-service-catalog.md. */
+      .lobby-tile-name {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 16px;
+        text-align: center;
+        font-family: Poppins, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-weight: 700;
+        font-size: 24px;
+        color: #ffffff;
+        text-shadow: 0 2px 8px rgba(10, 5, 24, 0.98), 0 0 3px rgba(10, 5, 24, 0.9);
+        pointer-events: none; /* nothing is clickable until step 05 */
+      }
       /* Inert until step 06 boots the game screen, and kept because it is a
          reset rather than layout: a canvas is inline by default, which leaves
          ~4px of descender gap under it and makes the window scrollable by a
