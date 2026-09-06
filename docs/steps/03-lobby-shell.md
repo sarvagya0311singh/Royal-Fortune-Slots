@@ -544,6 +544,48 @@ Silent. So the check is not stuck warning — the **only** thing it is complaini
 un-regenerated atlas, and a real `pack.py` run will quiet it. Manifest restored to its committed
 bytes afterwards (`git status` clean for `client/public/`). **PASS, both directions.**
 
+### The size audit, region by region — what the 4 findings are
+
+The count alone does not say whether the check is healthy, so here is every region and its
+verdict:
+
+```
+auditReservedSizes — every region, with its verdict
+  middle                                         1180×648   SKIPPED  no art by design
+  heroColumn — MOST POPULAR, tiles at step 04    380×560    SKIPPED  'lobby.hero.dragon-run' not in this manifest
+  tileSlot 1                                     348×270    MISMATCH 'lobby.tile.placeholder' is 290×195
+  tileSlot 2                                     348×270    MISMATCH 'lobby.tile.placeholder' is 290×195
+  tileSlot 3                                     348×270    MISMATCH 'lobby.tile.placeholder' is 290×195
+  tileSlot 4                                     348×270    MISMATCH 'lobby.tile.placeholder' is 290×195
+
+  bottomBar — reserved, empty in v1              1180×86    SKIPPED  no art by design
+
+regions: 7   findings: 4
+```
+
+- **The four `tileSlot` findings are NOT legitimate** — they are the un-regenerated atlas, and
+  they are supposed to be there until it is regenerated. They go away when `pack.py` runs; that
+  was confirmed by simulation in test F, where setting the manifest tile to 348 × 270 made the
+  audit go fully silent.
+- **`middle` and `bottomBar` are skipped legitimately and permanently.** Neither is ever a
+  picture. The bottom band in particular has no asset *by design* (§1.6) — reserving space is the
+  whole feature.
+- **`heroColumn` is skipped legitimately and temporarily.** `lobby.hero.dragon-run` lives in the
+  game's pack, which the client does not load until step 12. Absent is not the same as wrong, and
+  a check that cried about the hero for nine steps is a check you would learn to ignore. It starts
+  being checked the moment that pack is loaded, with no code change.
+
+### On re-running C, E and F this session
+
+**They were not re-run, and pasting their previous output as though they were would be the
+dishonest option.** No source file changed in this pass — the work was the font-path
+investigation, which ended in a stop. A, B and D were re-run because they are cheap and confirm
+the tree is still green (identical results: 1 chunk / 11,699 bytes, every needle 0, both exit 0,
+and `BAND_TOP has gone stale` still present at 1 hit as it should be). C, E and F involve
+deliberately breaking and restoring source, and their purpose in this round was to confirm nothing
+broke *from regenerating the atlas* — which did not happen. Their raw output from the previous
+pass stands unchanged and is above.
+
 ### Also measured — the things that had to keep working
 
 Background, by id, lane chosen by the browser (this display is DPR 2):
@@ -818,6 +860,37 @@ point `heroColumn` at `'lobby.badge.popular'` and watch it report; point it back
 manifest at all. *Absent is not the same as wrong*, and a check that cried about the game's art
 before step 12 loads it would be noise you learned to ignore.
 
+### 7c. Try to regenerate the art pack — and find the font wall
+
+Worth doing once by hand, because it is the kind of blocker that is invisible until you hit it.
+
+```bash
+grep -n "truetype\|/usr/share" tools/assetgen/kit.py tools/assetgen/fonts.py
+ls -d /usr/share/fonts
+```
+
+**Expect three absolute Linux paths in `kit.py` (lines 20–22), two more in `fonts.py` (28–29),
+and `ls: /usr/share/fonts: No such file or directory`.** `kit.py:33` is a bare
+`ImageFont.truetype(path, size)` with no fallback, so every drawing script — `ui.py`,
+`symbols.py`, `scene.py`, `mock.py`, `fonts.py`, and `pack.py` through the first three — needs a
+font directory this machine does not have. Only `manifest.py` is clean, and running it **alone**
+would be actively harmful: it would declare 348 × 270 against an atlas still packed at 290 × 195.
+
+Then confirm the fonts are not recoverable locally:
+
+```bash
+find . -name "*.ttf" -o -name "*.otf" | grep -v node_modules
+ls ~/Library/Fonts /Library/Fonts /System/Library/Fonts | grep -iE "poppins|dejavu"
+```
+
+**Expect nothing from both.** What the repo holds is the generator's *output* —
+`poppins-bold.woff2`, `poppins-bold-64.fnt/.png` and the medium pair — never the source faces.
+
+The lesson worth keeping: **the pinned Pillow and NumPy versions are not the whole toolchain.**
+Three font files sit outside the pin, at whatever version a host distro's packages happen to
+carry, and a machine that *had* the paths with a different Poppins release would produce different
+rasters while looking like a controlled run.
+
 ### 8. Ask the background for a lane it cannot have
 
 In `LobbyDomView.ts`, change `applyBackground(root, assets, 'lobby.bg')` to
@@ -851,84 +924,117 @@ and **only the hamburger moves** — the lobby regions below it in the same file
 
 ## Outstanding
 
-### Blocked — the repo-local venv route was tried and it fails
+### Blocked — and the second blocker is worse than the first
 
 **The atlas is still not regenerated.** `tools/assetgen` says 348 × 270; `client/public/assets/`
-still holds the 290 × 195 tile, so the committed assets are **stale relative to the generator**.
-Nothing on screen is wrong today (step 03 draws no tile) and the dev console names it on every
-load.
+still holds the 290 × 195 tile. Nothing on screen is wrong today (step 03 draws no tile) and the
+dev console names it on every load. Two independent things stop it, found in two passes.
 
-The instruction was to try a repo-local venv on the existing Python 3.9.6, with no Homebrew and no
-system change, and to stop and ask if that failed. It failed. Here is the whole chain.
+#### Blocker 1 — the pinned dependencies need a newer Python than this machine has
 
-**a · Does the generator source need 3.10+?** No. Nothing 3.10+ in it — no `match`, no PEP 604
-`X | Y` annotations, no `tomllib`, `ExceptionGroup`, `except*`, `Self`, `zip(strict=)`,
-`pairwise`, `StrEnum`, or `slots=`/`kw_only=` dataclasses. And 3.9 compiles all eight files:
-
-```
-$ python3 --version
-Python 3.9.6
-$ for f in tools/assetgen/*.py; do python3 -m py_compile "$f"; done
-OK    tools/assetgen/fonts.py      OK    tools/assetgen/pack.py
-OK    tools/assetgen/kit.py        OK    tools/assetgen/scene.py
-OK    tools/assetgen/manifest.py   OK    tools/assetgen/symbols.py
-OK    tools/assetgen/mock.py       OK    tools/assetgen/ui.py
-```
-
-**b · The venv, and where it actually breaks.** The blocker is not the source — it is the
-**pinned dependencies**. Created the venv and upgraded pip *inside it* first, so an old pip could
-not be blamed (pip 21.2.4 → 26.0.1; nothing outside the repo touched):
+The generator **source** is fine on 3.9: no `match`, no PEP 604 `X | Y` annotations, no
+`tomllib` / `ExceptionGroup` / `except*` / `Self` / `zip(strict=)` / `pairwise` / `StrEnum` /
+`slots=` — and 3.9.6 compiles all eight files. The blocker is the pins. pip was upgraded
+**inside** a repo-local venv first (21.2.4 → 26.0.1) so an old resolver could not be blamed:
 
 ```
-$ python3 -m venv .venv && ./.venv/bin/python --version
-Python 3.9.6
-$ ./.venv/bin/python -m pip --version
-pip 26.0.1
 $ ./.venv/bin/python -m pip install -r tools/assetgen/requirements.txt
 ERROR: Ignored the following versions that require a different python version:
-       12.0.0 Requires-Python >=3.10; 12.1.0 Requires-Python >=3.10;
-       12.1.1 Requires-Python >=3.10; 12.2.0 Requires-Python >=3.10;
-       12.3.0 Requires-Python >=3.10
-ERROR: Could not find a version that satisfies the requirement pillow==12.2.0
+       12.0.0 Requires-Python >=3.10; … 12.2.0 Requires-Python >=3.10; …
 ERROR: No matching distribution found for pillow==12.2.0
 
 $ ./.venv/bin/python -m pip install "numpy==2.4.4"
-ERROR: Ignored the following versions that require a different python version:
-       … 2.4.4 Requires-Python >=3.11 …
+ERROR: … 2.4.4 Requires-Python >=3.11 …
 ERROR: No matching distribution found for numpy==2.4.4
 ```
 
-**`pillow==12.2.0` requires ≥ 3.10. `numpy==2.4.4` requires ≥ 3.11.** The newest versions that
-support 3.9 are **Pillow 11.3.0** and **NumPy 2.0.2** — both older than the pins.
+`pillow==12.2.0` needs ≥ 3.10; `numpy==2.4.4` needs ≥ 3.11. The 3.9 ceilings are Pillow **11.3.0**
+and NumPy **2.0.2**, both older than the pins. The pins were **not** loosened: installing 11.3.0
+would have re-encoded all 30 outputs, which is exactly what the exact pins exist to prevent.
+Lowering a pin because the machine cannot meet it would establish "when the environment fights the
+pins, lower the pins", which is backwards. The pins are not the problem; the Python floor is.
 
-**c–e · Not run**, because b did not succeed. The venv was deleted; it only ever contained pip.
+#### Blocker 2 — the generator resolves fonts by absolute LINUX system paths
 
-**Why I did not just install Pillow 11.3.0.** It would have produced assets, and they would have
-been wrong in a way that is hard to see. `docs/decisions.md` pins these exactly, and says why:
-*"a different Pillow encodes JPEG and resamples LANCZOS differently, so a floor would make
-regeneration produce different bytes and break the reproducibility check."* Installing 11.3.0
-would re-encode all 30 outputs, and step (d) of the instruction — diff everything, stop if
-anything unrelated to the tile changed — would have tripped on every single file. Loosening the
-pin to get a green run would destroy the one property the pin exists to protect.
+**This one is not fixed by any Python version, and it is the more serious finding.** Checked
+before installing anything, and it is why `uv` was not installed.
 
-**So this is the stop-and-ask.** Three ways forward, none of which I have taken:
+**Every font path in the generator:**
 
-1. **Install Python 3.11+** (Homebrew, or a python.org installer). Restores the pinned toolchain
-   exactly and keeps the reproducibility check meaningful. Needs your say-so — it changes the
-   machine, and `docs/decisions.md` records two prior sessions being told not to.
-2. **Re-pin to the 3.9 ceiling** (Pillow 11.3.0 / NumPy 2.0.2) and accept a one-off re-encode of
-   all 30 assets, recording that the committed bytes changed generator. Cheapest, but it spends
-   the reproducibility guarantee to buy one tile.
-3. **Leave it.** The generator is correct, the divergence is recorded, the dev console warns on
-   every load, and step 04 is where a wrong-sized tile would actually bite. Regenerate on a
-   machine that has 3.11+.
+| File | Line | Constant | Path |
+|---|---|---|---|
+| `kit.py` | 20 | `FONT_UI` | `/usr/share/fonts/truetype/google-fonts/Poppins-Bold.ttf` |
+| `kit.py` | 21 | `FONT_UIM` | `/usr/share/fonts/truetype/google-fonts/Poppins-Medium.ttf` |
+| `kit.py` | 22 | `FONT_SERIF` | `/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf` |
+| `fonts.py` | 28 | `SRC['bold']` | `/usr/share/fonts/truetype/google-fonts/Poppins-Bold.ttf` |
+| `fonts.py` | 29 | `SRC['medium']` | `/usr/share/fonts/truetype/google-fonts/Poppins-Medium.ttf` |
 
-**On the reproducibility check pending since step 00:** it is still pending, and this run did not
-advance it. What it *did* establish is narrower but real — the check **cannot be run on this
-machine at all**, and the reason is the Python floor in the pins rather than anything about the
-generator. Worth recording, because "not yet run" and "cannot be run here" are different states.
-And a venv on 3.9.6 would never have been the evidence wanted anyway: same machine, same
-filesystem, same fonts. Reproducibility means a *second machine* agreeing, and only that.
+**None of them exist here, and neither does the directory:**
+
+```
+MISSING  /usr/share/fonts/truetype/google-fonts/Poppins-Bold.ttf
+MISSING  /usr/share/fonts/truetype/google-fonts/Poppins-Medium.ttf
+MISSING  /usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf
+
+$ ls -d /usr/share/fonts
+ls: /usr/share/fonts: No such file or directory
+```
+
+**There is no fallback.** `kit.py:33` is `def f(path, size): return ImageFont.truetype(path, size)`
+— a bare call, no `try`, no search list, no default. Every drawing script goes through it.
+
+**Which scripts are blocked, and how:**
+
+| Script | Blocked? | Why |
+|---|---|---|
+| `kit.py` | — | defines the three constants; importing it is fine, *using* them is not |
+| `ui.py` | **yes** | `from kit import *`; `f(FONT_UI, …)` at lines 40, 92, 190 |
+| `symbols.py` | **yes** | `f(FONT_UI, …)` at 88, 148, 151; `f(FONT_SERIF, …)` at 101 |
+| `scene.py` | **yes** | `f(FONT_UI, …)` 130, `f(FONT_UIM, …)` 133 — **this draws the tile** |
+| `mock.py` | **yes** | nine `f(FONT_UI/FONT_UIM, …)` calls, lines 29–78 |
+| `fonts.py` | **yes** | its own `SRC` dict, same two Poppins paths |
+| `pack.py` | **yes** | `import symbols as SY, ui as UI, scene as SC` — inherits all three |
+| `manifest.py` | **no** | `from kit import SHELL_DIR, GAME_DIR` only; writes JSON, loads no font |
+
+So `pack.py` and `mock.py` — the two commands that would actually regenerate the tile and the
+mockups — cannot run on this machine at **any** Python version. `manifest.py` alone could run,
+and running it alone would be worse than not running it: it would declare 348 × 270 against an
+atlas still packed at 290 × 195.
+
+**And the fonts are not recoverable locally.** No `.ttf` or `.otf` anywhere in the repo; no
+Poppins or DejaVu in `~/Library/Fonts`, `/Library/Fonts` or `/System/Library/Fonts`. What the repo
+holds is the generator's **output** (`poppins-bold.woff2`, `poppins-bold-64.fnt/.png`, and the
+medium pair) — derived files, not the source faces.
+
+Per the instruction, **nothing was vendored, no path was changed, and `uv` was not installed.**
+
+#### The finding underneath both blockers
+
+**A generator that resolves fonts by absolute system path is not reproducible, and that is true
+independently of today's problem.** The `assetgen/README.md` pins Pillow and NumPy to exact
+versions precisely so that regenerating produces identical bytes — but three uncontrolled inputs
+sit outside that pin: two Poppins faces and one DejaVu face, at whatever version the host distro's
+font packages happen to carry. A machine with the paths present but a different Poppins release
+would produce different glyph rasters, differently packed atlases, and a silently different
+`.fnt` — and the pinned dependencies would make that look like a controlled run.
+
+That is a real gap in the reproducibility story, and it is worth recording whether or not it
+blocks today. It is the owner's to rule on; the shapes of a fix are vendoring the three faces into
+the repo beside the generator, or resolving them through a font list with an explicit error. **I
+have done neither.**
+
+#### What the step-00 reproducibility check now stands at
+
+Still pending, and this session narrowed it further rather than advancing it. Three states, and
+they are different: *not yet run*, *cannot be run here for want of a Python*, and — now —
+*cannot be run here for want of fonts the repo does not contain, at any Python version*. The third
+is the real one, and it would have been found by installing `uv` and hitting it three commands
+later.
+
+Note also what a same-machine venv could never have proved. Reproducibility means a **second
+machine** agreeing: the committed pack was generated on Linux, so a macOS run against the same
+pins is exactly the evidence wanted — which is what makes blocker 2 worth fixing properly rather
+than working around.
 
 ### Owed by the owner's session, not this one
 
