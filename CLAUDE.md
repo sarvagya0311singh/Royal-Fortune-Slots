@@ -108,4 +108,4 @@ find a conflict that is *not* in the errata, stop and raise it — do not pick a
 
 ---
 
-**Current step: 03 — the lobby shell.**
+**Current step: 04 — Platform service · catalog.**
