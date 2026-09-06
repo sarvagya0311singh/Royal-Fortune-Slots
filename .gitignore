@@ -22,3 +22,7 @@ tools/assetgen/.venv/
 
 # Python bytecode from running the generator.
 __pycache__/
+
+# Scratch checkout of the committed assets, made by tools/assetgen/verify.py
+# so it can compare the working tree against HEAD. Deleted freely.
+.verify-committed/
