@@ -1,11 +1,12 @@
 // client/src/ui/topbar/TopBarController.ts — clicks in, model changes out.
 //
 // Today: subscribes to the model, pushes every snapshot to whichever view is
-// mounted, and turns the bar's five buttons into intent. Four of those intents
+// mounted, and turns the bar's five buttons into intent. THREE of those intents
 // only log, because "inert" is a state that gets BUILT (§6.3) — the control is
 // drawn, positioned, hit-testable and wired; only the behaviour behind it is
-// absent. Later: `home` calls the router (step 05), `store` and `profile` open
-// screens, and none of the wiring above changes.
+// absent. `home` stopped being one of them at step 05: it calls the `onHome`
+// it was handed, which main.ts wires to the router. Later: `store` and
+// `profile` open screens, and none of the wiring above changes.
 //
 // It exists between the model and the view so neither knows the other. The view
 // reports "the player pressed home"; it does not know what home means. The
@@ -43,6 +44,7 @@ export class TopBarController implements TopBarIntents {
   readonly #model: TopBarModel;
   readonly #view: TopBarView;
   readonly #unsubscribe: () => void;
+  readonly #onHome: () => void;
 
   /**
    * The view is built by a factory here rather than passed in, because the two
@@ -51,8 +53,21 @@ export class TopBarController implements TopBarIntents {
    * loop in one expression, with no half-built object visible to the caller and
    * no mutable `let` at the call site.
    */
-  constructor(model: TopBarModel, makeView: (intents: TopBarIntents) => TopBarView) {
+  constructor(
+    model: TopBarModel,
+    makeView: (intents: TopBarIntents) => TopBarView,
+    /**
+     * What "home" means, supplied by the caller. A FUNCTION, not the router:
+     * the bar is a component that appears on two screens and must not be able
+     * to reach the thing that mounted them, or `ui/topbar/` starts depending on
+     * `router/` and the bar stops being liftable into a second view at step 08.
+     * Same direction `makeView` runs — the controller is told how, never what
+     * by.
+     */
+    onHome: () => void,
+  ) {
     this.#model = model;
+    this.#onHome = onHome;
     this.#view = makeView(this);
     this.#unsubscribe = model.subscribe((state) => {
       this.#view.render(state);
@@ -72,7 +87,7 @@ export class TopBarController implements TopBarIntents {
    */
   home(): void {
     if (!this.#model.homeEnabled) return;
-    console.log('[topbar] home pressed — returns to the lobby once the router exists (step 05)');
+    this.#onHome();
   }
 
   profile(): void {

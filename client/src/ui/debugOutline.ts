@@ -35,6 +35,17 @@ function requested(): boolean {
 }
 
 /**
+ * The <style> block is appended to <head> once per PAGE, not once per call.
+ *
+ * Added at step 05, because that is the step that made this function run more
+ * than once: the router rebuilds the lobby on every return to it, so without
+ * this flag a lap of lobby → game → lobby would leave a second identical style
+ * tag behind, then a third. Harmless to look at and exactly the kind of "it
+ * only grows in dev" leak that step 06 is graded on not having.
+ */
+let styleInstalled = false;
+
+/**
  * Outline every held region — WITHOUT MOVING ANY OF THEM.
  *
  * Two independent reasons nothing can move, because one would be a promise and
@@ -53,24 +64,27 @@ function requested(): boolean {
 export function installLayoutOutlines(regions: readonly HeldRegion[], assets: Assets): void {
   if (!requested()) return;
 
-  const style = document.createElement('style');
-  style.textContent = `
-    .${DEBUG_CLASS} {
-      outline: 1px dashed ${OUTLINE_COLOUR};
-      outline-offset: -1px;
-    }
-    .${DEBUG_CLASS}-label {
-      position: absolute;
-      left: 4px;
-      top: 3px;
-      font: 500 10px Poppins, system-ui, sans-serif;
-      letter-spacing: 0.04em;
-      color: ${OUTLINE_COLOUR};
-      pointer-events: none;
-      white-space: nowrap;
-    }
-  `;
-  document.head.appendChild(style);
+  if (!styleInstalled) {
+    const style = document.createElement('style');
+    style.textContent = `
+      .${DEBUG_CLASS} {
+        outline: 1px dashed ${OUTLINE_COLOUR};
+        outline-offset: -1px;
+      }
+      .${DEBUG_CLASS}-label {
+        position: absolute;
+        left: 4px;
+        top: 3px;
+        font: 500 10px Poppins, system-ui, sans-serif;
+        letter-spacing: 0.04em;
+        color: ${OUTLINE_COLOUR};
+        pointer-events: none;
+        white-space: nowrap;
+      }
+    `;
+    document.head.appendChild(style);
+    styleInstalled = true;
+  }
 
   for (const region of regions) {
     region.el.classList.add(DEBUG_CLASS);

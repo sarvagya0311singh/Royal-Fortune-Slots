@@ -1,10 +1,17 @@
 // client/src/lobby/LobbyDomView.ts — the lobby page, in plain DOM.
 //
 // Today: the 1180 × 800 page with every region either filled or held open —
-// the background, the MOST POPULAR badge, and four empty reserved rectangles
-// (the hero column, the tile slots, the bottom band). Later: step 04 fills the
-// hero column and the tile slots from the platform service's catalog, and step
-// 05 mounts and unmounts this view through the router.
+// the background, the MOST POPULAR badge, and four reserved rectangles (the
+// hero column, the tile slots, the bottom band), with the tile slots filled
+// from the platform service's catalog and each tile clickable. Later: whatever
+// the lobby grows is another region here, built the same way.
+//
+// IT IS STILL ONLY A VIEW. It is built and destroyed by `LobbyScreen`, which is
+// the lobby's lifecycle — when this exists, what it is fed, and what happens to
+// it when the player leaves. This file makes DOM out of layout rectangles and
+// manifest ids and knows nothing about time, the network, or the URL. A tile
+// click is REPORTED, not acted on: it calls the `onSelectGame` it was handed
+// and has no idea that choosing a game changes the address bar.
 //
 // It has its own folder, beside ui/topbar/, because the lobby is a SCREEN and
 // the top bar is a component that appears on two screens. The bar's files are
@@ -72,8 +79,13 @@ export class LobbyDomView {
   /** Every region held open, in the order they are declared. Read by the
    *  dev-only outline installer — and by nothing in a production build. */
   readonly #regions: HeldRegion[] = [];
+  /** What the player chose. Reported outward; never interpreted here. */
+  readonly #onSelectGame: (gameId: string) => void;
+  /** One entry per listener `#tile` added, so `destroy` can remove exactly
+   *  those and the count of what was added is a number rather than a claim. */
+  #teardowns: (() => void)[] = [];
 
-  constructor(mount: HTMLElement, assets: Assets) {
+  constructor(mount: HTMLElement, assets: Assets, onSelectGame: (gameId: string) => void) {
     const root = document.createElement('div');
     root.id = 'lobby';
     root.style.position = 'absolute';
@@ -134,6 +146,7 @@ export class LobbyDomView {
     mount.appendChild(root);
     this.#root = root;
     this.#assets = assets;
+    this.#onSelectGame = onSelectGame;
   }
 
   #hold(parent: HTMLElement, label: string, rect: Rect, artId: string | null): void {
@@ -182,15 +195,30 @@ export class LobbyDomView {
   }
 
   /**
-   * One tile: the placeholder art at the slot's exact size, the name over it.
+   * One tile: the placeholder art at the slot's exact size, the name over it,
+   * and a click that reports the game's id.
    *
-   * NO click handler, no hover state, no cursor change — step 05 owns every
-   * one of those. A tile that looks pressable but is not would be worse than
-   * one that plainly is not yet.
+   * A <button>, for the same reason the top bar's five are: it is focusable,
+   * it answers Enter and Space, and it is reachable without a mouse — none of
+   * which a div with a click listener is. It carries the same three-line reset
+   * `spriteButton` uses (no padding, no border, transparent) so that being a
+   * button changes nothing about how it looks.
+   *
+   * STILL NO HOVER STATE and no per-game branch. The art is the same generic
+   * placeholder for every entry; only the name and the id differ, which is what
+   * keeps step 04's headline test true.
    */
   #tile(game: GameCatalogEntry): HTMLElement {
-    const el = document.createElement('div');
+    const el = document.createElement('button');
+    el.type = 'button';
     el.className = 'lobby-tile';
+    // NO data-game-id here: `renderCatalog` already puts it on the SLOT, and
+    // two elements carrying the same id is two places for it to be wrong.
+    el.setAttribute('aria-label', game.name);
+    el.style.padding = '0';
+    el.style.border = 'none';
+    el.style.background = 'transparent';
+    el.style.cursor = 'pointer';
     // Fills the reserved slot exactly. Never sized here: the slot's rectangle
     // comes from core/layout.ts and the art's size from the manifest, and the
     // audit already proves those two agree.
@@ -202,6 +230,18 @@ export class LobbyDomView {
     label.className = 'lobby-tile-name';
     label.textContent = game.name;
     el.appendChild(label);
+
+    // Captured in a named const so `destroy` can remove the SAME function
+    // reference. An inline arrow here would be unremovable, which is the usual
+    // way a "cleaned up" listener quietly survives.
+    const onClick = () => {
+      this.#onSelectGame(game.id);
+    };
+    el.addEventListener('click', onClick);
+    this.#teardowns.push(() => {
+      el.removeEventListener('click', onClick);
+    });
+
     return el;
   }
 
@@ -215,8 +255,25 @@ export class LobbyDomView {
     return this.#root;
   }
 
-  /** Step 05 calls this on leaving the lobby. Nothing to unsubscribe yet. */
+  /**
+   * Undo the constructor: every tile listener removed, then every node.
+   *
+   * Removing `#root` alone would already drop the listeners along with the
+   * elements they sit on — they are all inside the subtree. The explicit list
+   * is here anyway for two reasons: it makes "teardown removed what mount
+   * added" a number you can print rather than a property of the DOM you have
+   * to know about, and it is the habit step 06 needs, where the listeners are
+   * on the Pixi ticker and on `window` and are NOT inside anything that
+   * disappears.
+   */
   destroy(): void {
+    for (const undo of this.#teardowns) undo();
+    this.#teardowns = [];
     this.#root.remove();
+  }
+
+  /** How many listeners are still registered. Read by the teardown test. */
+  listenerCount(): number {
+    return this.#teardowns.length;
   }
 }

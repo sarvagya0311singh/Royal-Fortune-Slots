@@ -70,7 +70,9 @@
         font-size: 24px;
         color: #ffffff;
         text-shadow: 0 2px 8px rgba(10, 5, 24, 0.98), 0 0 3px rgba(10, 5, 24, 0.9);
-        pointer-events: none; /* nothing is clickable until step 05 */
+        /* The TILE is the button (step 05); the name sits on top of it, so
+           clicks must fall through to the element that carries the handler. */
+        pointer-events: none;
       }
       /* Inert until step 06 boots the game screen, and kept because it is a
          reset rather than layout: a canvas is inline by default, which leaves

@@ -1,0 +1,127 @@
+// client/src/lobby/LobbyScreen.ts — the lobby, as a Screen.
+//
+// Today: builds a LobbyDomView on mount, fetches the catalog into it, installs
+// the dev-only layout outlines, and takes all three back down on teardown.
+// Later: unchanged in shape — whatever the lobby grows (a carousel, a filter,
+// a jackpot strip) is built in `mount` and undone in `teardown`, and the router
+// never learns about any of it.
+//
+// IT IS A SEPARATE FILE FROM LobbyDomView, and the split is the same one step
+// 02 drew through the top bar. `LobbyDomView` is a VIEW: it makes DOM out of
+// layout rectangles and manifest ids and knows nothing about time. This is the
+// lobby's LIFECYCLE: when the view exists, what it is fed, and what happens to
+// it when the player leaves. Merging them would put a `fetch` inside the class
+// whose defining property is that it only draws — and step 06's game screen has
+// exactly the same two halves, so the line is worth drawing where it can be
+// copied.
+//
+// It lives under lobby/ and not under router/ because it IS the lobby. Compare
+// `router/PlaceholderGameScreen.ts`, which is the router's own scaffolding.
+import type { Assets } from '../core/assets';
+import type { Navigate, Screen } from '../router/Screen';
+import type { HeldRegion } from './LobbyDomView';
+import { LobbyDomView } from './LobbyDomView';
+import { fetchCatalog } from './catalog';
+
+export class LobbyScreen implements Screen {
+  readonly #assets: Assets;
+  readonly #navigate: Navigate;
+
+  /** Null when not mounted. Also the guard every async continuation checks. */
+  #view: LobbyDomView | null = null;
+
+  constructor(assets: Assets, navigate: Navigate) {
+    this.#assets = assets;
+    this.#navigate = navigate;
+  }
+
+  mount(container: HTMLElement): void {
+    // The page first, synchronously, exactly as step 04's main.ts did it: the
+    // shell is on screen before anything is asked of the network, so a dead
+    // platform service costs the tiles and not the lobby.
+    const view = new LobbyDomView(container, this.#assets, (gameId) => {
+      // THE ID IS THE ROUTE. No lookup, no table, no `route` field on a catalog
+      // entry — see `gameIdFromPath` in router/Router.ts for why that field
+      // does not exist. The view reports which game was chosen and has no idea
+      // that choosing one changes the URL.
+      this.#navigate(`/${gameId}`);
+    });
+    this.#view = view;
+
+    // DEV ONLY, and the dynamic import is load-bearing for the same reason it
+    // was in main.ts: Vite substitutes the literal `false` here in a production
+    // build, Rollup drops the branch, and `ui/debugOutline.ts` never enters the
+    // import graph. A static import could not be dropped.
+    if (import.meta.env.DEV) {
+      void import('../ui/debugOutline').then(({ installLayoutOutlines }) => {
+        // The import resolves a microtask later, by which time the player may
+        // already have clicked a tile. Writing into a torn-down view is the
+        // exact class of bug this screen's async guard exists for.
+        if (this.#view !== view) return;
+        installLayoutOutlines(view.regions(), this.#assets);
+      });
+    }
+
+    void this.#loadCatalog(view);
+  }
+
+  /**
+   * Fetch the catalog and render it — ON EVERY MOUNT, not once per page load.
+   *
+   * That is a decision and here is the reasoning, since the step left it open.
+   * A cache would save one small GET on the way back from a game, and cost
+   * correctness: step 04's headline test is "add a game to the server's
+   * catalog and a tile appears", and a cached list makes that true on a hard
+   * refresh and false on a navigation — a difference the owner would have to
+   * discover rather than read. Re-fetching also gives the lobby the same shape
+   * step 12 gives the game screen ("entering the game fetches the config;
+   * leaving destroys it", ARCHITECTURE §13 row 12): a screen owns its data for
+   * exactly as long as it is on screen. One list of names is not a performance
+   * problem worth buying a staleness bug with.
+   *
+   * NOTE WHAT IS *NOT* RE-DONE HERE: the session. `openSession()` is called
+   * once, by main.ts, for the life of the page — see `core/session.ts` for why
+   * there can only be one. That asymmetry is not an accident of where the calls
+   * happen to sit; it is exactly why `session.ts` is kernel and `catalog.ts` is
+   * not. One is the site's, one is this screen's.
+   */
+  async #loadCatalog(view: LobbyDomView): Promise<void> {
+    try {
+      const catalog = await fetchCatalog();
+      // The player may have left while this was in flight. Rendering into a
+      // dead view would be silent — the nodes go nowhere and nothing throws —
+      // which is precisely why the check is here and not left to luck.
+      if (this.#view !== view) return;
+      view.renderCatalog(catalog.games);
+    } catch (error) {
+      if (this.#view !== view) return;
+      // No retry and no error screen: recovery is step 23, and a smaller
+      // version invented here is what that step would have to unpick.
+      console.error('[lobby] could not fetch the catalog:', error);
+    }
+  }
+
+  /**
+   * Everything `mount` built, gone.
+   *
+   * Two things happen, and the order does not matter but both do. The view
+   * removes its own nodes and its own tile listeners (`LobbyDomView.destroy`).
+   * Setting `#view` to null is what revokes an in-flight catalog fetch's right
+   * to write here — the request itself is not aborted, because a GET that
+   * lands in a void costs nothing and an AbortController would be machinery
+   * for a saving that does not exist.
+   */
+  teardown(): void {
+    this.#view?.destroy();
+    this.#view = null;
+  }
+
+  /**
+   * The held regions, for the dev-only outline installer and for the reserved-
+   * region audit the owner runs by hand. Empty when not mounted, rather than
+   * null, so a read after teardown is a zero-length list instead of a throw.
+   */
+  regions(): readonly HeldRegion[] {
+    return this.#view?.regions() ?? [];
+  }
+}
