@@ -14,10 +14,18 @@
 // hole. Inverting it means a new folder is guarded the moment it exists.
 //
 // Nothing legitimately imports a game today, so denying everywhere costs
-// nothing right now. At step 05 exactly ONE exception is added: the registry
+// nothing right now. Exactly ONE exception will ever be added: the registry
 // file whose entire job is naming the games the client can route to. One
 // deliberate, visible exception is easier to review than an allow-list that
 // grows quietly and gets forgotten.
+//
+// THIS USED TO SAY "AT STEP 05", AND IT WAS WRONG — steps 05, 06 and 07 each
+// arrived and none of them needed it. The exception belongs to whichever step
+// first imports a game's CODE MODULE, and that has not happened yet. Loading a
+// game's ART is not it: step 06 fetches `/games/<id>/assets/manifest.json` as
+// DATA over HTTP, which is a URL segment and not a module specifier, so the
+// rule never sees it and no exception was needed. The distinction is the whole
+// point of the rule — it guards the import graph, not the network.
 //
 // pnpm already blocks the same thing at install time (a package can only
 // import what its own package.json declares). This rule exists on top of that
@@ -50,7 +58,7 @@ export default tseslint.config(
             {
               group: ['@game/*', '**/games/**'],
               message:
-                'Tier violation: nothing may import a game (Tier 3). Dependencies point inward only — games import shared code, never the reverse. This is deny-by-default; the single exception is the game registry, added at step 05. See ARCHITECTURE.md §4.',
+                'Tier violation: nothing may import a game (Tier 3). Dependencies point inward only — games import shared code, never the reverse. This is deny-by-default; the single exception is the game registry, and it belongs to whichever step first imports a game code module — no step has yet. See ARCHITECTURE.md §4.',
             },
           ],
         },

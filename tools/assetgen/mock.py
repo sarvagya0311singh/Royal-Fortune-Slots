@@ -37,12 +37,17 @@ def topbar(c, home_on):
     blit(c,S['topbar.menu'],1140,33)
 
 STRIPS=json.load(open(MATH_DIR / 'reelStrips.json'))['base']
-COLX=[194,378,562,746,930]; ROWY=[235,421,607]
+# Column centres for the CENTRED frame (x 122). Superseded [194,378,562,746,930],
+# which came from design brief §3 before ERRATA-design-brief.md overruled its
+# frame x. These must equal core/layout.ts's `game.columnCentres` — that file's
+# GRID_CLOSES derives them and refuses to load if they drift. Rows unchanged:
+# the centring is horizontal only.
+COLX=[222,406,590,774,958]; ROWY=[235,421,607]
 
 def game_screen(offsets=(5,4,7,6,2), win_cells=((0,1),(1,1),(2,1))):
     c=Image.new("RGBA",(1180,800),(0,0,0,255))
     blitp(c,img(f'{GAME}/game-bg.jpg'),0,0)
-    blitp(c,img(f'{GAME}/frame.png'),94,134)
+    blitp(c,img(f'{GAME}/frame.png'),122,134)   # was 94; centred — 122/122, see the errata
     for r in range(5):
         st=STRIPS[r]; n=len(st); o=offsets[r]
         for row in range(3):

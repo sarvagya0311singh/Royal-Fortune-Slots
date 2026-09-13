@@ -370,19 +370,106 @@ paths, `schemaVersion` on the payload, and the golden hash test.
 
 ---
 
+### §1.2 · The lobby's featured column — 380 × 560, not a 230px column
+
+**Brief:** a "230px wide column" for the featured / MOST POPULAR slot.
+
+**Now:** **380 × 560**, at (32, 126). `docs/ART-BRIEF.md` owns every asset's exact size and
+gives `lobby.hero.dragon-run` as 380 × 560; `core/layout.ts`'s `lobby.heroColumn` holds exactly
+that rectangle, and step 03 measured the lobby's band closing against it — the tile grid's right
+edge lands on the content box's right edge and its bottom edge on the hero's bottom edge, with a
+single 20px gap throughout.
+
+**Why:** the same element, and an early number the art overtook. 230 was written before there was
+any key art to size the column against. Owed since step 03 and cleared in the frame-centring
+maintenance pass (`docs/maintenance/frame-centring-and-doc-debt.md`).
+
+---
+
+### §3 · The reel frame is CENTRED — x 94 → 122, and the column centres move with it
+
+**Brief:** "**Reel frame** 936 × 574 **(94, 134)**", and the column centres
+**194, 378, 562, 746, 930**.
+
+**Now:** the frame is at **(122, 134)** and the column centres are
+**222, 406, 590, 774, 958**. Superseded, written out in full so nobody has to re-derive them:
+
+| | brief §3 | now |
+|---|---|---|
+| reel frame x | 94 | **122** |
+| gaps left / right | 94 / 150 | **122 / 122** |
+| jackpot strip x | 94 | **122** |
+| grid area x | 104 | **132** |
+| column centres | 194, 378, 562, 746, 930 | **222, 406, 590, 774, 958** |
+| **row** centres | 235, 421, 607 | **235, 421, 607** — unchanged |
+
+Everything else about the frame is unchanged: it is still 936 × 574, still at y 134, the grid
+area is still 916 × 554, the cell is still 178 × 180 with a 6px gap, and the 2px of slack is
+still absorbed by centring the grid. **This is a horizontal translation and nothing else.**
+
+**Why:** a 936-wide frame at x 94 on an 1180 stage leaves 94 on the left and 150 on the right.
+That put the **middle reel column's centre at 562** while the **win box that reports its wins is
+centred at 590** — the reels sat 28px left of the box reporting them, and the asymmetry was
+visible against a symmetrical bottom bar. Centred, the middle column lands on 590: the stage
+centre, the win box's centre, and the background art's own axis.
+
+**The evidence, because step 07 got this wrong in a way worth recording.** Step 07 reported the
+asymmetry, declined to change it, and justified that with *"three sources agree"* — §3,
+`tools/assetgen/mock.py` and `client/src/core/layout.ts`. **That was one source, counted three
+times.** `mock.py` and `layout.ts` were both populated *from* the brief, so they agreed with it
+by construction rather than by measurement, and no amount of agreement between a document and two
+transcriptions of it is evidence about the world.
+
+The one genuinely independent witness is the **background art**, which nobody had asked.
+`tools/assetgen/scene.py:74` builds it as `backdrop(1180, 800, focus=(0.5, 0.40), …)`, so its
+radial burst is centred at `1180 × 0.5 = `**`590`** by construction — and regenerating that
+backdrop reproduces the shipped `game-bg.jpg` (mean delta 0.59, JPEG quantisation only), while an
+independent centroid fit on the shipped file lands at **589.50**. The art was drawn around the
+stage centre, not around the frame's error. Centring the frame aligns it with art that was
+already correct.
+
+`936 + 94 + 94 = 1124` is a plausible origin for the 94: a frame that *was* centred, on a canvas
+that later became 1180 and whose left offset was never revisited.
+
+---
+
+### §3 · The middle region's "padding 16 horizontal" is VOID
+
+**Brief:** "Middle region 1180 × 656 (0, 66), **padding 14 vertical / 16 horizontal**".
+
+**Now:** the **14 vertical stands** — it derives the jackpot strip's top edge, 66 + 14 = 80,
+which is §3's own number for it and is live in `core/layout.ts` as `MIDDLE_PADDING_V`. The
+**16 horizontal is void.** It is not a corrected value; there is no horizontal padding on the
+middle region at all.
+
+**Why:** it describes nothing on either screen. On the **game screen** the things inside the
+middle region are positioned absolutely — the frame's x is 122 and the jackpot strip's is 122 —
+so no padding is consulted. On the **lobby** the page margin is a **32px gutter**, measured at
+step 03 against the mock and held in `core/layout.ts` as `GUTTER`; 16 would put the content in
+the wrong place. `docs/ART-BRIEF.md` carried the same wrong 16 and is corrected in the same pass.
+
+The two numbers were different KINDS of number sharing one phrase — a gutter is a property of
+the stage, and padding inside a region is not — which is exactly the confusion `core/layout.ts`
+names `GUTTER` and `TOP_BAR_GAP` separately to prevent.
+
+---
+
 ### Nothing below has changed
 
 Recorded so it is clear these were checked, not overlooked.
 
-- **§1.1–§1.3, §1.6, §1.7** — two screens two bundles, the lobby, the game screen, every
-  reserved region, the three win-box states.
+- **§1.1, §1.3, §1.6, §1.7** — two screens two bundles, the game screen, every
+  reserved region, the three win-box states. *§1.2's hero column changed; see above.*
 - **§1.4** — the 1180 × 66 top bar, `home` live and disabled in the lobby, `profile` and
   `store` drawn and logging, the level bar at a fixed percentage. *Only the hamburger changed;
   see §1.8 above.*
 - **§2** — ten symbols, `WILD` as a substitute that never pays, art at 180×180 / 360×360,
   the separate animation atlas, symbol identity as a string id and never an array index.
-- **§3** — the entire layout. 1180 × 800, every rectangle, every column and row centre, and
-  the rule that no coordinate appears anywhere except the layout config.
+- **§3's RULE** — that no coordinate appears anywhere except the layout config. Unchanged and
+  enforced. *§3's reel frame x and its column centres changed, and its horizontal padding is
+  void; see above. Everything else in §3 — the 1180 × 800 canvas, the two bars, the middle
+  region, the 936 × 574 frame SIZE, the grid area size, the 178 × 180 cell, the 6px gap, the
+  2px slack rule and all three ROW centres — is unchanged.*
 - **§4.2–§4.5** — the offset rule, the wrapping window, `reelStops` as the whole spin,
   validating each offset against its own reel's `n`, and the forced-offsets debug flag.
 - **§5.1, §5.4** — whole coins as plain integers, and whole-number multipliers so no

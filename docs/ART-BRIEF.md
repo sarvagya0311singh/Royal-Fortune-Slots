@@ -75,8 +75,8 @@ Real art should not carry the names.
 | id | @1x | @2x | what it is |
 |---|---|---|---|
 | `game.bg` → `game-bg.jpg` | 1180 × 800 | ×2 | full logical canvas |
-| `game.frame` → `frame.png` | 936 × 574 | ×2 | sits at (94,134); centre is transparent |
-| `jackpot.strip` → `jackpot-strip.png` | 936 × 44 | ×2 | reserved region at (94,80); not drawn in v1 |
+| `game.frame` → `frame.png` | 936 × 574 | ×2 | sits at (122,134); centre is transparent |
+| `jackpot.strip` → `jackpot-strip.png` | 936 × 44 | ×2 | reserved region at (122,80); not drawn in v1 |
 | `lobby.hero.dragon-run` → `hero.png` | 380 × 560 | ×2 | lobby key art for this game |
 
 ### Shell UI — `client/public/assets/v1/shell@2x.png`
@@ -111,17 +111,58 @@ Real art should not carry the names.
 | `overlay.winFrame` | 178 × 180 | 356 × 360 | drawn over a winning cell; centre is transparent |
 | `lobby.playButton` | 140 × 48 | 280 × 96 |  |
 | `lobby.badge.popular` | 176 × 36 | 352 × 72 |  |
-| `lobby.tile.placeholder` | 290 × 195 | 580 × 390 | thumbnail for a game with no art yet |
+| `lobby.tile.placeholder` | 348 × 270 | 696 × 540 | thumbnail for a game with no art yet; 348 × 270 is what makes the lobby band close with a single 20px gap (step 03) |
+---
+
+### Type — the three source faces are DECLARED INPUTS
+
+Not assets, and not something to match by eye — **inputs to the generator, pinned the way
+`requirements.txt` pins Pillow.** Every glyph in the pack is rasterised from one of these three
+files: the bitmap fonts Pixi draws counters with, the `.woff2` subsets the DOM uses, the labels
+baked into `bar.spin.*`, and the debugging names printed on the placeholder symbols.
+
+They are committed in `tools/assetgen/fonts-src/`. Until step 03 the generator resolved them from
+`/usr/share/fonts/truetype/...` — absolute Linux paths at whatever version the host happened to
+carry — so every version pin could be green and the output still differ, with nothing anywhere
+reporting it.
+
+| File | Source | Version | SHA-256 |
+|---|---|---|---|
+| `Poppins-Bold.ttf` | [google/fonts](https://github.com/google/fonts), `ofl/poppins/Poppins-Bold.ttf` at commit [`8b0a1d0`](https://github.com/google/fonts/commit/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5) | name-table **4.004** | `98367651…5da5ea6c` |
+| `Poppins-Medium.ttf` | same commit, `ofl/poppins/Poppins-Medium.ttf` | name-table **4.004** | `90373e7d…1ba1fd05` |
+| `DejaVuSerif-Bold.ttf` | [dejavu-fonts](https://github.com/dejavu-fonts/dejavu-fonts), release `version_2_37`, `ttf/DejaVuSerif-Bold.ttf` | **2.37** | `c47b5527…39cbf07f` |
+
+**Full hashes, the archive they came from, and how to re-verify them live in
+`tools/assetgen/fonts-src/README.md`** — that file is the pin, and this table points at it rather
+than duplicating it, because two copies of a hash is one copy that goes stale.
+
+**If you replace a face, that is a LAYOUT change, not an art change.** Different faces have
+different advance widths, so every baked label, every counter and every atlas repacks — and the
+standing rule is that re-running `fonts.py` requires review for exactly that reason. Say so before
+you do it rather than after.
+
 ---
 
 ## Notes on particular assets
 
-**`game.frame`** — the gold band is 10px at @1x. That is not a style choice: the design brief
-puts the reel frame at 936 × 574 at (94,134) with 10px of padding before the grid area at
-(104,144). A thicker band overlaps the outer column of symbols.
+**`game.frame`** — the gold band is 10px at @1x. That is not a style choice: the frame is
+936 × 574 at (122,134) with 10px of padding before the grid area at (132,144). A thicker band
+overlaps the outer column of symbols.
+
+The SIZE is design brief §3's; the **x is the errata's** — §3 says 94, which left 94 on the left
+and 150 on the right and put the middle reel column 28px left of the win box below it. See
+`ERRATA-design-brief.md`, "§3 · The reel frame is CENTRED".
 
 **`overlay.winFrame`** — drawn over a winning cell during the win presentation. 178 × 180, fully
 transparent inside, glowing edge. It must not dim or tint the symbol underneath.
+
+**Its 178 × 180 IS THE CELL SIZE, and a symbol's 180 × 180 is not.** Those are the two numbers in
+this document that are easy to swap, and they are two pixels apart, so getting it wrong is
+invisible until five reels of it drift. A cell is 178 wide with a 6px gap (design brief §3); a
+symbol is drawn on a 180 × 180 square and the renderer **centres** that square into the cell
+(rule 4 above). `overlay.winFrame` is drawn *over a cell*, so it is the one asset whose size is
+the cell's — which is why the client audits all fifteen declared cells against it and
+deliberately not against the symbols.
 
 **`bar.spin.*`** — three states, `idle` / `stop` / `auto`, with their labels baked in. If you would
 rather the label were live text, say so and it moves to code — but then all three states become
@@ -138,10 +179,18 @@ stretching: draw it at full 200px width and it will be cut, never scaled.
 without new art. `topbar.store.icon` is the separate bag glyph.
 
 **`lobby.hero.dragon-run`** — 380 × 560 key art for the lobby tile. It fits the lobby's middle
-region exactly: 800 − 66 (top bar) − 86 (reserved bottom bar) = 648, less padding and the
-MOST POPULAR badge above it.
+region exactly: 800 − 66 (top bar) − 86 (reserved bottom bar) = 648, less the badge above it and
+the gaps around it. It supersedes design brief §1.2's "230px wide column" — the same element, an
+early number the art overtook.
 
-**`jackpot.strip`** — 936 × 44 at (94,80). Reserved space, not drawn in v1. It exists now so that
+**The lobby's horizontal margin is a 32px GUTTER, not 16.** Design brief §3 said "padding 16
+horizontal" and an earlier revision of this document repeated it; both were wrong and the 16 is
+now void (`ERRATA-design-brief.md`). 32 is what the lobby actually uses, measured at step 03
+against the mock, and it is what makes the band close: hero at x 32, tile grid's right edge at
+1148, which is 1180 − 32.
+
+**`jackpot.strip`** — 936 × 44 at (122,80) — it shares the reel frame's x, so it moved with it
+when the frame was centred. Reserved space, not drawn in v1. It exists now so that
 adding the jackpot meter later moves nothing on screen.
 
 **Motion blur** — the ten `symbol.blur.*` frames are pre-rendered, not a runtime filter. Running a

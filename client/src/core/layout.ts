@@ -351,10 +351,28 @@ export const lobby = {
 const GAME_BOTTOM_BAR_HEIGHT = 78;
 
 /**
- * Design brief §3: the reel frame is 936 × 574 at (94, 134).
+ * The reel frame: 936 × 574 at (122, 134).
  *
- * THE SIZE JOINED THE ORIGIN AT STEP 07, and it is a REGION size rather than an
- * art size — exactly the distinction step 03 drew for HERO_REGION and
+ * X 94 -> 122, AND THIS IS THE ONE NUMBER IN THIS FILE THAT DOES NOT MATCH THE
+ * DESIGN BRIEF. §3 says 94; the owner has ruled that 94 is wrong, and
+ * `ERRATA-design-brief.md` carries the supersession — which is where §3's
+ * numbers are allowed to be overruled and this file is not (see GRID_CLOSES).
+ *
+ * WHY. A 936-wide frame at x 94 on an 1180 stage leaves 94 on the left and 150
+ * on the right, which puts the MIDDLE reel column's centre at 562 while the win
+ * box that reports its wins is centred at 590. The reels sat 28px left of the
+ * box reporting them. Centred, x is 122, the gaps are 122/122, and the column
+ * centres become 222 / 406 / 590 / 774 / 958 — the middle column landing exactly
+ * on the stage centre, exactly under the win box, and exactly on the background
+ * art's radial burst, whose focus `tools/assetgen/scene.py:74` puts at
+ * `1180 × 0.5 = 590`. Three things that should coincide now do.
+ *
+ * Step 07's doc called this "three sources agree" (§3, `mock.py`, `layout.ts`).
+ * It was ONE source: `mock.py` and this file were both populated FROM the brief,
+ * so they agreed with it by construction rather than by measurement. The
+ * background was the only independent witness and it says 590.
+ *
+ * THE SIZE is a REGION size rather than an art size — exactly the distinction step 03 drew for HERO_REGION and
  * TILE_REGION: "how much space the layout holds open", written by §3, and then
  * REQUIRED to agree with the art. It is what the grid area is derived from, and
  * the agreement is checked at boot by `assertReelFrameSize`.
@@ -366,9 +384,12 @@ const GAME_BOTTOM_BAR_HEIGHT = 78;
  * console output of that tautology passing while the manifest was deliberately
  * wrong.
  */
-const REEL_FRAME = { x: 94, y: 134, width: 936, height: 574 } as const;
+const REEL_FRAME = { x: 122, y: 134, width: 936, height: 574 } as const;
 
-/** Design brief §3: the reserved jackpot strip is 936 × 44 at (94, 80). */
+/**
+ * The reserved jackpot strip: 936 × 44 at (122, 80). Design brief §3 gives the
+ * size; its x is the frame's, so it moved with it (§3 said 94 — see REEL_FRAME).
+ */
 const JACKPOT_STRIP_SIZE = { width: 936, height: 44 } as const;
 
 /**
@@ -378,10 +399,9 @@ const JACKPOT_STRIP_SIZE = { width: 936, height: 44 } as const;
  * Only the vertical half is here, and its absent twin is the point. The 14
  * derives something real: the jackpot strip's top edge is 66 + 14 = 80, which
  * is §3's own number for it. The 16 derives nothing — the reel frame sits at
- * x 94, not 16 — and it is the SAME 16 step 03 found to be wrong for the lobby
- * (which uses a 32px gutter; owner debt item 1 is the correction to
- * docs/ART-BRIEF.md). Writing a number here that nothing uses and that is
- * already recorded as wrong would be importing a known defect for tidiness.
+ * x 122, not 16 — and it is the SAME 16 step 03 found to be wrong for the lobby
+ * (which uses a 32px gutter, measured at step 03). It is now formally VOID in
+ * `ERRATA-design-brief.md` rather than merely unused here.
  *
  * DELIBERATELY NOT `TOP_BAR_GAP`, which is also 14, for the reason BADGE_GAP is
  * not BAND_GAP: this is padding INSIDE a region, that one is the gap BETWEEN
@@ -425,13 +445,14 @@ const CELL = { width: 178, height: 180 } as const;
 const CELL_GAP = 6;
 
 /**
- * The grid area — design brief §3, "Grid area (frame padding 10) 916 × 554
- * (104, 144)".
+ * The grid area — 916 × 554 at (132, 144). Design brief §3 gives the SIZE
+ * ("Grid area (frame padding 10) 916 × 554"); its origin was (104, 144) there
+ * and followed the frame to (132, 144).
  *
  * NOTHING HERE IS WRITTEN. It is the reel frame inset by the padding, in all
- * four numbers: 94 + 10 = 104, 134 + 10 = 144, 936 − 20 = 916, 574 − 20 = 554.
- * §3 states 916 × 554 and GRID_CLOSES checks the derivation against that, so
- * the brief's number is verified rather than copied.
+ * four numbers: 122 + 10 = 132, 134 + 10 = 144, 936 − 20 = 916, 574 − 20 = 554.
+ * §3's 916 × 554 is UNCHANGED by the centring — the frame moved, it did not
+ * resize — and GRID_CLOSES still checks the derivation against it.
  */
 const GRID_AREA = {
   x: REEL_FRAME.x + FRAME_PADDING,
@@ -452,14 +473,26 @@ const GRID_AREA = {
  *
  *   5 cells + 4 gaps = 5×178 + 4×6 = 914, in a 916 grid area  -> 2px slack
  *   3 rows  + 2 gaps = 3×180 + 2×6 = 552, in a 554 grid area  -> 2px slack
- *   centred: first column centre = 104 + 1 + 89  = 194
+ *   centred: first column centre = 132 + 1 + 89  = 222
  *            first row centre    = 144 + 1 + 90  = 235
  *
  * If a cell size, a gap, the frame padding or the grid area ever changes so
  * that the centres move, the page fails immediately with the arithmetic in the
- * message. Cross-checked independently against `tools/assetgen/mock.py`, which
- * blits every symbol at COLX=[194,378,562,746,930], ROWY=[235,421,607] — the
- * same structural authority the 86-vs-78 bottom-bar question was settled with.
+ * message.
+ *
+ * THE EXPECTED LISTS BELOW ARE THE ERRATA'S, NOT THE BRIEF'S RAW TEXT, and the
+ * distinction is the whole reason this guard is worth having. §3 as written
+ * gives [194, 378, 562, 746, 930]; the frame-centring maintenance pass moved the
+ * frame to x 122 and this guard REFUSED TO LOAD, printing both lists, before a
+ * single pixel moved. It was then told the new truth in the same pass that wrote
+ * the supersession into `ERRATA-design-brief.md`. That ordering is the point: a
+ * number here may only disagree with the brief when the errata says so.
+ *
+ * `tools/assetgen/mock.py`'s COLX was updated to match in the same pass. It is
+ * NOT an independent witness and step 07's doc was wrong to call it one — it was
+ * populated from the brief, as this file was. The independent witness is the
+ * background art, whose burst focus is at x 590 (`scene.py:74`), and it agrees
+ * with the centred frame.
  */
 const GRID_CLOSES = (() => {
   // §3 states the grid area as 916 × 554 in its own right. It is DERIVED above
@@ -509,9 +542,14 @@ const GRID_CLOSES = (() => {
     (_, j) => originY + j * (CELL.height + CELL_GAP) + CELL.height / 2,
   );
 
-  // §3's own two lists, written out so the derivation is checked against the
-  // document rather than trusted. THE ONLY PLACE THESE LITERALS APPEAR.
-  const BRIEF_COLUMNS = [194, 378, 562, 746, 930];
+  // The AUTHORITATIVE lists — §3 as amended by ERRATA-design-brief.md. Written
+  // out so the derivation is checked against the document rather than trusted.
+  // THE ONLY PLACE THESE LITERALS APPEAR.
+  //
+  // Columns: §3 said [194, 378, 562, 746, 930]; superseded when the frame was
+  // centred at x 122. Rows are §3's own and did not change — the centring is
+  // horizontal only, which this pair of lists makes visible at a glance.
+  const BRIEF_COLUMNS = [222, 406, 590, 774, 958];
   const BRIEF_ROWS = [235, 421, 607];
 
   const disagree = (a: readonly number[], b: readonly number[]): boolean =>
@@ -519,14 +557,18 @@ const GRID_CLOSES = (() => {
 
   if (disagree(columnCentres, BRIEF_COLUMNS) || disagree(rowCentres, BRIEF_ROWS)) {
     throw new Error(
-      'layout: the derived grid centres no longer match design brief §3.\n' +
-        `  columns derived = [${columnCentres.join(', ')}]\n` +
-        `  §3 says         = [${BRIEF_COLUMNS.join(', ')}]\n` +
-        `  rows    derived = [${rowCentres.join(', ')}]\n` +
-        `  §3 says         = [${BRIEF_ROWS.join(', ')}]\n` +
-        'One of the cell size, the gap, the frame padding or the grid area has ' +
-        'changed. Either the change is wrong, or §3 needs an errata entry — ' +
-        'this file is not allowed to decide which.',
+      'layout: the derived grid centres no longer match the design.\n' +
+        `  columns derived    = [${columnCentres.join(', ')}]\n` +
+        `  the design says    = [${BRIEF_COLUMNS.join(', ')}]\n` +
+        `  rows    derived    = [${rowCentres.join(', ')}]\n` +
+        `  the design says    = [${BRIEF_ROWS.join(', ')}]\n` +
+        '  ("the design" = design brief §3 AS AMENDED BY ERRATA-design-brief.md. ' +
+        'The ROWS are\n  §3\'s own; the COLUMNS are the errata\'s — §3 says ' +
+        '[194, 378, 562, 746, 930], superseded\n  when the reel frame was ' +
+        'centred at x 122.)\n' +
+        'One of the cell size, the gap, the frame padding or the frame origin has ' +
+        'changed.\nEither the change is wrong, or the errata needs another entry — ' +
+        'this file is not\nallowed to decide which.',
     );
   }
 
@@ -544,9 +586,10 @@ export const game = {
   background: { x: 0, y: 0 },
 
   /**
-   * The reel frame, `game.frame`. Design brief §3 and docs/ART-BRIEF.md agree:
-   * 936 × 574 at (94, 134), with 10px of gold band before the grid area at
-   * (104, 144).
+   * The reel frame, `game.frame`. 936 × 574 at (122, 134), with 10px of gold
+   * band before the grid area at (132, 144). The SIZE is design brief §3's and
+   * `docs/ART-BRIEF.md`'s; the X IS THE ERRATA'S — §3 said 94. See REEL_FRAME
+   * above for the alignment evidence.
    *
    * STEP 06 SAID putting the grid area and the cells here would be "reserving
    * space for something with no way to check it". Step 07 found the way to
@@ -555,12 +598,11 @@ export const game = {
    * `gridArea`, `cell`, `columnCentres` and `rowCentres` are now below. STILL
    * NOTHING IS DRAWN INSIDE THE FRAME: step 13 owns the symbols.
    *
-   * ONE THING §3 GIVES THAT IS WORTH NOTICING RATHER THAN "FIXING": the frame
-   * is NOT horizontally centred. 94 on the left, 1180 − 94 − 936 = 150 on the
-   * right. `tools/assetgen/mock.py` blits it at x 94 too, so the asymmetry is
-   * in the design and in the mock and not a transcription slip here. It is
-   * reported in docs/steps/07-layout-config.md and left exactly as §3 has it —
-   * ERRATA-design-brief.md confirms §3 is unchanged, so the brief is the number.
+   * STEP 07 REPORTED THE ASYMMETRY AND DECLINED TO FIX IT — correctly, because
+   * §3 was listed in the errata as entirely unchanged and a step is not allowed
+   * to overrule the brief on its own. The owner has since ruled. The frame is
+   * centred, the errata carries the supersession, and the report that raised it
+   * is docs/maintenance/frame-centring-and-doc-debt.md.
    */
   reelFrame: { ...REEL_FRAME } as Rect,
 
@@ -648,7 +690,8 @@ export const game = {
   } as Rect,
 
   /**
-   * The reserved jackpot strip — design brief §3, "936 × 44 (94, 80)".
+   * The reserved jackpot strip — 936 × 44 at (122, 80). §3 gives the size and
+   * said x 94; it shares the frame's x and moved with it.
    *
    * RESERVED SPACE, DRAWN BY NOTHING IN V1, and that is `docs/ART-BRIEF.md`'s
    * own wording for it: "It exists now so that adding the jackpot meter later
@@ -673,7 +716,7 @@ export const game = {
   } as Rect,
 
   /**
-   * The grid area — design brief §3, "916 × 554 (104, 144)", the reel frame
+   * The grid area — 916 × 554 at (132, 144), design brief §3's size, the reel frame
    * inset by its 10px gold band. The 3 × 5 grid lives inside this and nothing
    * else does.
    */

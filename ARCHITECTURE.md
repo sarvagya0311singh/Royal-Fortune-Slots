@@ -160,8 +160,11 @@ If pnpm is ever abandoned, migrating back to npm is deleting two files and addin
 royal-fortune-slots/
 ├─ client/                         the web app — one bundle, two screens
 │  ├─ src/core/                    TIER 1 · client kernel
-│  │   app.ts                        Pixi Application, ticker, scale-to-fit + letterbox
+│  │   app.ts                        Pixi Application, ticker, devicePixelRatio
+│  │   stageFit.ts                   scale-to-fit + letterbox. THE ONLY MODULE THAT
+│  │                                 READS window.innerWidth (§6.0).
 │  │   layout.ts                     every coordinate in the game, in one object
+│  │   layoutAudit.ts                re-checks layout.ts's literals against the art
 │  │   assets.ts                     atlas loading, critical vs deferred lanes
 │  │   money.ts                      integer formatting: 1.25M / 84.12B / 100T
 │  │   SpinSource.ts                 the transport contract (see §12)
@@ -174,7 +177,16 @@ royal-fortune-slots/
 │  │   TopBarDomView.ts              rendered in the lobby
 │  │   TopBarPixiView.ts             rendered on the game screen
 │  ├─ src/lobby/                   plain DOM/CSS. No Pixi is imported here.
+│  │   LobbyScreen.ts                lifecycle: when the view exists, what feeds it
+│  │   LobbyDomView.ts               draws. Knows nothing about time or the network.
+│  ├─ src/game/                    the game SCREEN (see §6.5). Named after the
+│  │   GameScreen.ts                 thing, not after the router — lifecycle; the
+│  │                                 ONLY dynamic import() of the renderer is here,
+│  │                                 and that edge is what keeps Pixi off the lobby.
+│  │   GameScene.ts                  draws. The whole renderer chunk hangs off it.
 │  ├─ src/router/                  route → screen, and screen teardown
+│  │   Screen.ts                     the lifecycle contract (§6.5)
+│  │   Router.ts                     URL in, screen out. ~60 lines, no dependency.
 │  └─ public/                      index.html, placeholder-free static shell
 │
 ├─ services/
@@ -344,12 +356,42 @@ No Pixi is imported on the lobby path. A visitor who never opens a game download
 engine and no atlases. This is the reason the lobby is DOM at all, and it is worth
 protecting: an accidental `import` of anything from `core/app.ts` into the lobby undoes it.
 
+**The two screens have DIFFERENT BOTTOM BARS, and they are different heights.** They are
+easy to conflate, they have been conflated in this document before, and the eight pixels
+between them are load-bearing:
+
+| | height | what it is | asset |
+|---|---|---|---|
+| **lobby** | **86** | reserved space. Nothing is drawn in it in v1 (design brief §1.6). | none at all |
+| **game screen** | **78** | a real element at (0, 722) | `bar.bg` |
+
+Everything above each bar derives from its own bar's height, which is why the two are never
+interchangeable: the lobby's middle region is `800 − 66 − 86 = 648` and the game screen's is
+`800 − 66 − 78 = 656`. `core/layout.ts` names them separately, eleven lines apart
+(`LOBBY_BOTTOM_BAR_HEIGHT`, `GAME_BOTTOM_BAR_HEIGHT`), and derives both middles rather than
+typing either — so the code cannot conflate them even if a document does. Every "78 at
+y 722" in these documents is the game's; every "86" is the lobby's.
+
 ### 6.2 Game screen — Pixi
 
 Boots when a tile is clicked. Background, reel frame, the 3×5 grid, the bottom bar, the
 payline overlay. Teardown is a first-class requirement, not an afterthought: leaving the
-game must remove every ticker listener and destroy every texture, and entering and leaving
-ten times must not grow memory.
+game must remove **every listener the visit created** and destroy every texture it made,
+and entering and leaving ten times must not grow memory.
+
+**"Every listener" is deliberately not a number, because the number moves.** What a visit
+creates today: two `ticker` listeners, one `window` listener (`pointerup`, Pixi's own), and
+one `MediaQueryList` listener — the devicePixelRatio watcher in `core/app.ts`. There used to
+be a second `window` listener, a `resize` handler, and it left when the renderer stopped
+being sized to the window (§6.0). **The rule did not change when that count did**, which is
+the point: the grade is that nothing grows per visit, measured from the browser rather than
+asked of the app.
+
+**Destroy what the visit MADE, and nothing it BORROWED.** A scene's textures are its own; the
+decoded `TextureSource`s behind them belong to the shared asset cache and outlive it. Releasing
+those on the way out is the failure mode that looks like success — the picture is
+pixel-identical on the next visit and every counter reads correctly, while every image is
+silently decoded again on every entry.
 
 ### 6.3 The top bar — one model, one controller, two views
 
@@ -403,11 +445,80 @@ around the text. The balance pill is 250 × 52 and holds `1,000,000,000,000` at 
 number reduces the type, it does not widen the pill. One `fitText(text, maxWidth)` utility serves
 the balance, the win box and the bet value.
 
-The placeholder pack already exists under `assets-pack/` — 53 generated assets at @1x and @2x,
-three atlases, two manifests, the generator that produced them, and `ART-BRIEF.md` specifying every
-file and its exact size for whoever draws the real art. **No build step is ever blocked on art.**
+The placeholder pack already exists — generated assets at @1x and @2x, three atlases, two
+manifests, the generator that produced them under `tools/assetgen/`, and `docs/ART-BRIEF.md`
+specifying every file and its exact size for whoever draws the real art. **No build step is ever
+blocked on art.**
 
-### 6.5 The slot model — the client holds no maths files
+**The reproducibility primitive is PIXEL identity, not BYTE identity.** The check is
+`tools/assetgen/verify.py`, and it is not `git status`. PNG byte-identity is a property of the
+encoder, not of the art: step 03 measured twelve assets coming back byte-different and
+pixel-identical on a *correct* regeneration, because that machine's Pillow links zlib-ng where
+the committed pack was built against ordinary zlib, and DEFLATE has many valid encodings of the
+same data. A check that fails on a correct run gets ignored, and an ignored check is not a check.
+
+Two tiers, because the measurement said two tiers is what is true: **assets with no rendered text
+must be pixel-identical, exactly, with no tolerance**; assets *with* rendered text have a measured
+per-asset envelope, because glyph rasterisation differs across platforms. And "pixel" means the
+maximum delta across **all four channels** — comparing RGBA images with `getbbox()` or `convert('L')`
+are both traps, and `verify.py`'s header documents them.
+
+**The baseline is HEAD.** An authorised art change is therefore committed, and the reason it was
+authorised is written in `docs/decisions.md` in the same pass. A baseline that moves without a
+recorded reason is how a reproducibility check quietly stops meaning anything.
+
+### 6.5 The screen lifecycle — `Screen`, `Router`, `ResolveScreen`
+
+**URL in, screen out, and exactly one screen mounted at a time.** About sixty lines, in
+`client/src/router/`, with the interface in a file of its own next to the machine that drives
+it — the same split `SpinSource` and `Repository` have, and for the same reason: the interface
+is what other code depends on.
+
+```ts
+type Navigate      = (path: string) => void;
+type ResolveScreen = (path: string, navigate: Navigate) => Screen;
+
+interface Screen {
+  mount(container: HTMLElement): void;   // build into `container`
+  teardown(): void;                      // undo `mount` completely
+}
+```
+
+**`mount` is SYNCHRONOUS and returns nothing.** That is a decision, not an omission, and it is
+the load-bearing one. A screen that needs the network — the lobby needs the catalog, the game
+screen needs a code chunk and an asset pack, and from §11 a slot config — starts that work
+inside `mount` and fills itself in when it lands. Three reasons:
+
+1. It is the ordering rule applied to a screen instead of to the page: **build first, then touch
+   the network**, so a dead service costs you the contents and not the frame. An `await` in the
+   router reverses that for every screen at once.
+2. An awaited mount turns a click during a slow mount into a race **the router** has to
+   arbitrate — queue, cancel or ignore. None of the three is obviously right, and the router is
+   the wrong place to decide, because only the screen knows what its in-flight work was.
+3. It puts cancellation where it belongs. `teardown` must abandon whatever `mount` started,
+   which is exactly what §6.2 is graded on, and making it the screen's job from the first
+   implementation means later screens inherit the habit rather than inventing it.
+
+**`teardown` must REMOVE what `mount` added**, not hide it: DOM nodes, listeners, timers, and any
+in-flight request's right to write into the screen. "Still there but invisible" is the failure
+this interface exists to prevent. The standard shape for the async half is to capture what the
+run was started for and re-check it after every `await` — and a continuation that has already
+created something expensive (a WebGL context) must **destroy it**, not merely return.
+
+**Who knows what.** `main.ts` supplies `ResolveScreen` and is the only place that knows both what
+a path is and what a screen is; the router decides *when* a screen is swapped, never *which*. A
+screen is handed the `navigate` FUNCTION rather than the Router, so it depends on one call
+signature instead of a class — which is what keeps the import graph acyclic (`main → Router →
+screen`, no edge back) and is why a screen must not be able to import `Router.ts`. A screen that
+could reach the router that mounted it would make "the router owns the lifecycle" untrue.
+
+**The router does not validate.** An unknown path resolves to a game screen for that id, and the
+thing that actually knows how to load a game reports that it cannot (§6.2). Validation that fails
+open — refusing a perfectly good URL because a catalog fetch was slow — is worse than none.
+
+---
+
+### 6.6 The slot model — the client holds no maths files
 
 **No maths ships with the client, ever.** On entering a slot, the slot service sends the
 whole machine config in one response — reelset, paytable, paylines, bet levels, symbol
@@ -1117,6 +1228,69 @@ The reel is **not** a tall scrolling image.
 Shared types live in `packages/contracts` and are imported by client and both services, so
 a change breaks compilation rather than production.
 
+### 12.0 The platform contracts — `SessionOpenResponse`, `GamesListResponse`
+
+The two payloads the **platform** service sends (§5.1). They exist before the slot contracts
+below because the site has a session and a catalog before it has a game.
+
+**`SCHEMA_VERSION` is carried by every payload, from the very first one.** Adding versioning to
+a contract that already has live consumers is the genuinely miserable kind of change, so it goes
+on before there are any consumers at all. It costs one integer. The server stamps the constant;
+the client compares against it — and the field is typed `number` and **not** the literal `1`,
+because a literal would make `if (r.schemaVersion !== SCHEMA_VERSION)` dead code by construction
+and the one thing the field exists for is to be checked when a newer server talks to an older
+client.
+
+#### `POST /session/open` → `SessionOpenResponse`
+
+```ts
+interface SessionOpenResponse {
+  readonly schemaVersion: number;   // never the literal 1 — see above
+  readonly sessionId: string;       // opaque. Send it back; do not parse it.
+  readonly balance: number;         // whole coins (§9.1). The SERVER's number.
+}
+```
+
+Sent once, when the site loads. Creates the player's session and their wallet and hands back the
+wallet's balance.
+
+- **`balance` is the server's number and the client performs no arithmetic on it** (§7.5, §9.4).
+  The top bar shows a value before this resolves; that value is a **prediction**, and this payload
+  overwrites it. The same rule carries into `SpinResult`, which is why the field has the same name.
+- **`sessionId` is opaque.** A UUID rather than an incrementing integer, and not as a security
+  measure — so that nothing downstream can start depending on sessions being ordered or countable.
+- **It is opened exactly once per page load**, not once per screen. A session opened in a screen's
+  `mount` is a fresh wallet on every navigation, and the symptom would point at the top bar rather
+  than at the cause.
+
+#### `GET /games` → `GamesListResponse`
+
+```ts
+interface GameCatalogEntry  { readonly id: string; readonly name: string; }
+interface GamesListResponse {
+  readonly schemaVersion: number;
+  readonly games: readonly GameCatalogEntry[];   // ordered; the server ranks
+}
+```
+
+**What is NOT in `GameCatalogEntry` is the design.** No `route`, no `status`, no `thumbnail` or
+tile-asset field. The lobby renders every entry with the **same** generic placeholder art and the
+entry's `name` as its label — which is exactly what makes the guarantee possible: *adding an entry
+to the server's catalog makes a tile appear with no client change at all.* The moment an entry
+carries per-game art or a per-game route, adding a game stops being data and starts being code.
+
+`route` in particular will never exist: **the id IS the route** (§6.5), and a second field would
+be a second source of truth for one string.
+
+The list is **ordered** and the server decides the order. The lobby fills its reserved tile slots
+in that order and has no ranking logic; entries beyond the reserved slots are dropped loudly,
+because growing the grid would move the bottom bar and reserved space that shifts is not reserved.
+
+**A catalog entry is not a game.** It is the smallest fact the lobby needs in order to show that
+one exists.
+
+---
+
 ### 12.1 `SlotConfig` — sent once, on entering a slot
 
 ```ts
@@ -1239,7 +1413,7 @@ One step per session. Every step ends with something the owner can break on purp
 | **00** | Monorepo skeleton | git, pnpm workspaces, TS config, the tier lint rule, `docs/decisions.md`, and the `assets-pack/` trees moved into `client/public/assets/` and `games/dragon-run/assets/`. No app yet. | Why the folders are shaped this way; what a workspace is | `pnpm -r build` passes, and a deliberate import of a game from **any** shared package — kernel, `packages/*` or `services/*` — **fails** the lint |
 | **01** | Client boots | Vite + TS + Pixi. One centred rectangle, crisp on high-DPI, surviving a resize. | `Application`, `stage`, `ticker`; how the dev server finds files | The rectangle stays centred and sharp at any window size |
 | **02** | The top bar | `TopBarModel` + `TopBarController` + `TopBarDomView`, standing alone on the lobby page. | Why a model is separated from its view before there are two views | Balance and level render from the model; `home` is disabled because the route says so, not a flag |
-| **03** | The lobby shell | The 1180 × 800 page: background, the MOST POPULAR row region (empty — tiles arrive at step 04), dashed reserved tile rows, the reserved 86px bottom bar. **The Pixi boot leaves the lobby**, paying the debt step 02 recorded. | That reserved space is built, not left out; and why the lobby is deliberately not Pixi | The built bundle contains **no Pixi chunks at all** — measurable, not asserted. Hiding the reserved-region outlines moves nothing. |
+| **03** | The lobby shell | The 1180 × 800 page: background, the MOST POPULAR row region (empty — tiles arrive at step 04), dashed reserved tile rows, the reserved 86px bottom bar. **The Pixi boot leaves the lobby**, paying the debt step 02 recorded. | That reserved space is built, not left out; and why the lobby is deliberately not Pixi | The built bundle contains **no Pixi chunks at all** — measurable, not asserted.<sup>[†](#step03-footnote)</sup> Hiding the reserved-region outlines moves nothing. |
 | **04** | Platform service · catalog | `POST /session/open`, `GET /games`. The lobby renders tiles from the response. | What the platform service is for; the first real HTTP boundary | Adding a game to the server catalog makes a second tile appear with **no client change** |
 | **05** | Tile and routing | Clicking a tile routes to the game with the id in the URL. Screen teardown hook. | Config-as-data: game #2 is one more object, not new markup | Back and forward navigation work; the URL is shareable |
 | **06** | Game shell | Pixi boots: background, reel frame outline, bottom bar, win box reading `PRESS SPIN TO PLAY`. | Scene lifecycle and **teardown** — removing ticker listeners, destroying textures | Entering and leaving ten times grows no memory and doubles no listeners |
@@ -1261,6 +1435,47 @@ One step per session. Every step ends with something the owner can break on purp
 | **22** | Bet ladder and wallet | Working stepper, optimistic client debit on the press, server-side debit and credit, session default bankroll, the §9.3 ceiling assertion. | Where money is allowed to be decided, and why the client's number is a prediction | 100 autospins leave the balance exactly where the arithmetic says; raising `maxBet` past the ceiling refuses to start the service |
 | **23** | Failure and recovery | The 8 s spin timeout, `ERROR` and `RECOVERING`, the round-state query, autoplay cancelling itself, and the ask-don't-revert balance rule. | Why the client can never tell a lost request from a lost reply, and what to do about it | Killing the service mid-spin and restarting it resolves correctly both ways: a settled round plays out late, an unknown round returns the balance untouched |
 | **24** | Golden test + deploy shape | Seeded 100k-spin hash committed; slot service packaged as a Lambda handler while still running locally via `pnpm deploy`. | Why a pure function collapses a whole slot into one hash | Changing reel code moves the hash; changing easing does not |
+
+<a name="step03-footnote"></a>
+**† The step-03 done-when is superseded, and the superseding form is the one to test.**
+"The built bundle contains **no Pixi chunks at all**" was measured and true at step 03 — one
+chunk, zero occurrences of `pixi`, 10,531 bytes — and step 06 necessarily ended it, because its
+job is to render with Pixi. It is recorded rather than quietly rewritten because it was a
+*measured* claim.
+
+The promise it was always standing in for survives, and is §6.1's:
+
+> **A visitor who never opens a game downloads no game engine.**
+
+The difference is that the old form is a property of the **bundle** (a total, checkable with
+`ls`) and the new form is a property of an **edge** (what `/` actually fetches). Both are
+measured in step 06's doc. The new form is stronger in the way that matters and weaker in the way
+that does not: it survives the renderer existing, and it is the thing a visitor actually
+experiences.
+
+**What makes it true is one dynamic `import()`** in `client/src/game/GameScreen.ts`, and nothing
+else. No lint rule can protect it — adding a static value-import of the renderer leaves
+`pnpm lint` and `pnpm -r build` both green while the bundle grows by ~481 KB. **The measurement is
+the guard**: `/` must fetch two JS files and no renderer chunk.
+
+### Hosting — two opposite rules, on neighbouring path prefixes
+
+Written down together, here, rather than discovered separately at step 24. They contradict each
+other by design, and each one is a bug without the other:
+
+| prefix | rule | why |
+|---|---|---|
+| **routes** — `/dragon-run`, `/anything` | **MUST** serve `index.html` (SPA fallback) | The router uses the History API, not hash routing, so a shared link or a hard refresh has to reach the app. §6.5, and "the URL is shareable" is step 05's whole acceptance test. |
+| **`/games/**`** | **MUST NOT** fall back. A missing pack **must 404**. | The client distinguishes a real game from a typo by whether its manifest loads. Under a blanket fallback an unknown pack returns **200 + `index.html`**, and a request for a game that exists and one that does not become indistinguishable to a loader. |
+
+The second was measured on `vite preview`, which applies its fallback under `/games/` too: the
+client still fails loudly, but only because `core/assets.ts` checks for HTML-that-should-be-JSON —
+a second line of defence that should not be the first. The dev server (`client/vite.config.ts`)
+already gives a real 404 and production must match it.
+
+Only `assets/` under a game is ever served at all. `math/`, `src/` and `service/` are 404 —
+that is §6.6 made mechanical rather than remembered, enforced by the one piece of code that could
+have exposed them.
 
 ---
 

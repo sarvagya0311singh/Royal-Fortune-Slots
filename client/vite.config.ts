@@ -27,7 +27,7 @@
 //  - A symlink `client/public/games -> ../../games` works in dev AND in the
 //    production build — and that is the problem. It was tried and measured:
 //    `vite build` copied `games/dragon-run/math/reelStrips.json` and
-//    `paylines.json` into `dist/`. ARCHITECTURE §6.5 says no maths ever ships
+//    `paylines.json` into `dist/`. ARCHITECTURE §6.6 says no maths ever ships
 //    with the client. A mechanism that publishes the reel strips to the browser
 //    as a side effect is not a shortcut, it is the bug.
 //  - A narrow per-game symlink (`client/public/games/dragon-run/assets`) cannot
@@ -40,7 +40,7 @@
 //
 // WHAT THIS PLUGIN DELIBERATELY DOES NOT DO: it serves `assets/` and nothing
 // else. `math/`, `src/`, `client/`, `service/` and `package.json` under a game
-// are all 404. That is not caution, it is ARCHITECTURE §6.5 made MECHANICAL
+// are all 404. That is not caution, it is ARCHITECTURE §6.6 made MECHANICAL
 // rather than remembered — the rule that no maths reaches the browser is now
 // enforced by the only code that could have broken it.
 import { createReadStream } from 'node:fs';
@@ -226,7 +226,7 @@ function notFound(res: { statusCode: number; setHeader: (k: string, v: string) =
   res.end(
     `404 — no such game asset: ${url}\n\n` +
       `Only games/<id>/${SERVABLE}/** is served. Everything else under a game — math/, ` +
-      `src/, service/ — is deliberately not web-reachable (ARCHITECTURE §6.5: no maths ` +
+      `src/, service/ — is deliberately not web-reachable (ARCHITECTURE §6.6: no maths ` +
       `ever ships with the client).\nSearched under: ${GAMES_DIR}\n`,
   );
 }
