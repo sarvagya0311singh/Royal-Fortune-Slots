@@ -1,54 +1,82 @@
 // client/src/ui/topbar/TopBarController.ts — clicks in, model changes out.
 //
-// Today: subscribes to the model, pushes every snapshot to whichever view is
-// mounted, and turns the bar's five buttons into intent. THREE of those intents
-// only log, because "inert" is a state that gets BUILT (§6.3) — the control is
-// drawn, positioned, hit-testable and wired; only the behaviour behind it is
-// absent. `home` stopped being one of them at step 05: it calls the `onHome`
-// it was handed, which main.ts wires to the router. Later: `store` and
-// `profile` open screens, and none of the wiring above changes.
+// Today: subscribes to the model, pushes every snapshot to EVERY ATTACHED VIEW,
+// and turns the bar's five buttons into intent. THREE of those intents only log,
+// because "inert" is a state that gets BUILT (§6.3) — the control is drawn,
+// positioned, hit-testable and wired; only the behaviour behind it is absent.
+// `home` stopped being one of them at step 05: it calls the `onHome` it was
+// handed, which main.ts wires to the router. Later: `store` and `profile` open
+// screens, and none of the wiring below changes.
 //
-// It exists between the model and the view so neither knows the other. The view
-// reports "the player pressed home"; it does not know what home means. The
-// model holds a route; it does not know a button exists.
-import type { TopBarModel, TopBarState } from './TopBarModel';
+// It exists between the model and the view so neither knows the other. A view
+// reports "the player pressed home"; it does not know what home means. The model
+// holds a route; it does not know a button exists.
+//
+// ───────────────────────────────────────────────────────────────────────────
+// STEP 08 · THE LIFETIME REFINEMENT. Step 06 recorded the bar's lifetime:
+//
+//   "The bar is built before the router and outlives every screen, because it is
+//    the one thing on the page that does not belong to a screen (§6.3). What
+//    would have broken otherwise: a bar torn down and rebuilt per route would be
+//    two bars wearing the same name."
+//
+// That decision is INTACT and is not reversed, because it is about the bar's
+// STATE. The MODEL and THIS CONTROLLER still have page lifetime: two models
+// would be two sources of truth, which is exactly what that line protects.
+//
+// What is refined is the VIEWS, and one of them physically forces it. A Pixi
+// view lives inside an `Application`, and steps 06 and 07 established that the
+// Application is created on entry to a game and destroyed on exit. So the Pixi
+// view has SCREEN lifetime whether anyone likes it or not — and §6.3 has always
+// called for two views. Hence:
+//
+//   • ONE PAGE VIEW, built by the factory below, living as long as the page.
+//     Today that is `TopBarDomView`. It is HIDDEN, never destroyed, while a
+//     screen has its own bar up.
+//   • ANY NUMBER OF ATTACHED SCREEN VIEWS, added by `attach` and removed by
+//     `detach`. State is pushed to all of them.
+//
+// ATTACH IS WHAT HIDES THE PAGE VIEW — NOT NAVIGATION, and the difference is
+// visible to the player. The game screen's renderer chunk and asset pack take
+// time to load; a bar that vanished at navigation would leave a gap with NO BAR
+// AT ALL for as long as that took, on exactly the connection where it takes
+// longest. Hiding on attach closes that gap by construction rather than by
+// timing: the DOM bar is still painted right up to the frame the Pixi one
+// appears in. Measured under throttling in docs/steps/08-top-bar-pixi-view.md.
+// ───────────────────────────────────────────────────────────────────────────
+import type { TopBarModel } from './TopBarModel';
+import type { TopBarIntents, TopBarView, TopBarViewHost } from './TopBarView';
 
-/**
- * The small interface both views implement (§6.3).
- *
- * Three methods, named in the architecture — this is not a speculative plugin
- * interface. Step 08's TopBarPixiView implements exactly this, which is what
- * lets the controller stay untouched when it arrives.
- */
-export interface TopBarView {
-  render(state: TopBarState): void;
-  destroy(): void;
-}
-
-/**
- * What a view calls when the player presses something.
- *
- * The view is handed this rather than the controller itself, so it depends on
- * four method names instead of on a class. That is the direction the split has
- * to run: a view reports "the player pressed home" and has no idea what home
- * means — deciding that is the controller's entire job.
- */
-export interface TopBarIntents {
-  home(): void;
-  profile(): void;
-  store(): void;
-  menu(): void;
-}
-
-export class TopBarController implements TopBarIntents {
+export class TopBarController implements TopBarIntents, TopBarViewHost {
   readonly #model: TopBarModel;
-  readonly #view: TopBarView;
   readonly #unsubscribe: () => void;
   readonly #onHome: () => void;
 
   /**
-   * The view is built by a factory here rather than passed in, because the two
-   * need each other: the controller pushes state to the view, and the view
+   * The view that belongs to the PAGE. Built here, destroyed only by `destroy`.
+   *
+   * It is held separately from `#screenViews` rather than being the first entry
+   * in one list, because it is the only one with a POLICY attached to it: it is
+   * the one that yields when a screen brings its own. A single list would make
+   * "hide the first one" a rule about an index, which is the kind of rule that
+   * silently stops being true when somebody reorders something.
+   */
+  readonly #pageView: TopBarView;
+
+  /**
+   * Views owned by whatever screen is currently mounted. Usually zero or one.
+   *
+   * A SET AND NOT A SINGLE REFERENCE, which is the shape the step called for.
+   * A swapped reference would make "attached" and "not attached" the same
+   * expression, so a stale detach from a screen that had already been replaced
+   * would silently unhook the NEW screen's view. With a set, detaching something
+   * that is not in it is simply nothing.
+   */
+  readonly #screenViews = new Set<TopBarView>();
+
+  /**
+   * The page view is built by a factory here rather than passed in, because the
+   * two need each other: the controller pushes state to the view, and the view
    * reports presses to the controller. Handing the factory `this` closes the
    * loop in one expression, with no half-built object visible to the caller and
    * no mutable `let` at the call site.
@@ -60,21 +88,58 @@ export class TopBarController implements TopBarIntents {
      * What "home" means, supplied by the caller. A FUNCTION, not the router:
      * the bar is a component that appears on two screens and must not be able
      * to reach the thing that mounted them, or `ui/topbar/` starts depending on
-     * `router/` and the bar stops being liftable into a second view at step 08.
-     * Same direction `makeView` runs — the controller is told how, never what
-     * by.
+     * `router/` and the bar stops being liftable into a second view. Same
+     * direction `makeView` runs — the controller is told how, never what by.
      */
     onHome: () => void,
   ) {
     this.#model = model;
     this.#onHome = onHome;
-    this.#view = makeView(this);
+    this.#pageView = makeView(this);
     this.#unsubscribe = model.subscribe((state) => {
-      this.#view.render(state);
+      this.#renderAll(state);
     });
     // Paint once immediately: a view that only updated on change would show
     // nothing at all until the first change arrived.
-    this.#view.render(model.state);
+    this.#renderAll(model.state);
+  }
+
+  /** The one place state reaches a view. Every view, every time. */
+  #renderAll(state = this.#model.state): void {
+    this.#pageView.render(state);
+    for (const view of this.#screenViews) view.render(state);
+  }
+
+  /**
+   * A screen's own view joins the bar. See the header for why this — and not
+   * navigation — is what hides the page view.
+   *
+   * It is rendered IMMEDIATELY and not left waiting for the next model change,
+   * for the identical reason the constructor paints once: a view that only
+   * updated on change would be an empty bar until the balance happened to move.
+   */
+  attach(view: TopBarView): void {
+    this.#screenViews.add(view);
+    this.#pageView.setVisible(false);
+    view.render(this.#model.state);
+  }
+
+  /**
+   * A screen's view leaves. The page view comes back if that was the last one.
+   *
+   * IT DOES NOT DESTROY THE VIEW — whoever created it destroys it. The Pixi view
+   * lives inside an `Application` that its scene is about to tear down, and a
+   * controller reaching into that would be the same class of mistake as a scene
+   * destroying a texture source it only borrowed.
+   *
+   * Detaching something that was never attached is IGNORED, not thrown: the same
+   * discipline as an illegal state-machine event (§10.2). The path is real — a
+   * double teardown, or a screen that failed to boot — and crashing on it would
+   * be a worse bug than doing nothing.
+   */
+  detach(view: TopBarView): void {
+    if (!this.#screenViews.delete(view)) return;
+    if (this.#screenViews.size === 0) this.#pageView.setVisible(true);
   }
 
   /**
@@ -102,8 +167,20 @@ export class TopBarController implements TopBarIntents {
     console.log('[topbar] menu pressed — inert in v1 (ERRATA §1.8)');
   }
 
+  /**
+   * The page's bar, gone.
+   *
+   * Nothing calls this — the controller lives as long as the page, like the
+   * router and the stage fit. It exists for their reason: a thing that
+   * subscribes with no way to unsubscribe is the leak step 06 is graded on.
+   *
+   * It destroys ONLY the page view. Attached views belong to their screens, and
+   * a controller that destroyed them would be destroying display objects inside
+   * a renderer it does not own.
+   */
   destroy(): void {
     this.#unsubscribe();
-    this.#view.destroy();
+    this.#screenViews.clear();
+    this.#pageView.destroy();
   }
 }

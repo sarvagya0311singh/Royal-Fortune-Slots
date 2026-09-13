@@ -1,0 +1,173 @@
+// client/src/ui/pixiAssets.ts — shared UI, the PIXI side of the asset manifest.
+//
+// Today: turns a manifest id into a positioned `Sprite`, a `SpriteFrame` into a
+// `Texture` at logical size, and a type weight into a loaded bitmap font's usable
+// name. Later:
+// step 13's symbols and step 19's payline overlay ask this file for their art
+// too, and none of them writes a filename or a `scale`.
+//
+// IT IS `ui/domAssets.ts`'s TWIN, deliberately named to look like it. That file
+// is "id in, CSS out" for the DOM views; this one is "id in, display object out"
+// for the Pixi views. Both read the SAME frames from `core/assets.ts`, which is
+// renderer-agnostic on purpose, and neither imports the other. That is what lets
+// the top bar be drawn twice from one set of numbers (§6.3).
+//
+// WHY IT EXISTS AS OF STEP 08 AND NOT BEFORE. Step 06 wrote `sprite()` and
+// `frameTexture()` as private helpers inside `game/GameScene.ts`, correctly:
+// there was one caller. Step 08 adds a second Pixi view that needs exactly the
+// same two functions, and `frameTexture`'s comment below is thirty lines of
+// knowledge that was found the hard way — a second copy of it is a second copy
+// that goes stale. The two functions are MOVED here unchanged; what they do is
+// identical, and `GameScene` now imports what it used to declare.
+//
+// IT IMPORTS PIXI, so it carries `game/GameScene.ts`'s rule with it: nothing
+// statically reachable from `main.ts` may name this module. Its only importers
+// are `game/GameScene.ts` and `ui/topbar/TopBarPixiView.ts`, both of which live
+// behind the one dynamic `import()` in `game/GameScreen.ts`. There is no lint
+// rule that can protect that — step 03 measured it twice — so the guard is the
+// measurement in every step doc since: `/` fetches two JS files and no renderer
+// chunk.
+import { Assets as PixiAssets, Rectangle, Sprite, Texture } from 'pixi.js';
+import type { Assets, SpriteFrame } from '../core/assets';
+
+/**
+ * One manifest id → one positioned sprite, at its own size, on any pack.
+ *
+ * `PixiAssets.load(url)` is the shared cache and is the point: the same URL
+ * loaded twice returns the same `TextureSource`, so the second visit to a game
+ * decodes nothing and uploads nothing. The URL comes out of the manifest via
+ * `frameFor`, so no filename is written here — the id in, style out rule that
+ * `ui/domAssets.ts` follows on the DOM side, with the same kernel supplying
+ * both.
+ *
+ * `anchor` comes from the MANIFEST, never assumed. `topbar.levelTrack` is
+ * anchored [0, 0.5] and `topbar.home` is [0.5, 0.5], and a view is not allowed
+ * to know which is which — that is the arrangement `core/layout.ts`'s header
+ * describes, and it is why every position in that file is an anchor point.
+ *
+ * NO SCALE IS SET, AND THAT IS THE POINT. The texture's source carries the
+ * density (see `frameTexture`), so the sprite is already its logical size.
+ * Note especially what is NOT written — `s.width = frame.width`. That would
+ * make any asset fit any box, which is the rule CLAUDE.md forbids, and it
+ * would HIDE a wrong-sized asset rather than showing it. Nothing stretches
+ * because nothing here can stretch.
+ */
+export async function pixiSprite(
+  assets: Assets,
+  id: string,
+  at: { readonly x: number; readonly y: number },
+): Promise<Sprite> {
+  const frame = assets.frameFor(id);
+  const s = new Sprite(await frameTexture(frame));
+  s.label = id;
+  s.anchor.set(frame.anchor[0], frame.anchor[1]);
+  s.position.set(at.x, at.y);
+  return s;
+}
+
+/**
+ * The sub-rectangle of a sheet, as a Texture, at logical size.
+ *
+ * TWO THINGS OWN DIFFERENT HALVES OF WHAT THIS RETURNS, and keeping them
+ * straight is what every `destroy` in the client depends on:
+ *
+ *  - the `TextureSource` — the decoded image — belongs to `PixiAssets`. Shared,
+ *    cached by URL, outlives every scene, MUST NOT BE DESTROYED by a caller.
+ *  - the `Texture` — a rectangle within that source — is made here, per sprite,
+ *    and is the caller's to destroy.
+ *
+ * `data: { resolution }` IS LOAD-BEARING AND WAS FOUND THE HARD WAY. Pixi's
+ * texture loader ends with
+ *
+ *     resolution: asset.data?.resolution || getResolutionOfUrl(url)
+ *
+ * — so without the override it GUESSES the density BY PARSING THE FILENAME, and
+ * `frame@2x.png` and `shell@2x.png` both match. That guess is not wrong, but it
+ * silently changes the units a `Texture.frame` is expressed in: a source at
+ * resolution 2 reports its size in LOGICAL pixels, so a rectangle written in
+ * sheet pixels is then twice too large and samples three quadrants of nothing.
+ * The symptom on screen was a correct-looking frame in the top-left quarter of
+ * a block of clamped edge colour — and, worse, `getBounds()` still reported
+ * 936 × 574 because the bounds were right and only the sampling was wrong. A
+ * measurement that passes while the picture is broken is the reason this
+ * comment is long.
+ *
+ * The fix is not to work around the guess but to remove it. `core/assets.ts`
+ * already CHOSE the lane, once, at boot, and reports it as `frame.scale`;
+ * saying so here means the density is decided in one place instead of being
+ * re-derived from a filename by a library. Everything downstream is then in
+ * logical pixels — which is why there is no `1 / scale` in any Pixi view, and
+ * why a sprite needs no scale at all.
+ *
+ * @param dynamic whether the caller intends to MUTATE `texture.frame` later.
+ *   Exactly one thing does — the top bar's level fill, which is clipped by
+ *   narrowing its own frame rather than by scaling the art. Pixi needs to be
+ *   told, because a Sprite only subscribes to a texture's `update` event when
+ *   the texture says it is dynamic, and without the subscription the sprite's
+ *   BOUNDS would keep the old width while the picture changed.
+ */
+export async function frameTexture(frame: SpriteFrame, dynamic = false): Promise<Texture> {
+  const source = (
+    await PixiAssets.load<Texture>({
+      src: frame.imageUrl,
+      data: { resolution: frame.scale },
+    })
+  ).source;
+
+  // Divided by `scale` because `core/assets.ts` reports a frame's ORIGIN in
+  // sheet pixels (the two lanes are packed independently, so `bar.winBox` is at
+  // a different place in each sheet) while its SIZE is already logical. One
+  // division turns the origin into the same units as the size.
+  return new Texture({
+    source,
+    frame: new Rectangle(frame.x / frame.scale, frame.y / frame.scale, frame.width, frame.height),
+    dynamic,
+  });
+}
+
+/**
+ * The pack's bitmap font at one weight, loaded, AND THE NAME TO DRAW WITH.
+ *
+ * BY WEIGHT IN, BY NAME OUT, and the name is the manifest's own id. That is not
+ * cosmetic — it is the fix for a real collision, found the first time this step
+ * put two bitmap fonts on the page at once:
+ *
+ *   PixiJS Warning: [Cache] already has key: Poppins-bitmap
+ *
+ * BOTH `.fnt` FILES DECLARE `info face="Poppins"`. Pixi's bitmap-font cache
+ * plugin registers a loaded font under `${asset.fontFamily}-bitmap`, taken from
+ * that `face` line, so the second file to land collides with the first and
+ * `fontFamily: 'Poppins'` resolves to WHICHEVER ONE WON THE RACE. Both manifest
+ * entries also give `family: "Poppins"`, so the manifest cannot separate them
+ * either. That is a defect in `tools/assetgen/fonts.py`, it is reported rather
+ * than fixed (regenerating a font is a LAYOUT change and the ruling is the
+ * owner's — see docs/steps/08-top-bar-pixi-view.md), and the warning is left in
+ * the console on purpose as the thing that points at it.
+ *
+ * What makes the two addressable ANYWAY is that the same cache plugin also
+ * registers the font under every KEY it was loaded with — the URL and any alias.
+ * So loading with `alias: font.id` gives `bitmapfont.bold` and
+ * `bitmapfont.medium` as usable `fontFamily` values, which is the manifest's own
+ * id and is the id-not-path rule (§6.4) holding for type exactly as it does for
+ * pictures. No filename is written, and nothing depends on which file won.
+ *
+ * IT IS DELIBERATELY NOT UNLOADED ANYWHERE. Same reason the texture sources are
+ * not: `PixiAssets` caches it, it is shared by every view that draws text, and
+ * the next entry to the game screen expects it to still be there. Unloading it
+ * on teardown is the over-destroy failure step 06 is about, wearing a font
+ * instead of a picture.
+ *
+ * @returns the string to put in a `BitmapText`'s `fontFamily`.
+ */
+export async function bitmapFontFamily(assets: Assets, weight: number): Promise<string> {
+  const [font] = assets.fontsFor('bmfont').filter((f) => f.weight === weight);
+  if (font === undefined) {
+    throw new Error(
+      `assets: no bmfont of weight ${String(weight)} in the manifest. Pixi text is ` +
+        'drawn from the bitmap fonts (bitmapfont.bold 700, bitmapfont.medium 500); ' +
+        'without one there is nothing to draw it with.',
+    );
+  }
+  await PixiAssets.load({ src: font.url, alias: font.id });
+  return font.id;
+}

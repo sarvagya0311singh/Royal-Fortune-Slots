@@ -52,6 +52,18 @@ export const topBar = {
   width: 1180,
   height: 66,
 
+  /**
+   * `topbar.bg`'s own anchor point — (0, 0), the top-left of the stage.
+   *
+   * ADDED AT STEP 08, and it is a coordinate MOVING INTO this file rather than a
+   * new one being invented. `TopBarDomView` wrote `left: '0'` and `top: '0'` as
+   * literals from step 02; the Pixi view needs the same point, and two views
+   * each writing their own `0` is precisely the drift `game.background` is
+   * already written here to prevent — "no coordinate appears anywhere except
+   * core/layout.ts has no exception for the easy ones".
+   */
+  background: { x: 0, y: 0 },
+
   home: { x: 40, y: 33 },
   profileRing: { x: 104, y: 33 },
   avatar: { x: 104, y: 33 },

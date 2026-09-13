@@ -2,9 +2,18 @@
 //
 // Today: builds the bar's elements once from core/layout.ts (positions) and the
 // asset manifest (sizes and art), then re-renders the four things that can
-// change. Later: unchanged in shape — step 08 adds TopBarPixiView beside it for
-// the game screen, implementing the same TopBarView interface against the same
-// model and controller.
+// change. STEP 08 ARRIVED AND THE PREDICTION HELD: `TopBarPixiView` now sits
+// beside it for the game screen, implementing the same interface against the
+// same model and controller, and this file needed no structural change to make
+// room for it. Later: step 21's `fitText` replaces the fixed type sizes here and
+// in the Pixi view at once.
+//
+// IT HAS PAGE LIFETIME AND IS HIDDEN, NEVER DESTROYED, while the game screen's
+// Pixi bar is up — see `setVisible` and `TopBarController`'s header. `display:
+// none` is deliberate rather than `visibility: hidden` or `opacity: 0`: the bar
+// sits ABOVE the canvas at z-index 1 (index.html), and the other two would keep
+// eating every click aimed at the Pixi bar underneath it. Measured with
+// `elementFromPoint` and a real click in docs/steps/08-top-bar-pixi-view.md.
 //
 // It is the ONLY file in the bar that knows about CSS, and the only one that
 // derives anything. The percentage, the caption string and the fill width are
@@ -19,7 +28,7 @@ import { topBar } from '../../core/layout';
 import { formatCoins } from '../../core/money';
 import type { Assets } from '../../core/assets';
 import { applySprite } from '../domAssets';
-import type { TopBarIntents, TopBarView } from './TopBarController';
+import type { TopBarIntents, TopBarView } from './TopBarView';
 import type { TopBarState } from './TopBarModel';
 
 // Type colours, sampled from docs/reference/mock-lobby.png. Not art: these are
@@ -116,8 +125,13 @@ export class TopBarDomView implements TopBarView {
     root.style.position = 'absolute';
     // (0, 0) of the 1180 × 800 stage — design brief §3. Centring the stage in
     // the window with letterboxing is step 07, not here.
-    root.style.left = '0';
-    root.style.top = '0';
+    //
+    // FROM core/layout.ts AS OF STEP 08, not from two `'0'` literals written
+    // here. The Pixi view needs the same point, and two views each writing their
+    // own zero is the drift that "no coordinate appears anywhere except
+    // core/layout.ts" exists to prevent — however uninteresting the zero.
+    root.style.left = `${String(topBar.background.x)}px`;
+    root.style.top = `${String(topBar.background.y)}px`;
     root.style.width = `${String(topBar.width)}px`;
     root.style.height = `${String(topBar.height)}px`;
     root.style.overflow = 'hidden';
@@ -227,6 +241,24 @@ export class TopBarDomView implements TopBarView {
     // When an artist supplies `topbar.home.disabled`, this becomes an id swap.
     this.#home.style.filter = state.homeEnabled ? 'none' : 'grayscale(1) brightness(0.55)';
     this.#home.style.opacity = state.homeEnabled ? '1' : '0.65';
+  }
+
+  /**
+   * Show or hide the whole bar. STEP 08, and the only method here that exists
+   * because of a lifetime rather than because of drawing.
+   *
+   * `display: none` and not `visibility: hidden`: `#top-bar` is z-index 1 and
+   * the game canvas is z-index 0, so a merely invisible bar would still be the
+   * topmost element at every point it covers and would swallow every press aimed
+   * at the Pixi bar below it. `display: none` takes it out of hit-testing
+   * entirely — proved with `elementFromPoint` and a real click rather than
+   * reasoned about, in the step doc.
+   *
+   * The empty string rather than `'block'` puts the element back on whatever the
+   * stylesheet says, instead of pinning it to a value this file invented.
+   */
+  setVisible(visible: boolean): void {
+    this.#root.style.display = visible ? '' : 'none';
   }
 
   destroy(): void {

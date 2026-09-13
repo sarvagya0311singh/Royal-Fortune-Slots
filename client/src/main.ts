@@ -4,8 +4,18 @@
 // Today: loads the asset manifest and the fonts, SCALES THE STAGE TO FIT THE
 // WINDOW, builds the shared top bar, opens THE session, and hands the page to
 // the router — which reads the URL and mounts either the lobby or the game
-// shell. Later: step 08's `TopBarPixiView` is a second view built by the same
-// controller, a few lines down.
+// shell. Later: step 12 fetches a slot config; nothing about the wiring below
+// changes for it.
+//
+// STEP 08's PREDICTION, AND WHAT ACTUALLY HAPPENED. This header used to say
+// "step 08's `TopBarPixiView` is a second view built by the same controller, a
+// few lines down". The second half held and the first half did not, and the
+// reason is the whole shape of the step: the Pixi view IS built by the same
+// controller's state, but it is not built HERE. It imports Pixi, so building it
+// in this file would put the renderer in the lobby's bundle — the one thing
+// this file's rule below forbids. It is built inside `game/GameScene.ts`, on the
+// far side of the dynamic import, and this file's only change is that the route
+// table hands `GameScreen` the controller.
 //
 // Step 06 predicted "step 07 changes nothing here". It changes two lines: one
 // import and one call, both for the stage fit. The prediction was nearly right
@@ -140,7 +150,20 @@ const resolve: ResolveScreen = (path, navigate) => {
   // than passed and ignored. It IS handed the shell assets, because the bottom
   // bar and the win box are shell art shared by every game; its own game's pack
   // it fetches itself, by the id, on mount.
-  return new GameScreen(gameId, assets);
+  // THE CONTROLLER, HANDED TO THE GAME SCREEN. It is narrowed to
+  // `TopBarViewHost` by the parameter's type — two methods and the four intents
+  // — so the screen can attach a view and report a press and can reach nothing
+  // else. The Pixi view itself is built two files further in, inside the
+  // renderer chunk, because naming it here would undo the split above.
+  //
+  // `controller` IS DECLARED BELOW THIS FUNCTION AND THAT IS SAFE, not an
+  // accident. `resolve` is not CALLED until `router.start()` at the bottom of
+  // the file, by which time the `const` is initialised. The cycle is real —
+  // resolve needs the controller, the controller needs the router, the router
+  // needs resolve — and exactly one of the three edges has to be deferred; this
+  // is the second, beside `onHome`. Moving the controller above the router would
+  // simply move the deferral onto `onHome` and change nothing.
+  return new GameScreen(gameId, assets, controller);
 };
 
 // The router is CONSTRUCTED here but not started: constructing it only attaches
@@ -156,9 +179,15 @@ const router = new Router(mount, resolve, (path) => {
 });
 
 // The controller is told what "home" MEANS; it is not given the router. The bar
-// must not be able to import `router/`, or it stops being liftable into step
-// 08's Pixi view. The guard stays where it was: `home()` ignores a press while
+// must not be able to import `router/`, or it stops being liftable into a second
+// view — and step 08 lifted it, so that constraint is now paid off rather than
+// anticipated. The guard stays where it was: `home()` ignores a press while
 // `homeEnabled` is false, so this never runs from the lobby.
+//
+// THE FACTORY BUILDS THE PAGE'S VIEW, AND ONLY THAT ONE. It has page lifetime
+// and outlives every screen, which is step 06's decision unchanged. The game
+// screen's view is attached and detached by the screen; the model and this
+// controller never learn that a screen exists.
 const controller = new TopBarController(
   model,
   (intents) => new TopBarDomView(mount, assets, intents),

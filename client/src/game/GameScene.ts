@@ -1,10 +1,26 @@
 // client/src/game/GameScene.ts — the Pixi half of the game screen. Step 06.
 //
 // Today: boots one Application, draws four things — background, reel frame,
-// bottom bar, win box — and the one line of text inside the box. Later: the
-// same class grows the 3 × 5 grid (13), the payline overlay (19) and the win
-// presentation (20), and every one of them is another display object added in
-// `create` and destroyed in `destroy`.
+// bottom bar, win box — and the one line of text inside the box. AS OF STEP 08
+// it also builds the game screen's TOP BAR and attaches it to the controller
+// that already owns the lobby's. Later: the same class grows the 3 × 5 grid
+// (13), the payline overlay (19) and the win presentation (20), and every one of
+// them is another display object added in `create` and destroyed in `destroy`.
+//
+// STEP 08 MOVED TWO HELPERS OUT OF THIS FILE AND CHANGED NEITHER. `sprite()` and
+// `frameTexture()` are now `pixiSprite()` and `frameTexture()` in
+// `ui/pixiAssets.ts`, because `TopBarPixiView` needs exactly them and
+// `frameTexture`'s header is thirty lines of knowledge found the hard way — a
+// second copy is a copy that goes stale. `idleMessage` likewise asks
+// `loadBitmapFont(shell, 700)` for what it used to look up inline. Nothing about
+// what this file draws changed.
+//
+// WHY THE BAR IS BUILT HERE AND NOT IN `GameScreen`. `TopBarPixiView` imports
+// Pixi, so it must be reachable only from inside this chunk. `GameScreen` is
+// statically imported by main.ts and is plain DOM on purpose; naming the Pixi
+// view there would pull the renderer into the lobby's bundle with every test
+// still green. `GameScreen` passes the CONTROLLER through as a two-method
+// `TopBarViewHost` and never sees the view at all.
 //
 // THIS MODULE IS THE ENTIRE REASON THE LOBBY DOWNLOADS NO RENDERER. It is
 // reached by exactly one edge in the whole client — the dynamic
@@ -26,17 +42,21 @@
 // NOTHING STRETCHES, AND THERE IS NO `scale` IN THIS FILE AT ALL. Every sprite
 // is drawn at the size the manifest gives it, because the density is declared
 // on the TEXTURE SOURCE instead of corrected on each sprite — see
-// `frameTexture`, where `data: { resolution }` is the one line that makes
+// `ui/pixiAssets.ts`'s `frameTexture`, where `data: { resolution }` is what makes
 // everything downstream logical pixels. A @2x asset is 1872 source pixels wide
 // and occupies 936 logical ones, exactly as `ui/domAssets.ts` paints a @2x
 // sheet with a halved `backgroundSize`: two source pixels per logical pixel is
 // what "sharp" means, and it is not a size change. Note what you will not find
 // below: no `sprite.width = …`, and no scale factor to get an asset to fit.
-import { Assets as PixiAssets, BitmapText, Container, Rectangle, Sprite, Texture } from 'pixi.js';
+import { Assets as PixiAssets, BitmapText, Container, Sprite, Texture } from 'pixi.js';
 import { createApp } from '../core/app';
 import type { BootedApp } from '../core/app';
-import type { Assets, SpriteFrame } from '../core/assets';
+import type { Assets } from '../core/assets';
 import { game } from '../core/layout';
+import { bitmapFontFamily, pixiSprite } from '../ui/pixiAssets';
+import { createTopBarPixiView } from '../ui/topbar/TopBarPixiView';
+import type { TopBarPixiView } from '../ui/topbar/TopBarPixiView';
+import type { TopBarViewHost } from '../ui/topbar/TopBarView';
 
 /**
  * The message the win box carries before anything has been spun.
@@ -95,8 +115,8 @@ export interface GameScene {
    * about the page, and a page that asks the app whether the app leaked is not
    * a test.
    *
-   * `sharedSources` is expected to read `destroyed: false` for all four even
-   * AFTER this scene is gone. A source that went to `true` on teardown would
+   * `sharedSources` is expected to read `destroyed: false` for all FIVE (four
+   * until step 08 added the top bar's background) even AFTER this scene is gone. A source that went to `true` on teardown would
    * mean the scene destroyed something it only borrowed — which is the failure
    * step 06 is looking for, not the success.
    */
@@ -123,11 +143,16 @@ export interface GameScene {
  *   reel frame. Two packs and not one, because that split is what makes a game
  *   replaceable: `bar.bg` is the platform's furniture and `game.bg` is Dragon
  *   Run's.
+ * @param topBarHost the top bar's CONTROLLER, narrowed to two methods. It is
+ *   page-lived and was built before the router; this scene adds a view to it on
+ *   entry and removes it on exit. The scene never sees the model, the DOM view
+ *   or the controller class — only somewhere to attach.
  */
 export async function createGameScene(
   host: HTMLElement,
   shell: Assets,
   pack: Assets,
+  topBarHost: TopBarViewHost,
 ): Promise<GameScene> {
   const booted: BootedApp = await createApp(host);
   const { app } = booted;
@@ -154,30 +179,82 @@ export async function createGameScene(
   borrow(pack, 'game.frame');
   borrow(shell, 'bar.bg');
   borrow(shell, 'bar.winBox');
+  // STEP 08's FIFTH SOURCE. The top bar draws from two files: the shell atlas,
+  // which `bar.winBox` already put in this list, and `topbar-bg.png`, which is a
+  // standalone file and is new. It is recorded here because the over-destroy
+  // check is only as good as the list it walks — a source the scene borrows and
+  // this list does not name is a source that could be destroyed with nothing
+  // reporting it. The BITMAP FONTS are deliberately not in it: they are not
+  // Textures, `PixiAssets.get<Texture>` cannot answer for them, and a row that
+  // could only ever throw is worse than an honest gap.
+  borrow(shell, 'topbar.bg');
 
   // The four sprites, in paint order: background, frame, bar, win box. Each one
   // is (manifest id, pack, position from core/layout.ts) and nothing else —
   // there is no size and no coordinate in any of these four lines.
-  root.addChild(await sprite(pack, 'game.bg', game.background));
-  root.addChild(await sprite(pack, 'game.frame', game.reelFrame));
-  root.addChild(await sprite(shell, 'bar.bg', game.bottomBar));
+  root.addChild(await pixiSprite(pack, 'game.bg', game.background));
+  root.addChild(await pixiSprite(pack, 'game.frame', game.reelFrame));
+  root.addChild(await pixiSprite(shell, 'bar.bg', game.bottomBar));
 
-  const winBox = await sprite(shell, 'bar.winBox', game.winBox);
+  const winBox = await pixiSprite(shell, 'bar.winBox', game.winBox);
   root.addChild(winBox);
   root.addChild(await idleMessage(shell, winBox));
 
+  // ---------------------------------------------------------------------
+  // THE TOP BAR (§6.3). A SIBLING OF `root`, NOT A CHILD, and that is the one
+  // structural decision in this block.
+  //
+  // `root` is destroyed with `{ children: true, texture: true }`, which is
+  // correct for everything this scene drew — and the bar is not that. It is
+  // owned by the view, which has its own `destroy` obeying the same rules, and
+  // it has to be detached from the controller before it dies. Making it a child
+  // of `root` would mean the bar was destroyed by a line that knows nothing
+  // about the controller still holding a reference to it.
+  //
+  // Added to `app.stage` AFTER `root`, so it paints on top of everything the
+  // game draws — which is what the DOM bar's z-index 1 buys on the lobby.
+  //
+  // `topBarHost` is BOTH arguments — it is the controller, narrowed. The view
+  // reports presses to it and the scene attaches to it; there is nothing else a
+  // screen needs from the bar, and nothing else it is given.
+  const bar: TopBarPixiView = await createTopBarPixiView(app.stage, shell, topBarHost);
+  topBarHost.attach(bar);
+
   return {
     measure() {
-      return root.children.map((child) => {
-        const b = child.getBounds();
-        return {
-          label: child.label,
-          x: Math.round(b.x),
-          y: Math.round(b.y),
-          width: Math.round(b.width),
-          height: Math.round(b.height),
-        };
-      });
+      // IT WALKS `app.stage` AND NOT `root` AS OF STEP 08, and the change is the
+      // point rather than a side effect. The bar's sixteen display objects are a
+      // sibling of `root`, so a table built from `root.children` would be blind
+      // to the thing this step added — and the ten-lap sprite-bounds hash that
+      // replaced the void canvas hash is computed from exactly this table. A
+      // check that cannot see the new work is the same defect the maintenance
+      // pass found in the pixel hash, one step later.
+      //
+      // Containers are included alongside leaves, so `game-shell` and `top-bar`
+      // each report the union of what they hold — which is how "the bar is 1180
+      // × 66 at the origin" is read off the screen rather than off the layout.
+      const out: { label: string; x: number; y: number; width: number; height: number }[] = [];
+      const walk = (node: Container): void => {
+        for (const child of node.children) {
+          const b = child.getBounds();
+          out.push({
+            label: child.label,
+            // TWO DECIMALS AS OF STEP 08, not whole pixels. Sprite bounds are
+            // integers either way; TEXT bounds are not, and rounding x and width
+            // independently moved a derived CENTRE by up to half a pixel — which
+            // is precisely the quantity test A compares between the two bars. A
+            // measurement whose own rounding is the same size as the thing it is
+            // measuring cannot answer the question.
+            x: round2(b.x),
+            y: round2(b.y),
+            width: round2(b.width),
+            height: round2(b.height),
+          });
+          if (child instanceof Container) walk(child);
+        }
+      };
+      walk(app.stage);
+      return out;
     },
 
     stats() {
@@ -196,7 +273,7 @@ export async function createGameScene(
         tickerListeners,
         // THE OVER-DESTROY CHECK, STATED POSITIVELY. Every source this scene
         // borrowed from the shared cache, and whether it is still usable. All
-        // four must read `false` AFTER this scene is destroyed — that is what
+        // five must read `false` AFTER this scene is destroyed — that is what
         // "destroy display objects, not what the cache owns" means, and it is
         // the one property the ten-lap counters cannot see.
         sharedSources: borrowed.map((url) => {
@@ -214,13 +291,32 @@ export async function createGameScene(
     },
 
     destroy(): void {
+      // THE BAR FIRST, AND DETACHED BEFORE IT IS DESTROYED. Two orderings, both
+      // load-bearing:
+      //
+      //  - detach before destroy, because `detach` is what puts the DOM bar back
+      //    on screen. Destroying first would leave a window — one synchronous
+      //    block wide, but a window — in which the controller still holds a view
+      //    whose display objects are gone, and the next model change would render
+      //    into it.
+      //  - the bar before `root`, so the screen comes apart in the reverse of the
+      //    order it was built.
+      //
+      // THERE IS NO PAINT BETWEEN THESE TWO LINES, which is why the handover is
+      // not a flicker: this whole method runs inside `GameScreen.teardown`, in one
+      // task, and the browser composites once at the end of it. Watched failing on
+      // purpose in the step doc — skip the `detach` and the page has NO bar at all
+      // on the way back to the lobby.
+      topBarHost.detach(bar);
+      bar.destroy();
+
       // ---------------------------------------------------------------
       // THE ONE LINE THE STEP IS ABOUT.
       //
       //   children:      true  — destroy the whole subtree I built
       //   texture:       true  — destroy the sub-Textures I created, which are
-      //                          mine: `frameTexture` below makes a new Texture
-      //                          per sprite, pointing at a shared source
+      //                          mine: `ui/pixiAssets.ts`'s `frameTexture` makes a
+      //                          new Texture per sprite, on a shared source
       //   textureSource: FALSE — DO NOT TOUCH THE SHARED ASSET CACHE
       //
       // The third is the trap. A `TextureSource` is the decoded image itself,
@@ -246,97 +342,9 @@ export async function createGameScene(
   };
 }
 
-/**
- * One manifest id → one positioned sprite, at its own size, on either pack.
- *
- * `PixiAssets.load(url)` is the shared cache and is the point: the same URL
- * loaded twice returns the same `TextureSource`, so the second visit to a game
- * decodes nothing and uploads nothing. The URL comes out of the manifest via
- * `frameFor`, so no filename is written here — the id in, style out rule that
- * `ui/domAssets.ts` follows on the DOM side, with the same kernel supplying
- * both.
- */
-async function sprite(
-  assets: Assets,
-  id: string,
-  at: { readonly x: number; readonly y: number },
-): Promise<Sprite> {
-  const frame = assets.frameFor(id);
-  const s = new Sprite(await frameTexture(frame));
-  s.label = id;
-
-  // `anchor` from the MANIFEST, never assumed. All four of this step's assets
-  // are anchored [0, 0] so their position is their top-left, but the shell pack
-  // is full of [0.5, 0.5] art and the view is not allowed to know which is
-  // which — that is the arrangement core/layout.ts's header describes.
-  s.anchor.set(frame.anchor[0], frame.anchor[1]);
-  s.position.set(at.x, at.y);
-
-  // NO SCALE IS SET, AND THAT IS THE POINT. The texture's source carries the
-  // density (see `frameTexture`), so the sprite is already its logical size:
-  // 936 × 574 on both lanes, drawn from 1872 source pixels on the @2x one.
-  // Note especially what is NOT written — `s.width = frame.width`. That would
-  // make any asset fit any box, which is the rule CLAUDE.md forbids, and it
-  // would HIDE a wrong-sized asset rather than showing it. Nothing stretches
-  // because nothing here can stretch.
-  return s;
-}
-
-/**
- * The sub-rectangle of a sheet, as a Texture, at logical size.
- *
- * TWO THINGS OWN DIFFERENT HALVES OF WHAT THIS RETURNS, and keeping them
- * straight is what `destroy` depends on:
- *
- *  - the `TextureSource` — the decoded image — belongs to `PixiAssets`. Shared,
- *    cached by URL, outlives this scene, MUST NOT BE DESTROYED HERE.
- *  - the `Texture` — a rectangle within that source — is made here, per sprite,
- *    and is this scene's to destroy.
- *
- * `data: { resolution }` IS LOAD-BEARING AND WAS FOUND THE HARD WAY. Pixi's
- * texture loader ends with
- *
- *     resolution: asset.data?.resolution || getResolutionOfUrl(url)
- *
- * — so without the override it GUESSES the density BY PARSING THE FILENAME, and
- * `frame@2x.png` and `shell@2x.png` both match. That guess is not wrong, but it
- * silently changes the units a `Texture.frame` is expressed in: a source at
- * resolution 2 reports its size in LOGICAL pixels, so a rectangle written in
- * sheet pixels is then twice too large and samples three quadrants of nothing.
- * The symptom on screen was a correct-looking frame in the top-left quarter of
- * a block of clamped edge colour — and, worse, `getBounds()` still reported
- * 936 × 574 because the bounds were right and only the sampling was wrong. A
- * measurement that passes while the picture is broken is the reason this
- * comment is long.
- *
- * The fix is not to work around the guess but to remove it. `core/assets.ts`
- * already CHOSE the lane, once, at boot, and reports it as `frame.scale`;
- * saying so here means the density is decided in one place instead of being
- * re-derived from a filename by a library. Everything downstream is then in
- * logical pixels — which is why there is no `1 / scale` anywhere in this file,
- * and why a sprite needs no scale at all.
- */
-async function frameTexture(frame: SpriteFrame): Promise<Texture> {
-  const source = (
-    await PixiAssets.load<Texture>({
-      src: frame.imageUrl,
-      data: { resolution: frame.scale },
-    })
-  ).source;
-
-  // Divided by `scale` because `core/assets.ts` reports a frame's ORIGIN in
-  // sheet pixels (the two lanes are packed independently, so `bar.winBox` is at
-  // a different place in each sheet) while its SIZE is already logical. One
-  // division turns the origin into the same units as the size.
-  return new Texture({
-    source,
-    frame: new Rectangle(
-      frame.x / frame.scale,
-      frame.y / frame.scale,
-      frame.width,
-      frame.height,
-    ),
-  });
+/** Two decimals. Sprite bounds are whole; text bounds are not. */
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
 }
 
 /**
@@ -357,24 +365,27 @@ async function frameTexture(frame: SpriteFrame): Promise<Texture> {
  * type stack for the shell than the counters at step 21 will use, on a step
  * whose job is to find out what the shell costs.
  *
- * The font is loaded by URL FROM THE MANIFEST, by id, the same as every sprite.
- * It is cached by `PixiAssets` and is deliberately NOT unloaded on teardown,
- * for the identical reason the texture sources are not: it is shared, and the
- * next entry expects it.
+ * The font is loaded FROM THE MANIFEST, by weight, the same as every sprite is
+ * loaded by id. It is cached by `PixiAssets` and is deliberately NOT unloaded on
+ * teardown, for the identical reason the texture sources are not: it is shared,
+ * and the next entry — and, as of step 08, the top bar beside it — expects it.
  */
 async function idleMessage(shell: Assets, box: Sprite): Promise<BitmapText> {
-  const [font] = shell.fontsFor('bmfont').filter((f) => f.weight === 700);
-  if (font === undefined) {
-    throw new Error(
-      "assets: no bold bmfont in the shell manifest. The win box's message is drawn " +
-        "from 'bitmapfont.bold'; without it there is nothing to draw it with.",
-    );
-  }
-  await PixiAssets.load(font.url);
+  // BY WEIGHT, NOT BY ID, and as of step 08 through the one loader both Pixi
+  // views share. The eight lines this replaced did exactly this inline; the top
+  // bar needs the same two fonts, and two copies of "find the bold one and load
+  // it" is two copies that can drift about which weight the bold one is.
+  //
+  // THE FAMILY IS NOW THE MANIFEST ID rather than `font.family`, and that is a
+  // BEHAVIOUR CHANGE to this line — `'Poppins'` worked here for exactly as long
+  // as one bitmap font was loaded. Step 08 loads two, both of which declare
+  // `face="Poppins"`, and `'Poppins'` stopped naming a specific file. See
+  // `ui/pixiAssets.ts`.
+  const family = await bitmapFontFamily(shell, 700);
 
   const text = new BitmapText({
     text: IDLE_MESSAGE,
-    style: { fontFamily: font.family, fontSize: IDLE_MESSAGE_SIZE },
+    style: { fontFamily: family, fontSize: IDLE_MESSAGE_SIZE },
   });
   text.label = 'winBox.message';
 

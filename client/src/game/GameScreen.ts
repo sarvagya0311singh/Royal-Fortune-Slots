@@ -31,17 +31,25 @@
 // outlines are installed over the host — the same dynamic-import shape
 // `LobbyScreen` uses, for the same reason.
 //
-// EXPLICITLY NOT HERE, all of it somebody else's step: no `TopBarPixiView`
-// (08), no `SlotModel` and no config fetch (12), no symbols, grid, mask or
-// sprite pool (13), no buttons and no state machine (15, 17, 18), no money
-// formatting (21). Scale-to-fit and the letterbox ARE done as of step 07 and
-// are NOT here either: they are one transform on `#stage-root`, installed once
+// STEP 08 ADDED ONE CONSTRUCTOR PARAMETER AND NOTHING ELSE. The game screen's
+// top bar is a Pixi view, so it is BUILT INSIDE `GameScene` — this file must not
+// name `TopBarPixiView`, because this file is statically imported by main.ts and
+// anything it names at the top is in the lobby's bundle. What it does instead is
+// carry the controller through, narrowed to `TopBarViewHost`: a Pixi-free type,
+// two methods plus the four intents, no renderer anywhere near it. The screen
+// never sees the view it caused to exist.
+//
+// EXPLICITLY NOT HERE, all of it somebody else's step: no `SlotModel` and no
+// config fetch (12), no symbols, grid, mask or sprite pool (13), no buttons and
+// no state machine (15, 17, 18), no money formatting (21). Scale-to-fit and the
+// letterbox ARE done as of step 07 and are NOT here either: they are one transform on `#stage-root`, installed once
 // per page by main.ts, and this screen is simply inside it (§6.0).
 import { loadGamePack, gamePackUrl } from '../core/assets';
 import type { Assets } from '../core/assets';
 import { stage, topBar } from '../core/layout';
 import { assertReelFrameSize } from '../core/layoutAudit';
 import type { Screen } from '../router/Screen';
+import type { TopBarViewHost } from '../ui/topbar/TopBarView';
 import type { GameScene } from './GameScene';
 import { gameRegions } from './gameRegions';
 
@@ -57,6 +65,17 @@ export class GameScreen implements Screen {
   readonly #shell: Assets;
 
   /**
+   * The top bar's controller, narrowed to "somewhere to attach a view".
+   *
+   * HELD AND PASSED ON, NEVER USED HERE. It exists on this class only because
+   * `GameScene` needs it and `GameScene` is behind a dynamic import — the same
+   * reason `#shell` is held: the thing that needs it cannot be reached until the
+   * chunk lands. It is `TopBarViewHost` and not `TopBarController` so that the
+   * screen cannot reach the model, the DOM view, or `destroy`.
+   */
+  readonly #topBar: TopBarViewHost;
+
+  /**
    * The element this screen owns, or null when not mounted.
    *
    * IT IS ALSO THE ASYNC GUARD, which is `LobbyScreen`'s `#view` doing the same
@@ -68,9 +87,10 @@ export class GameScreen implements Screen {
   /** The Pixi side, once it exists. Null while loading, and after a failure. */
   #scene: GameScene | null = null;
 
-  constructor(gameId: string, shell: Assets) {
+  constructor(gameId: string, shell: Assets, topBar: TopBarViewHost) {
     this.#gameId = gameId;
     this.#shell = shell;
+    this.#topBar = topBar;
   }
 
   /**
@@ -175,7 +195,7 @@ export class GameScreen implements Screen {
         });
       }
 
-      const scene = await module.createGameScene(host, this.#shell, pack);
+      const scene = await module.createGameScene(host, this.#shell, pack, this.#topBar);
       if (this.#host !== host) {
         // LEFT WHILE THE RENDERER WAS BOOTING. Not a return: a renderer exists
         // now, holding a WebGL context and a canvas, and nothing else has a
