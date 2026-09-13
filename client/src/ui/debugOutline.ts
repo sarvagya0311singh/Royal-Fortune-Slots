@@ -2,10 +2,37 @@
 // bundle, and step 03's acceptance test B greps for the string below to prove
 // it.
 //
-// Today: draws a dashed outline and a name label over every region the lobby
-// holds open, so "the space is reserved" is something you can see rather than
-// something you take on trust. Later: unchanged in shape — step 06's reserved
-// jackpot strip is another region, and it gets outlined by the same call.
+// Today: draws a dashed outline and a name label over every region EITHER SCREEN
+// declares, so "the space is reserved" is something you can see rather than
+// something you take on trust. Later: unchanged in shape — step 13's symbols go
+// inside cells that are already outlined here.
+//
+// TWO ENTRY POINTS, ONE MECHANISM. Step 07 added the second:
+//
+//   installLayoutOutlines(regions, assets)          the LOBBY (step 03)
+//   installStageOutlines(host, regions, assets)     the GAME SCREEN (step 07)
+//
+// The difference is who owns the elements, and it is a real one rather than a
+// naming accident. The lobby's regions ARE page elements — divs that exist in a
+// production build, holding space open — so the outline is a class added to
+// something that was already there. The game screen is a CANVAS: its regions are
+// four numbers each and there is nothing to add a class to, so the second
+// function makes its own throwaway divs over the canvas and deletes them with
+// the screen. Everything after that — the style block, the outline, the label,
+// the size audit — is the same code running on the same `ReservedRegion` shape.
+//
+// WHY THE GAME'S OUTLINES ARE DOM AND NOT `Graphics`. Three reasons, in the
+// order they decided it. (1) This module is DEV-ONLY and is dropped from the
+// production bundle; a `Graphics` outline would have to live in `GameScene.ts`,
+// which is not. (2) CLAUDE.md's "nothing an artist will draw is ever a Graphics
+// call" is about game art, and a debug outline is not — but `GameScene.ts`
+// currently contains no `Graphics` at all, and a file with none is easier to
+// keep that way than a file with one exception. (3) The useful one: a DOM
+// rectangle at a logical coordinate and a Pixi sprite at the same logical
+// coordinate land in the same place ONLY IF the two are being scaled identically
+// — which is exactly what §6.0 promises and what step 07 has to prove. Drawing
+// the outlines in DOM makes every game-screen outline a live cross-check of the
+// canvas against the page.
 //
 // It is a separate module, and that is the whole mechanism. main.ts reaches it
 // through a DYNAMIC import inside `if (import.meta.env.DEV)`. Vite replaces
@@ -19,8 +46,9 @@
 // step's claim asserted rather than measured, which is the same distinction the
 // Pixi removal is built around.
 import type { HeldRegion } from '../lobby/LobbyDomView';
-import { lobby } from '../core/layout';
+import { game, lobby } from '../core/layout';
 import type { Assets } from '../core/assets';
+import type { ReservedRegion } from '../core/layoutAudit';
 import { auditReservedSizes, describeMismatch } from '../core/layoutAudit';
 
 /** The class the outlines hang off, and the string test B greps for. */
@@ -64,6 +92,79 @@ let styleInstalled = false;
 export function installLayoutOutlines(regions: readonly HeldRegion[], assets: Assets): void {
   if (!requested()) return;
 
+  const { gridRight, gridBottom, heroBottom } = lobby.bandCloses;
+  outline(
+    regions,
+    [assets],
+    `        grid right ${String(gridRight)} == content right, ` +
+      `grid bottom ${String(gridBottom)} == hero bottom ${String(heroBottom)}.`,
+  );
+}
+
+/**
+ * The GAME SCREEN's declared rectangles, outlined over its canvas. Step 07.
+ *
+ * Takes rectangles rather than elements, because the game screen has none —
+ * see the header. It builds one `pointer-events: none` div per region inside
+ * `host` and hands the same list to the same code the lobby uses.
+ *
+ * `pointer-events: none` IS LOAD-BEARING HERE AND IS NOT IN THE LOBBY. The
+ * lobby's regions are real elements that clicks are supposed to reach: a tile is
+ * a child of its slot. These divs sit ON TOP OF A CANVAS, and a canvas that
+ * cannot be clicked while the outlines are on would make `?debug=layout` change
+ * the game's behaviour — which is the one thing a debug flag must never do.
+ *
+ * NOTHING IS RETURNED AND NOTHING HAS TO BE UNDONE. Every div is a child of the
+ * screen's own host element, which `GameScreen.teardown` removes wholesale, so
+ * the outlines disappear with the screen they describe. That is the same
+ * property `LobbyDomView.destroy` gives the lobby's.
+ */
+export function installStageOutlines(
+  host: HTMLElement,
+  regions: readonly ReservedRegion[],
+  packs: readonly Assets[],
+): void {
+  if (!requested()) return;
+
+  const held: HeldRegion[] = regions.map((region) => {
+    const el = document.createElement('div');
+    el.style.position = 'absolute';
+    el.style.left = `${String(region.rect.x)}px`;
+    el.style.top = `${String(region.rect.y)}px`;
+    el.style.width = `${String(region.rect.width)}px`;
+    el.style.height = `${String(region.rect.height)}px`;
+    // See above: the canvas underneath must stay clickable.
+    el.style.pointerEvents = 'none';
+    el.dataset.region = region.label;
+    host.appendChild(el);
+    return { ...region, el };
+  });
+
+  const { slackX, slackY, spanWidth, spanHeight } = game.gridCloses;
+  outline(
+    held,
+    packs,
+    `        grid ${String(spanWidth)}×${String(spanHeight)} in a ` +
+      `${String(game.gridArea.width)}×${String(game.gridArea.height)} area, ` +
+      `slack ${String(slackX)}/${String(slackY)} absorbed by centring.\n` +
+      `        column centres [${game.columnCentres.join(', ')}], ` +
+      `row centres [${game.rowCentres.join(', ')}] — design brief §3.`,
+  );
+}
+
+/**
+ * The shared half: outline every region, label it, and audit its size.
+ *
+ * `closes` is the one line that differs between the two screens — what each one
+ * proved about itself in `core/layout.ts` and wants printed. It is passed in
+ * rather than branched on, so this function never learns which screen it is on.
+ */
+function outline(
+  regions: readonly HeldRegion[],
+  packs: readonly Assets[],
+  closes: string,
+): void {
+
   if (!styleInstalled) {
     const style = document.createElement('style');
     style.textContent = `
@@ -96,15 +197,13 @@ export function installLayoutOutlines(regions: readonly HeldRegion[], assets: As
     region.el.appendChild(label);
   }
 
-  // Print the thing the outlines cannot show you: that the band actually
-  // closes. `bandCloses` is computed in core/layout.ts and throws there if it
-  // ever stops being true, so reading it here is reporting, not re-checking.
-  const { gridRight, gridBottom, heroBottom } = lobby.bandCloses;
+  // Print the thing the outlines cannot show you: that the numbers actually
+  // close. Both `lobby.bandCloses` and `game.gridCloses` are computed in
+  // core/layout.ts and throw there if they ever stop being true, so reading them
+  // here is reporting, not re-checking.
   console.info(
-    `[debug] layout outlines on — ${String(regions.length)} regions, ` +
-      `band gap ${String(lobby.bandGap)}px throughout.\n` +
-      `        grid right ${String(gridRight)} == content right, ` +
-      `grid bottom ${String(gridBottom)} == hero bottom ${String(heroBottom)}.\n` +
+    `[debug] layout outlines on — ${String(regions.length)} regions.\n` +
+      `${closes}\n` +
       '        Remove ?debug=layout to turn them off; nothing should move.',
   );
 
@@ -120,7 +219,7 @@ export function installLayoutOutlines(regions: readonly HeldRegion[], assets: As
   // step behind the layout, and the page must still run so the step can be
   // broken on purpose. The anchor check in main.ts is the one that throws,
   // because a wrong anchor is a code defect rather than a stale asset.
-  const mismatches = auditReservedSizes(regions, assets);
+  const mismatches = auditReservedSizes(regions, packs);
   if (mismatches.length === 0) {
     console.info(
       `[debug] region sizes: all ${String(regions.length)} regions agree with their art ` +

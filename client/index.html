@@ -5,9 +5,11 @@
   it is the build entry, not an asset. Today it does three things: sets the
   viewport so a phone reports CSS pixels honestly, kills the default body
   margin and page scrollbars so a full-window canvas has nothing to fight, and
-  names the one module Vite should bundle. Later the lobby DOM (ARCHITECTURE
-  §6.1) and the game canvas (§6.2) both mount inside #stage-root, which is why
-  the mount point is a div and not the body.
+  names the one module Vite should bundle. The lobby DOM (ARCHITECTURE §6.1)
+  and the game canvas (§6.2) both mount inside #stage-root, which is why the
+  mount point is a div and not the body — and as of step 07 that div is THE
+  1180 x 800 STAGE (§6.0), scaled to fit the window by one CSS transform that
+  everything on the page therefore shares.
 -->
 <html lang="en">
   <head>
@@ -15,21 +17,53 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Royal Fortune Slots</title>
     <style>
-      /* Reset only. No layout here — layout is step 07, in core/layout.ts. */
+      /* Reset, plus the one rule the whole site's geometry hangs off.
+
+         THE BACKGROUND IS ALSO THE LETTERBOX. #05070d was set here at step 01
+         as the page's colour and is unchanged; as of step 07 it is what shows
+         through on whichever axis has slack once the 1180 x 800 stage has been
+         scaled to fit. There is no letterbox element and no second colour — the
+         bars are simply the page, uncovered. */
       html,
       body {
         margin: 0;
         padding: 0;
         height: 100%;
-        overflow: hidden; /* the canvas is exactly the window; never scroll it */
+        overflow: hidden; /* the stage is scaled to fit; never scroll it */
         background: #05070d;
       }
+      /* THE 1180 x 800 STAGE (ARCHITECTURE 6.0). Step 07.
+
+         Step 01 wrote this as `height: 100%` — the stage WAS the window — with
+         a comment saying step 07 would turn it into the fixed stage. This is
+         that change, and it is the reason 6.0 is now literally true rather than
+         aspirational: the top bar, the lobby's DOM and the game's canvas are all
+         children of this ONE element, so the single transform below scales all
+         three by exactly the same factor, by construction. Two scalings could
+         drift apart; one cannot.
+
+         The box is declared here and the SCALE FACTOR is written by
+         core/stageFit.ts, which is the only module in the client that reads
+         window.innerWidth. Splitting it this way means the element is already
+         the right shape in the first frame, before any module has run.
+
+         `left/top: 50%` puts the element's top-left at the window's centre and
+         `translate(-50%, -50%)` pulls its own centre back onto that point;
+         `transform-origin: center` makes the scale happen about the same point.
+         The scale(1) below is a starting value that stageFit overwrites on its
+         first call — it is here so that a stage which somehow never gets fitted
+         is visibly unscaled rather than invisible.
+
+         It is still a positioning context, which is what every absolutely-
+         positioned child inside it has relied on since step 02. */
       #stage-root {
-        height: 100%;
-        /* The top bar is absolutely positioned inside this element, so it must
-           be a positioning context. Step 07 turns this into the 1180 x 800
-           stage that scales to fit; today it is just the window. */
-        position: relative;
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 1180px;
+        height: 800px;
+        transform-origin: center center;
+        transform: translate(-50%, -50%) scale(1);
       }
       /* A screen and the bar are both absolutely positioned children of
          #stage-root, so paint order would otherwise be document order. The bar

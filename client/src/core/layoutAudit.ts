@@ -1,15 +1,21 @@
 // client/src/core/layoutAudit.ts — Tier 1, kernel. Where core/layout.ts's
 // numbers are checked against the art they are supposed to fit.
 //
-// Today: three checks. `assertLayoutAnchors` re-does BAND_TOP's arithmetic
-// against the real manifest and throws if the literal has gone stale, and (as
-// of step 06) re-does the win box's centring the same way; `auditReservedSizes`
-// compares every reserved region against the asset that will fill it and
-// reports the ones that disagree. Later: every screen with reserved space uses
-// the same ones — step 07's grid area, step 13's symbol cells — so the "nothing
-// stretches" rule is enforced once rather than remembered per step.
+// Today: four checks. `assertLayoutAnchors` re-does BAND_TOP's arithmetic
+// against the real manifest and throws if the literal has gone stale, re-does
+// the win box's centring the same way (step 06), and — as of step 07 — re-does
+// "the grid area is the reel frame inset by 10" against `game.frame`'s real
+// size; `auditReservedSizes` compares every reserved region against the asset
+// that will fill it and reports the ones that disagree.
 //
-// THE PATTERN, now that there are two instances of it: a coordinate that is
+// STEP 07 IS WHERE `auditReservedSizes` GOT ITS SECOND CALLER, which is the
+// thing it was shaped for. Step 04 wrote it to RETURN findings rather than log
+// them, so that a Pixi screen could use it without importing DOM code. The game
+// screen now does exactly that, one step before the step that was named — and
+// the shape needed no change at all, because `ReservedRegion` is three fields
+// and none of them is an element.
+//
+// THE PATTERN, now that there are three instances of it: a coordinate that is
 // DERIVED FROM AN ART SIZE cannot be derived in layout.ts, because layout.ts is
 // synchronous and the manifest is not. So the number is written there with its
 // arithmetic beside it, and re-done here against the real pack at boot. That is
@@ -87,6 +93,7 @@ export function assertLayoutAnchors(assets: Assets): void {
   }
 
   assertGameBarHeight(assets);
+  assertReelFrameSize(assets);
 }
 
 /**
@@ -133,6 +140,55 @@ function assertGameBarHeight(assets: Assets): void {
 }
 
 /**
+ * Re-do "the grid area is the reel frame inset by 10" against the manifest.
+ * Step 07, and the third instance of BAND_TOP's pattern.
+ *
+ * `core/layout.ts` writes the frame as 936 × 574 — design brief §3's own
+ * number, a REGION size in step 03's sense — and DERIVES the grid area from it
+ * by insetting `FRAME_PADDING`. What it cannot do is check that number against
+ * the art, because the art is in the manifest and layout.ts must stay
+ * synchronous. So the check is here, and it is the same shape as BAND_TOP's.
+ *
+ * THE FAILURE IT EXISTS FOR, and nothing else catches it: an artist redraws
+ * `frame.png` 8px taller. The manifest is the only file that changes, no code
+ * is touched and no build runs — and the grid area stays exactly where it was,
+ * so the bottom row of symbols sits 8px up on the gold band with everything
+ * still "working". `GRID_CLOSES` in layout.ts cannot see it: that checks the
+ * grid against the grid area, and both of those are unchanged.
+ * `auditReservedSizes` cannot see it either — it reports the frame REGION as
+ * stale, which is true but says nothing about the fifteen cells that have
+ * quietly moved.
+ *
+ * SKIPS rather than throws when `game.frame` is absent, like the bar check: the
+ * frame lives in a GAME's pack, and the lobby never loads one. Absent is not
+ * wrong (see assets.ts).
+ */
+export function assertReelFrameSize(assets: Assets): void {
+  if (!assets.hasFrame('game.frame')) return;
+
+  const art = assets.frameFor('game.frame');
+  const written = game.reelFrame;
+
+  if (art.width !== written.width || art.height !== written.height) {
+    const pad = game.framePadding;
+    throw new Error(
+      'layout: REEL_FRAME has gone stale against the manifest.\n' +
+        `  core/layout.ts says = ${String(written.width)}×${String(written.height)}\n` +
+        `  'game.frame' really is = ${String(art.width)}×${String(art.height)}\n` +
+        `  The grid area is the frame inset by ${String(pad)}px, so it should be ` +
+        `${String(art.width - 2 * pad)}×${String(art.height - 2 * pad)}\n` +
+        `  and core/layout.ts has it as ${String(game.gridArea.width)}×` +
+        `${String(game.gridArea.height)}. ALL FIFTEEN SYMBOL CELLS are positioned\n` +
+        '  from the grid area, so every one of them has moved relative to the ' +
+        'gold band.\n' +
+        '  The frame art changed size. Update REEL_FRAME to the second number ' +
+        "— GRID_CLOSES\n  will then say whether §3's column and row centres " +
+        'still derive.',
+    );
+  }
+}
+
+/**
  * Compare every reserved region against the art that will fill it.
  *
  * This is CLAUDE.md's "nothing stretches" rule, made mechanical. The rule says
@@ -148,25 +204,44 @@ function assertGameBarHeight(assets: Assets): void {
  * fatal: it usually means the art pipeline is a step behind the layout, and the
  * owner still has to be able to run the page and break it on purpose.
  *
- * A region whose `artId` is not in this manifest is SKIPPED, not reported. The
+ * A region whose `artId` is in NONE of the packs is SKIPPED, not reported. The
  * lobby's hero art lives in the game's pack (`lobby.hero.dragon-run`), which
- * the client does not load until step 12 — absent is not the same as wrong.
+ * the lobby does not load — absent is not the same as wrong.
+ *
+ * IT TAKES A LIST OF PACKS, AND THAT IS THE ONE THING STEP 07 HAD TO CHANGE.
+ * Step 04 wrote it against a single `Assets` because the only screen with
+ * reserved regions had a single manifest. The game screen has TWO — the shell's
+ * furniture (`bar.bg`, `overlay.winFrame`) and the game's own art
+ * (`game.frame`, `jackpot.strip`) — and with one parameter, whichever pack was
+ * not passed had its regions silently skipped. Skipped reads exactly like
+ * "agrees" in the output, so half the check would have quietly done nothing.
+ *
+ * This is a WIDENING, not a redesign: the body is unchanged apart from `find`,
+ * and the shape it consumes (`ReservedRegion`) did not move. The lobby's call
+ * site became `[assets]`. Step 04's actual bet — that returning findings rather
+ * than logging them would let a non-DOM screen reuse this — paid off intact.
  */
 export function auditReservedSizes(
   regions: readonly ReservedRegion[],
-  assets: Assets,
+  packs: readonly Assets[],
 ): SizeMismatch[] {
   const mismatches: SizeMismatch[] = [];
 
   for (const region of regions) {
-    if (region.artId === null) continue;
-    if (!assets.hasFrame(region.artId)) continue;
+    const artId = region.artId;
+    if (artId === null) continue;
+    // The FIRST pack that carries the id wins. The shell and a game never
+    // declare the same id — a game's pack is its own art — so there is no
+    // ambiguity to resolve, and if there ever were, `loadPack` would be the
+    // place to refuse it rather than this.
+    const owner = packs.find((p) => p.hasFrame(artId));
+    if (owner === undefined) continue;
 
-    const art = assets.frameFor(region.artId);
+    const art = owner.frameFor(artId);
     if (art.width !== region.rect.width || art.height !== region.rect.height) {
       mismatches.push({
         label: region.label,
-        artId: region.artId,
+        artId,
         reserved: { width: region.rect.width, height: region.rect.height },
         art: { width: art.width, height: art.height },
       });

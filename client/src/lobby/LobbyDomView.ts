@@ -91,11 +91,19 @@ export class LobbyDomView {
     root.style.position = 'absolute';
     root.style.left = '0';
     root.style.top = '0';
-    // The fixed logical stage (§6.0). It does NOT scale to the window, so in a
-    // narrow window the right-hand side is simply cut off. That is correct
-    // today: scale-to-fit with letterboxing is step 07, and a lobby that
-    // reflowed would be a different lobby from the one the game screen shares
-    // a top bar with.
+    // The fixed logical stage (§6.0). ALWAYS 1180 × 800 LOGICAL PIXELS — step 07
+    // did not change that and never will; what changed is what those pixels are
+    // worth on screen. Until step 07 they were CSS pixels and the right-hand
+    // side was simply cut off in a narrow window; now `#stage-root`, this
+    // element's parent, carries one `transform: scale()` and the whole stage is
+    // contained in the window with letterbox slack.
+    //
+    // NOT ONE LINE OF THIS FILE CHANGED FOR THAT, and the absence is the
+    // evidence for §6.0's design. The lobby still reflows for nothing, still
+    // reads every rectangle from core/layout.ts, and is scaled by exactly the
+    // same number the game's canvas is because it is a sibling of it inside the
+    // one element that carries the transform. A lobby that scaled itself would
+    // be a second number, and two numbers are what drift.
     root.style.width = `${String(stage.width)}px`;
     root.style.height = `${String(stage.height)}px`;
     root.style.overflow = 'hidden';

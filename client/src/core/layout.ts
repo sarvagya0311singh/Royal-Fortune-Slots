@@ -1,23 +1,33 @@
 // client/src/core/layout.ts — Tier 1, kernel. THE ONLY PLACE A COORDINATE LIVES.
 //
 // Today: the 1180 × 66 top bar and one anchor position per element on it
-// (step 02), the lobby's reserved regions (step 03), and the four rectangles
-// the game shell draws (step 06). Later: step 07 grows this into the FULL
-// 1180 × 800 rectangle set from design brief §3 — the grid area, the symbol
-// cells, the column and row centres, the bet stepper, the spin and turbo
-// buttons — plus scale-to-fit and letterboxing. None of that is here yet:
-// no canvas maths, no resize logic, and nothing in this file scales anything.
+// (step 02), the lobby's reserved regions (step 03), the four rectangles the
+// game shell draws (step 06), and — as of step 07 — EVERY REMAINING RECTANGLE
+// FROM DESIGN BRIEF §3: the game screen's middle region, the reserved jackpot
+// strip, the grid area inside the reel frame, the symbol cell, and the five
+// column centres and three row centres. Later: §1.5's bottom-bar controls (the
+// bet stepper, the spin button, the turbo toggle) when the step that builds
+// them arrives — those are §1.5, not §3, and §3 is now complete.
+//
+// NOTHING IN THIS FILE SCALES ANYTHING, AND THAT IS STILL TRUE AT STEP 07.
+// Scale-to-fit and the letterbox live in `core/stageFit.ts`, which imports
+// `stage` from here and is the only module that knows what a browser window is.
+// This file stays pure, synchronous and unit-free: 1180 × 800 logical pixels,
+// every one of them, whatever the window is doing.
 //
 // It exists as its own kernel file rather than inside the top bar because the
 // Pixi view at step 08 reads these same numbers. Two views, one set of
 // coordinates, so the bar cannot drift out of position between the lobby and
 // the game screen (ARCHITECTURE §6.3).
 //
-// POSITIONS ONLY. Every element's SIZE comes from assets/manifest.json, because
-// a button's size is an art change, not a code change (§6.4) — and two sources
-// of truth for one number is how they end up disagreeing. The only sizes here
-// are for boxes that have no asset to ask: the balance text area and the level
-// caption.
+// POSITIONS FOR ELEMENTS, SIZES FOR REGIONS. An ELEMENT's size comes from
+// assets/manifest.json, because a button's size is an art change, not a code
+// change (§6.4) — and two sources of truth for one number is how they end up
+// disagreeing. A REGION is different: it is space the layout holds open, its
+// size is the design's decision rather than the art's, and it is written here
+// and then REQUIRED to agree with whatever art eventually fills it. Step 03
+// drew that line (HERO_REGION, TILE_REGION) and step 07 applies it to §3's
+// rectangles. The game section's header works it through.
 //
 // Each position is the asset's OWN ANCHOR POINT, not its top-left corner. Most
 // bar assets are anchored [0.5, 0.5], so their position is their centre; the
@@ -286,27 +296,44 @@ export const lobby = {
 // ---------------------------------------------------------------------------
 // THE GAME SCREEN (step 06)
 //
-// FOUR RECTANGLES, AND DELIBERATELY ONLY FOUR: the ones step 06 actually draws.
-// Step 07 is "every rectangle from the design brief §3 in one object" plus
-// scale-to-fit and letterbox, and doing that consolidation here would be step
-// 07 done early and badly — the grid area, the symbol cells, the column and row
-// centres, the bet stepper, the spin button and the turbo toggle are all in §3
-// or §1.5 and all deliberately absent below. Nothing here scales anything.
+// STEP 06 WROTE FOUR RECTANGLES — the ones it actually draws — and said the
+// rest was step 07's. This is step 07, and §3 IS NOW COMPLETE below: the middle
+// region, the reserved jackpot strip, the grid area, the symbol cell and the
+// column and row centres have joined them. Most of those are drawn by NOTHING,
+// and are declared anyway, for the reason `assets/manifest.json` declares roles
+// ahead of use (§12.5): a number that arrives with the code that needs it is a
+// number nobody checked against the design first.
 //
-// POSITIONS, NOT SIZES — with two named exceptions, both guarded. Step 02's
-// rule is that an element's size comes from the manifest, because a size is art
-// (§6.4). The game screen's four elements all have art, so the scene draws each
-// one AT ITS MANIFEST SIZE and takes only its position from here. Nothing can
-// stretch, by construction: there is no size in this file for a sprite to be
-// scaled to.
+// What is still deliberately absent is §1.5's — the bet stepper, the spin
+// button and the turbo toggle. Those are bottom-bar CONTROLS with behaviour,
+// and they are §1.5 rather than §3; steps 15 and 18 own them.
 //
-// The two exceptions are the numbers the WIN BOX's position is derived from —
-// the bar's height and the box's own size — because "centred in the bar" is
-// arithmetic over two art sizes. They are written here with the citation beside
-// them and re-checked against the real manifest at boot by
-// `assertLayoutAnchors`, which is exactly the arrangement BAND_TOP already has:
-// a literal that cannot silently go stale is a different thing from a literal
-// nobody checks.
+// WHAT A SPRITE READS, AND WHAT A REGION READS — the distinction step 07 had to
+// make explicit, because this section now holds both kinds of number.
+//
+// A SPRITE reads only a POSITION from here and its SIZE from the manifest,
+// which is step 02's rule and is what makes "nothing stretches" structural
+// rather than remembered: there is no size here for `GameScene` to scale a
+// sprite to, and it does not set one.
+//
+// A REGION is a rectangle the layout HOLDS OPEN, and it needs a size. Step 03
+// already drew this line for the lobby — "these are REGION sizes … not art
+// sizes, which is why they can live here without contradicting step 02's
+// positions-only decision" (HERO_REGION, TILE_REGION) — and §3's rectangles are
+// the same kind of thing. So REEL_FRAME, JACKPOT_STRIP_SIZE, CELL and the grid
+// area carry sizes, every one of them design brief §3's own number.
+//
+// THE PRICE OF THAT IS THAT THEY MUST BE CHECKED, and they are, in two places:
+// GRID_CLOSES below refuses to load if the numbers stop agreeing with each
+// other or with §3's two centre lists, and `core/layoutAudit.ts` re-checks them
+// against the real art at boot. The alternative — reading each size out of the
+// manifest instead — was tried this step and measured failing: a rectangle
+// derived FROM the art can never disagree WITH the art, so the audit passed
+// while `jackpot.strip` was deliberately wrong. See docs/steps/07-layout-config.md.
+//
+// The one number here that is ART rather than §3 is GAME_BOTTOM_BAR_HEIGHT, and
+// it is written because two positions derive from it. It is guarded the way
+// BAND_TOP is.
 // ---------------------------------------------------------------------------
 
 /**
@@ -323,8 +350,188 @@ export const lobby = {
  */
 const GAME_BOTTOM_BAR_HEIGHT = 78;
 
-/** Design brief §3: the reel frame is 936 × 574 at (94, 134). */
-const REEL_FRAME_ORIGIN = { x: 94, y: 134 } as const;
+/**
+ * Design brief §3: the reel frame is 936 × 574 at (94, 134).
+ *
+ * THE SIZE JOINED THE ORIGIN AT STEP 07, and it is a REGION size rather than an
+ * art size — exactly the distinction step 03 drew for HERO_REGION and
+ * TILE_REGION: "how much space the layout holds open", written by §3, and then
+ * REQUIRED to agree with the art. It is what the grid area is derived from, and
+ * the agreement is checked at boot by `assertReelFrameSize`.
+ *
+ * The alternative — reading 936 × 574 out of the manifest wherever it is needed
+ * — was tried this step and rejected on a measurement, not on taste: a
+ * rectangle derived from the art can never DISAGREE with the art, so auditing
+ * it against the art asks whether a number equals itself. Step 07's doc has the
+ * console output of that tautology passing while the manifest was deliberately
+ * wrong.
+ */
+const REEL_FRAME = { x: 94, y: 134, width: 936, height: 574 } as const;
+
+/** Design brief §3: the reserved jackpot strip is 936 × 44 at (94, 80). */
+const JACKPOT_STRIP_SIZE = { width: 936, height: 44 } as const;
+
+/**
+ * The middle region's VERTICAL padding — design brief §3, the middle row:
+ * "1180 × 656 (0, 66), padding 14 vertical / 16 horizontal".
+ *
+ * Only the vertical half is here, and its absent twin is the point. The 14
+ * derives something real: the jackpot strip's top edge is 66 + 14 = 80, which
+ * is §3's own number for it. The 16 derives nothing — the reel frame sits at
+ * x 94, not 16 — and it is the SAME 16 step 03 found to be wrong for the lobby
+ * (which uses a 32px gutter; owner debt item 1 is the correction to
+ * docs/ART-BRIEF.md). Writing a number here that nothing uses and that is
+ * already recorded as wrong would be importing a known defect for tidiness.
+ *
+ * DELIBERATELY NOT `TOP_BAR_GAP`, which is also 14, for the reason BADGE_GAP is
+ * not BAND_GAP: this is padding INSIDE a region, that one is the gap BETWEEN
+ * two components. Two different measurements that agree today. Unify them and
+ * the next person to change one silently moves the other.
+ */
+const MIDDLE_PADDING_V = 14;
+
+/**
+ * The gold band between the reel frame's outer edge and the grid area — design
+ * brief §3, "Grid area (frame padding 10)".
+ *
+ * It is a LAYOUT number and not an art size: it is how far inside the frame the
+ * first cell starts. The grid area IS derived from it here — REEL_FRAME inset by
+ * 10 on all four sides — so the relation closes in this file, and GRID_CLOSES
+ * checks the result against §3's own 916 × 554.
+ *
+ * What this file cannot check is whether REEL_FRAME still matches the art.
+ * `assertReelFrameSize` in core/layoutAudit.ts does that at boot, and it is the
+ * third instance of the pattern BAND_TOP established and GAME_BOTTOM_BAR_HEIGHT
+ * repeated. It is the check that catches an artist redrawing `game.frame`: a
+ * frame 8px taller leaves the grid area where it is, and all fifteen symbol
+ * cells end up sitting wrong against the gold band with nothing else noticing.
+ */
+const FRAME_PADDING = 10;
+
+/**
+ * The symbol cell and the space between cells — design brief §3,
+ * "Symbol cell 178 × 180, 6px gap".
+ *
+ * A SIZE IN A POSITIONS-ONLY FILE, AND IT BELONGS HERE. A cell is not an asset:
+ * the symbol ART is 180 × 180 (docs/ART-BRIEF.md, and the game pack's manifest
+ * says so for all ten), and it is DELIBERATELY two pixels wider than the cell it
+ * goes in — "drawn on a 180x180 square; renderer centres it into the 178x180
+ * cell". So there is no manifest entry whose size this could be read from, and
+ * asking `symbol.pic1` would give the wrong answer by two pixels. The one asset
+ * that IS exactly a cell is `overlay.winFrame` (178 × 180), which is why the
+ * game screen's reserved-region audit checks the cells against that one.
+ */
+const CELL = { width: 178, height: 180 } as const;
+const CELL_GAP = 6;
+
+/**
+ * The grid area — design brief §3, "Grid area (frame padding 10) 916 × 554
+ * (104, 144)".
+ *
+ * NOTHING HERE IS WRITTEN. It is the reel frame inset by the padding, in all
+ * four numbers: 94 + 10 = 104, 134 + 10 = 144, 936 − 20 = 916, 574 − 20 = 554.
+ * §3 states 916 × 554 and GRID_CLOSES checks the derivation against that, so
+ * the brief's number is verified rather than copied.
+ */
+const GRID_AREA = {
+  x: REEL_FRAME.x + FRAME_PADDING,
+  y: REEL_FRAME.y + FRAME_PADDING,
+  width: REEL_FRAME.width - 2 * FRAME_PADDING,
+  height: REEL_FRAME.height - 2 * FRAME_PADDING,
+} as const;
+
+/**
+ * THE GRID CLOSES, or this module refuses to load. BAND_CLOSES for the game.
+ *
+ * Design brief §3 states the cells, the gap, the grid area and the column and
+ * row centres as four independent facts, plus a fifth sentence: "There is 2px
+ * of slack horizontally and vertically inside the grid area; centre the grid to
+ * absorb it." Four facts and a rule is four chances to disagree. This derives
+ * the centres from the first three and checks them against the fourth, so the
+ * brief's own numbers are verified rather than pasted:
+ *
+ *   5 cells + 4 gaps = 5×178 + 4×6 = 914, in a 916 grid area  -> 2px slack
+ *   3 rows  + 2 gaps = 3×180 + 2×6 = 552, in a 554 grid area  -> 2px slack
+ *   centred: first column centre = 104 + 1 + 89  = 194
+ *            first row centre    = 144 + 1 + 90  = 235
+ *
+ * If a cell size, a gap, the frame padding or the grid area ever changes so
+ * that the centres move, the page fails immediately with the arithmetic in the
+ * message. Cross-checked independently against `tools/assetgen/mock.py`, which
+ * blits every symbol at COLX=[194,378,562,746,930], ROWY=[235,421,607] — the
+ * same structural authority the 86-vs-78 bottom-bar question was settled with.
+ */
+const GRID_CLOSES = (() => {
+  // §3 states the grid area as 916 × 554 in its own right. It is DERIVED above
+  // from the frame and the padding, so this is the brief checking the
+  // derivation rather than the derivation being copied from the brief.
+  const BRIEF_GRID_AREA = { width: 916, height: 554 };
+  if (
+    GRID_AREA.width !== BRIEF_GRID_AREA.width ||
+    GRID_AREA.height !== BRIEF_GRID_AREA.height
+  ) {
+    throw new Error(
+      'layout: the derived grid area no longer matches design brief §3.\n' +
+        `  derived = ${String(GRID_AREA.width)}×${String(GRID_AREA.height)} ` +
+        `(frame ${String(REEL_FRAME.width)}×${String(REEL_FRAME.height)} ` +
+        `less ${String(FRAME_PADDING)}px of padding on each side)\n` +
+        `  §3 says = ${String(BRIEF_GRID_AREA.width)}×${String(BRIEF_GRID_AREA.height)}\n` +
+        'Either REEL_FRAME or FRAME_PADDING changed, or §3 needs an errata entry.',
+    );
+  }
+
+  const spanWidth = 5 * CELL.width + 4 * CELL_GAP;
+  const spanHeight = 3 * CELL.height + 2 * CELL_GAP;
+  const slackX = GRID_AREA.width - spanWidth;
+  const slackY = GRID_AREA.height - spanHeight;
+
+  if (slackX < 0 || slackY < 0) {
+    throw new Error(
+      'layout: the 3×5 grid no longer fits its grid area.\n' +
+        `  5 cells + 4 gaps = ${String(spanWidth)}, grid area width  = ${String(GRID_AREA.width)}\n` +
+        `  3 rows  + 2 gaps = ${String(spanHeight)}, grid area height = ${String(GRID_AREA.height)}\n` +
+        'A cell, the gap, or the grid area is wrong — design brief §3.',
+    );
+  }
+
+  // "Centre the grid to absorb it" (§3). Half of 2 is 1; a slack that was ever
+  // odd would put every centre on a half pixel, which is why this is division
+  // and not a hard-coded 1.
+  const originX = GRID_AREA.x + slackX / 2;
+  const originY = GRID_AREA.y + slackY / 2;
+
+  const columnCentres = Array.from(
+    { length: 5 },
+    (_, i) => originX + i * (CELL.width + CELL_GAP) + CELL.width / 2,
+  );
+  const rowCentres = Array.from(
+    { length: 3 },
+    (_, j) => originY + j * (CELL.height + CELL_GAP) + CELL.height / 2,
+  );
+
+  // §3's own two lists, written out so the derivation is checked against the
+  // document rather than trusted. THE ONLY PLACE THESE LITERALS APPEAR.
+  const BRIEF_COLUMNS = [194, 378, 562, 746, 930];
+  const BRIEF_ROWS = [235, 421, 607];
+
+  const disagree = (a: readonly number[], b: readonly number[]): boolean =>
+    a.length !== b.length || a.some((v, i) => v !== b[i]);
+
+  if (disagree(columnCentres, BRIEF_COLUMNS) || disagree(rowCentres, BRIEF_ROWS)) {
+    throw new Error(
+      'layout: the derived grid centres no longer match design brief §3.\n' +
+        `  columns derived = [${columnCentres.join(', ')}]\n` +
+        `  §3 says         = [${BRIEF_COLUMNS.join(', ')}]\n` +
+        `  rows    derived = [${rowCentres.join(', ')}]\n` +
+        `  §3 says         = [${BRIEF_ROWS.join(', ')}]\n` +
+        'One of the cell size, the gap, the frame padding or the grid area has ' +
+        'changed. Either the change is wrong, or §3 needs an errata entry — ' +
+        'this file is not allowed to decide which.',
+    );
+  }
+
+  return { spanWidth, spanHeight, slackX, slackY, columnCentres, rowCentres };
+})();
 
 export const game = {
   /**
@@ -339,19 +546,45 @@ export const game = {
   /**
    * The reel frame, `game.frame`. Design brief §3 and docs/ART-BRIEF.md agree:
    * 936 × 574 at (94, 134), with 10px of gold band before the grid area at
-   * (104, 144). NOTHING INSIDE IT IS DRAWN THIS STEP — the grid area, the
-   * 178 × 180 cells and the five column centres are step 13's, and putting them
-   * here now would be reserving space for something with no way to check it.
+   * (104, 144).
+   *
+   * STEP 06 SAID putting the grid area and the cells here would be "reserving
+   * space for something with no way to check it". Step 07 found the way to
+   * check it — GRID_CLOSES above derives the centres from the cells and the
+   * padding and refuses to load if they stop matching §3's own two lists — so
+   * `gridArea`, `cell`, `columnCentres` and `rowCentres` are now below. STILL
+   * NOTHING IS DRAWN INSIDE THE FRAME: step 13 owns the symbols.
+   *
+   * ONE THING §3 GIVES THAT IS WORTH NOTICING RATHER THAN "FIXING": the frame
+   * is NOT horizontally centred. 94 on the left, 1180 − 94 − 936 = 150 on the
+   * right. `tools/assetgen/mock.py` blits it at x 94 too, so the asymmetry is
+   * in the design and in the mock and not a transcription slip here. It is
+   * reported in docs/steps/07-layout-config.md and left exactly as §3 has it —
+   * ERRATA-design-brief.md confirms §3 is unchanged, so the brief is the number.
    */
-  reelFrame: { ...REEL_FRAME_ORIGIN },
+  reelFrame: { ...REEL_FRAME } as Rect,
 
   /**
-   * The bottom bar, `bar.bg`. Its Y is DERIVED, never typed — 800 − 78 = 722,
-   * which is the number design brief §3 gives. Typing 722 would let the bar's
-   * height and its position disagree; deriving it means changing the height
-   * moves the bar, which is what "the bar sits on the bottom edge" means.
+   * The bottom bar, `bar.bg` — design brief §3, "1180 × 78 (0, 722)".
+   *
+   * Its Y is DERIVED, never typed — 800 − 78 = 722, which is the number §3
+   * gives. Typing 722 would let the bar's height and its position disagree;
+   * deriving it means changing the height moves the bar, which is what "the bar
+   * sits on the bottom edge" means.
+   *
+   * IT BECAME A FULL RECT AT STEP 07, like `lobby.bottomBar` already was, and
+   * neither of its two new numbers is new: the width is `stage.width` and the
+   * height is `GAME_BOTTOM_BAR_HEIGHT`, which this file already held and already
+   * guards. `GameScene` still reads only its x and y — a Rect is a Point with
+   * two more fields — and the game screen's reserved-region audit reads all
+   * four.
    */
-  bottomBar: { x: 0, y: stage.height - GAME_BOTTOM_BAR_HEIGHT },
+  bottomBar: {
+    x: 0,
+    y: stage.height - GAME_BOTTOM_BAR_HEIGHT,
+    width: stage.width,
+    height: GAME_BOTTOM_BAR_HEIGHT,
+  } as Rect,
 
   /**
    * The win box, `bar.winBox` — design brief §1.5 item 3, "320 × 50, **centred
@@ -380,6 +613,97 @@ export const game = {
     x: stage.width / 2,
     y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2,
   },
+
+  // -------------------------------------------------------------------------
+  // EVERYTHING BELOW ARRIVED AT STEP 07, AND NOTHING DRAWS ANY OF IT.
+  //
+  // They are declared ahead of use, the way assets/manifest.json declares roles
+  // ahead of use (§12.5). The reason is the same: a coordinate that arrives
+  // with the code that needs it is a coordinate nobody checked against the
+  // design first — and by then the code is the thing being reviewed, so the
+  // number gets waved through. GRID_CLOSES above checks every one of these
+  // against design brief §3 at module load, today, with nothing on screen.
+  //
+  // They are VISIBLE without being drawn: `?debug=layout` on a game route
+  // outlines each of them, exactly as it outlines the lobby's seven regions.
+  // -------------------------------------------------------------------------
+
+  /**
+   * The game screen's middle region — design brief §3, "1180 × 656 (0, 66)".
+   *
+   * NOT `lobby.middle`, WHICH IS 1180 × 648, and the eight pixels are the whole
+   * reason both exist. Each is the stage minus the top bar minus ITS OWN bottom
+   * bar, and the two bottom bars are different elements: the lobby reserves an
+   * 86px band with no art at all, the game screen has a 78px bar with real art.
+   * Both heights are derived here, never typed, so neither can drift from the
+   * bar it belongs to. (§3's table gives the 656 because §3 describes the GAME
+   * screen; the lobby's 648 comes from §1.2 and §1.6. `docs/ART-BRIEF.md` still
+   * describes a single bottom bar — owner debt item 5, not corrected here.)
+   */
+  middle: {
+    x: 0,
+    y: topBar.height,
+    width: stage.width,
+    height: stage.height - topBar.height - GAME_BOTTOM_BAR_HEIGHT,
+  } as Rect,
+
+  /**
+   * The reserved jackpot strip — design brief §3, "936 × 44 (94, 80)".
+   *
+   * RESERVED SPACE, DRAWN BY NOTHING IN V1, and that is `docs/ART-BRIEF.md`'s
+   * own wording for it: "It exists now so that adding the jackpot meter later
+   * moves nothing on screen." `jackpot.strip` is a real 936 × 44 entry in Dragon
+   * Run's pack, so the game screen's reserved-region audit checks this rectangle
+   * against real art — it is the one region on either screen whose asset lives
+   * in a GAME's manifest and is actually loaded.
+   *
+   * Both numbers are derived. The x is the frame's, because §3 gives them the
+   * same left edge; the y is the middle region's top plus its vertical padding,
+   * 66 + 14 = 80, which is §3's number for it.
+   *
+   * A FULL RECT, and §3's own 936 × 44. It is a REGION size (step 03's
+   * HERO_REGION distinction), so the audit comparing it with `jackpot.strip`'s
+   * manifest entry is a real question with a real answer — which is exactly
+   * what a rectangle derived FROM the art would not have been.
+   */
+  jackpotStrip: {
+    x: REEL_FRAME.x,
+    y: topBar.height + MIDDLE_PADDING_V,
+    ...JACKPOT_STRIP_SIZE,
+  } as Rect,
+
+  /**
+   * The grid area — design brief §3, "916 × 554 (104, 144)", the reel frame
+   * inset by its 10px gold band. The 3 × 5 grid lives inside this and nothing
+   * else does.
+   */
+  gridArea: { ...GRID_AREA } as Rect,
+
+  /** The symbol cell, 178 × 180, and the 6px gap between cells. §3. */
+  cell: { ...CELL, gap: CELL_GAP },
+
+  /**
+   * The five column centres and the three row centres — design brief §3's two
+   * bullet lists, DERIVED and then checked against them (see GRID_CLOSES).
+   *
+   * CENTRES AND NOT CORNERS, because every symbol asset is anchored [0.5, 0.5]
+   * in the manifest, so a centre is the point a sprite is positioned at — the
+   * same convention as every other position in this file. Step 13's reel
+   * renderer reads exactly these two arrays and computes no coordinate of its
+   * own; `%` wrapping and strip lengths never reach it (§4.4).
+   */
+  columnCentres: GRID_CLOSES.columnCentres as readonly number[],
+  rowCentres: GRID_CLOSES.rowCentres as readonly number[],
+
+  /**
+   * The inset from the reel frame's outer edge to the grid area. Exported so
+   * the boot-time check can re-do "grid area = frame inset by 10" against the
+   * real manifest — nothing positions anything with it.
+   */
+  framePadding: FRAME_PADDING,
+
+  /** What GRID_CLOSES proved, so the debug overlay can print it. */
+  gridCloses: GRID_CLOSES,
 
   /**
    * The one written art size above, exported ONLY so the boot-time check can

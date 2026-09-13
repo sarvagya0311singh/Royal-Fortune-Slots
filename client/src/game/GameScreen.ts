@@ -25,15 +25,25 @@
 // gives the game screen no folder at all — raised for the owner in the step doc
 // rather than decided by adding one and saying nothing.
 //
-// EXPLICITLY NOT HERE, all of it somebody else's step: no scale-to-fit and no
-// letterbox (07), no `TopBarPixiView` (08), no `SlotModel` and no config fetch
-// (12), no symbols, grid, mask or sprite pool (13), no buttons and no state
-// machine (15, 17, 18), no money formatting (21).
+// STEP 07 ADDED TWO THINGS AND NEITHER DRAWS ANYTHING. The reel-frame size
+// guard runs the moment the game's pack lands (it is the first code that has
+// ever held a manifest containing `game.frame`), and the dev-only layout
+// outlines are installed over the host — the same dynamic-import shape
+// `LobbyScreen` uses, for the same reason.
+//
+// EXPLICITLY NOT HERE, all of it somebody else's step: no `TopBarPixiView`
+// (08), no `SlotModel` and no config fetch (12), no symbols, grid, mask or
+// sprite pool (13), no buttons and no state machine (15, 17, 18), no money
+// formatting (21). Scale-to-fit and the letterbox ARE done as of step 07 and
+// are NOT here either: they are one transform on `#stage-root`, installed once
+// per page by main.ts, and this screen is simply inside it (§6.0).
 import { loadGamePack, gamePackUrl } from '../core/assets';
 import type { Assets } from '../core/assets';
 import { stage, topBar } from '../core/layout';
+import { assertReelFrameSize } from '../core/layoutAudit';
 import type { Screen } from '../router/Screen';
 import type { GameScene } from './GameScene';
+import { gameRegions } from './gameRegions';
 
 declare global {
   interface Window {
@@ -80,11 +90,19 @@ export class GameScreen implements Screen {
     host.style.left = '0';
     host.style.top = '0';
     // The same fixed logical stage the lobby uses (§6.0), from the one place a
-    // size may come from. Pinned at 1180 × 800 and CLIPPING in a narrow window,
-    // exactly as step 01's rectangle, step 02's bar and step 03's lobby do —
-    // scale-to-fit and letterbox are step 07 and are not started here.
+    // size may come from. Always 1180 × 800 LOGICAL pixels, whatever the window
+    // is; how many CSS pixels that is on screen is `core/stageFit.ts`'s single
+    // number and is not this file's business.
     host.style.width = `${String(stage.width)}px`;
     host.style.height = `${String(stage.height)}px`;
+    // NO LONGER CLIPS IN A NARROW WINDOW, as of step 07. The comment above used
+    // to end "scale-to-fit and letterbox are step 07 and are not started here";
+    // they are done, and this element needed no change to benefit — it is a
+    // child of `#stage-root`, which carries the one transform (§6.0). That is
+    // the whole argument for putting the scale on a shared parent rather than
+    // on each screen: the screen that was written before the fit existed is
+    // scaled correctly without knowing the fit exists.
+
     // Below #top-bar, which is z-index 1. Stated rather than relied on, the way
     // #lobby states its own 0.
     host.style.zIndex = '0';
@@ -127,6 +145,36 @@ export class GameScreen implements Screen {
       ]);
       if (this.#host !== host) return;
 
+      // THE FIRST CODE IN THE CLIENT THAT HAS EVER HELD `game.frame`'s REAL
+      // SIZE. `main.ts` calls `assertLayoutAnchors` with the SHELL pack, which
+      // does not carry the frame, so that check skips it — see its comment on
+      // "absent is not wrong". A game's pack does carry it, so the relation
+      // "the grid area is the frame inset by 10" can finally be closed, and it
+      // is closed here, before anything is drawn. It THROWS, which the `catch`
+      // below turns into the same loud on-screen failure a missing pack gets:
+      // a frame whose size disagrees with the fifteen declared cells is a
+      // defect, and a game screen that renders it anyway is worse than one that
+      // refuses and says why.
+      assertReelFrameSize(pack);
+
+      // DEV ONLY, and the dynamic import is load-bearing exactly as it is in
+      // LobbyScreen: Vite substitutes `false` in a production build, Rollup
+      // drops the branch, and `ui/debugOutline.ts` never enters the graph.
+      //
+      // It is installed BEFORE the scene rather than after, so the outlines
+      // exist even if the renderer fails to boot — the rectangles are the
+      // layout's and do not depend on anything being drawn. It is also why they
+      // are DOM: see debugOutline.ts's header.
+      if (import.meta.env.DEV) {
+        void import('../ui/debugOutline').then(({ installStageOutlines }) => {
+          // The import resolves a microtask later, by which time the player may
+          // already have left. The same guard every continuation in this file
+          // checks, for the same reason.
+          if (this.#host !== host) return;
+          installStageOutlines(host, gameRegions(this.#shell), [this.#shell, pack]);
+        });
+      }
+
       const scene = await module.createGameScene(host, this.#shell, pack);
       if (this.#host !== host) {
         // LEFT WHILE THE RENDERER WAS BOOTING. Not a return: a renderer exists
@@ -161,6 +209,14 @@ export class GameScreen implements Screen {
    * intact; what changed is that there is now something that genuinely knows:
    * the pack either loads or it does not.
    *
+   * IT IS NO LONGER ONLY THE UNKNOWN-ID PATH. Step 07 added
+   * `assertReelFrameSize` to `#boot`, which throws when the reel frame's art
+   * disagrees with §3's rectangle — so a game whose pack loads perfectly can
+   * land here. That is deliberate: fifteen symbol cells are positioned from the
+   * frame, and a screen that renders them in the wrong place is worse than one
+   * that refuses and says which two numbers disagree. The wording below changed
+   * for it; see the comment on `detail`.
+   *
    * NO REDIRECT TO THE LOBBY, because a URL that silently becomes a different
    * URL is unshareable and unreportable — the player cannot tell you what they
    * typed. NO RETRY, which is step 23 and would be unpicked by it. NO DESIGNED
@@ -177,8 +233,8 @@ export class GameScreen implements Screen {
    */
   #fail(host: HTMLDivElement, error: unknown): void {
     console.error(
-      `[game] could not load '${this.#gameId}'. Looked for its asset pack at ` +
-        `${gamePackUrl(this.#gameId)}.`,
+      `[game] could not start '${this.#gameId}'. Its asset pack was looked for ` +
+        `at ${gamePackUrl(this.#gameId)}.`,
       error,
     );
 
@@ -208,8 +264,19 @@ export class GameScreen implements Screen {
     detail.style.fontSize = '15px';
     detail.style.lineHeight = '1.6';
     detail.style.opacity = '0.75';
+    // WORDING CHANGED AT STEP 07, AND IT HAD TO BE. It used to read "No asset
+    // pack was found at <url>", which was true while a missing pack was the only
+    // way to reach here. Step 07 put `assertReelFrameSize` inside the same try,
+    // so a game whose pack loads PERFECTLY can now fail here — and the first run
+    // of that test printed a stale-frame message underneath a sentence
+    // confidently blaming a missing file. An error box that names the wrong
+    // cause is worse than one that names none.
+    //
+    // The new wording says what was actually done — where the pack was looked
+    // for — and lets the error itself say what went wrong, which is the same
+    // thing the console line above has always said.
     detail.textContent =
-      `No asset pack was found at ${gamePackUrl(this.#gameId)}. ` +
+      `Its asset pack was looked for at ${gamePackUrl(this.#gameId)}. ` +
       (error instanceof Error ? error.message : String(error));
     box.appendChild(detail);
 

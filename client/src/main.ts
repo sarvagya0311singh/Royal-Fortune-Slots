@@ -1,11 +1,18 @@
 // client/src/main.ts — the browser entry point, and the only module index.html
 // names. Everything the client does is reachable from here.
 //
-// Today: loads the asset manifest and the fonts, builds the shared top bar,
-// opens THE session, and hands the page to the router — which reads the URL and
-// mounts either the lobby or the game shell. Later: step 07 changes nothing
-// here; step 08's `TopBarPixiView` is a second view built by the same
-// controller, three lines down.
+// Today: loads the asset manifest and the fonts, SCALES THE STAGE TO FIT THE
+// WINDOW, builds the shared top bar, opens THE session, and hands the page to
+// the router — which reads the URL and mounts either the lobby or the game
+// shell. Later: step 08's `TopBarPixiView` is a second view built by the same
+// controller, a few lines down.
+//
+// Step 06 predicted "step 07 changes nothing here". It changes two lines: one
+// import and one call, both for the stage fit. The prediction was nearly right
+// and the reason it was not is worth keeping — the stage belongs to the PAGE,
+// not to a screen, so the one place it can be installed is the one file that
+// runs once per page load. That is the same argument `openSession()` is at the
+// bottom of this file for.
 //
 // It sits outside core/ because it is the app's wiring, not kernel. The kernel
 // is the parts a screen uses; THIS IS THE FILE THAT DECIDES WHICH SCREEN — and
@@ -37,6 +44,7 @@
 // chunk holds Pixi, and the network panel showing `/` not fetching it.
 import { loadShellAssets } from './core/assets';
 import { assertLayoutAnchors } from './core/layoutAudit';
+import { currentFit, installStageFit } from './core/stageFit';
 import { installFonts } from './ui/domAssets';
 import { openSession, sessionOpenCount } from './core/session';
 import { LobbyScreen } from './lobby/LobbyScreen';
@@ -73,6 +81,22 @@ await installFonts(assets);
 // the page lays out wrongly, which is a defect rather than a pipeline lag, and
 // the manifest lives in public/ so it can change without this bundle changing.
 assertLayoutAnchors(assets);
+
+// ---------------------------------------------------------------------------
+// THE STAGE, SCALED TO FIT (§6.0). One transform, on the one element that is
+// the parent of the top bar, the lobby's DOM and the game's canvas — so all
+// three are scaled by the same number because there is only one number.
+//
+// INSTALLED ONCE PER PAGE LOAD, BEFORE THE FIRST SCREEN, and never by a screen.
+// Before, so the page is never painted at the wrong size even for a frame;
+// once, because the stage outlives every screen exactly the way the top bar
+// does. A screen that fitted its own stage would be a second derivation of one
+// number, and two derivations of one number is how they come to disagree.
+//
+// This is also why it is not torn down anywhere: the listener it adds belongs to
+// the page and is created exactly once, so it is not the kind of listener step
+// 06 was graded on. Ten laps of lobby -> game -> lobby add none.
+installStageFit(mount);
 
 // ---------------------------------------------------------------------------
 // The top bar. It is built BEFORE the router and outlives every screen, because
@@ -159,11 +183,19 @@ declare global {
     lobby: LobbyScreen;
     router: Router;
     sessionOpens: () => number;
+    /**
+     * TEMPORARY DEBUG HANDLE. What the stage is currently scaled by, and the
+     * slack on each axis. `window.stageFit()` is how test A in
+     * docs/steps/07-layout-config.md reads the number the top bar, a lobby tile
+     * and the reel frame must all independently agree with.
+     */
+    stageFit: typeof currentFit;
   }
 }
 window.topBar = { model, controller, assetScale: assets.scale };
 window.router = router;
 window.sessionOpens = sessionOpenCount;
+window.stageFit = currentFit;
 
 // THE FIRST SCREEN, from the URL and from nothing else. A hard refresh on
 // /dragon-run lands on the game screen: there is no redirect to the lobby
