@@ -1,13 +1,19 @@
 // client/src/core/layoutAudit.ts — Tier 1, kernel. Where core/layout.ts's
 // numbers are checked against the art they are supposed to fit.
 //
-// Today: two checks. `assertLayoutAnchors` re-does BAND_TOP's arithmetic
-// against the real manifest and throws if the literal has gone stale;
-// `auditReservedSizes` compares every reserved region against the asset that
-// will fill it and reports the ones that disagree. Later: every screen with
-// reserved space uses the same two — step 06's jackpot strip, step 07's reel
-// frame — so the "nothing stretches" rule is enforced once rather than
-// remembered per step.
+// Today: three checks. `assertLayoutAnchors` re-does BAND_TOP's arithmetic
+// against the real manifest and throws if the literal has gone stale, and (as
+// of step 06) re-does the win box's centring the same way; `auditReservedSizes`
+// compares every reserved region against the asset that will fill it and
+// reports the ones that disagree. Later: every screen with reserved space uses
+// the same ones — step 07's grid area, step 13's symbol cells — so the "nothing
+// stretches" rule is enforced once rather than remembered per step.
+//
+// THE PATTERN, now that there are two instances of it: a coordinate that is
+// DERIVED FROM AN ART SIZE cannot be derived in layout.ts, because layout.ts is
+// synchronous and the manifest is not. So the number is written there with its
+// arithmetic beside it, and re-done here against the real pack at boot. That is
+// what makes a literal safe — not that somebody remembers to update it.
 //
 // WHY IT IS A SEPARATE FILE FROM layout.ts. layout.ts must stay pure and
 // synchronous: no fetch, no await, no manifest. It is the file you read top to
@@ -23,7 +29,7 @@
 // It defines the shape it consumes (`ReservedRegion`) rather than importing one
 // from a screen, so dependencies still point inward: a view supplies regions to
 // the kernel, never the other way round.
-import { topBar, lobby } from './layout';
+import { topBar, lobby, game } from './layout';
 import type { Rect } from './layout';
 import type { Assets } from './assets';
 
@@ -77,6 +83,51 @@ export function assertLayoutAnchors(assets: Assets): void {
         `    + badge height ${String(badge.height)} (lobby.badge.popular)\n` +
         `    + badge gap ${String(lobby.badgeGap)}\n` +
         'The badge art changed size. Update BAND_TOP to the second number.',
+    );
+  }
+
+  assertGameBarHeight(assets);
+}
+
+/**
+ * Re-do the game bottom bar's height against the real manifest. Step 06.
+ *
+ * `GAME_BOTTOM_BAR_HEIGHT` is 78, which is ART — `bar.bg`'s height — and is
+ * nevertheless WRITTEN in core/layout.ts, because TWO positions are derived
+ * from it: the bar's own `y` (800 − 78 = 722) and the win box's `y`, which is
+ * the bar's vertical centre. Exactly the BAND_TOP situation — a coordinate
+ * derived from an art size, in a file that must stay synchronous — so exactly
+ * the BAND_TOP remedy.
+ *
+ * THE FAILURE IT EXISTS FOR is silent and nothing else catches it: an artist
+ * redraws `bottombar-bg.png` 8px taller, the manifest is the only file that
+ * changes, no code is touched and no build runs — and the bar now hangs 8px off
+ * the bottom of the stage with the win box no longer centred in it.
+ * `auditReservedSizes` would not catch it: that compares reserved REGIONS with
+ * their art, and the bar and the win box are elements, not regions.
+ *
+ * THROWS, like the anchor check and for the same reason: an element that is not
+ * where the layout says it is is a defect, not a pipeline lag.
+ */
+function assertGameBarHeight(assets: Assets): void {
+  // Shell art, loaded before this runs. `hasFrame` rather than a bare
+  // `frameFor` so that moving the bar into a game's pack some day makes this
+  // check skip rather than throw — absent is not wrong (see assets.ts).
+  if (!assets.hasFrame('bar.bg')) return;
+
+  const bar = assets.frameFor('bar.bg');
+  const written = game.guarded.bottomBarHeight;
+
+  if (bar.height !== written) {
+    throw new Error(
+      'layout: GAME_BOTTOM_BAR_HEIGHT has gone stale against the manifest.\n' +
+        `  core/layout.ts says = ${String(written)}\n` +
+        `  'bar.bg' really is  = ${String(bar.height)}\n` +
+        `  Two positions depend on it: the bar sits at y ${String(game.bottomBar.y)} ` +
+        `(should be ${String(800 - bar.height)}),\n` +
+        `  and the win box is centred in the bar at y ${String(game.winBox.y)} ` +
+        `(should be ${String(800 - bar.height / 2)}).\n` +
+        '  The bar art changed height. Update GAME_BOTTOM_BAR_HEIGHT to the second number.',
     );
   }
 }

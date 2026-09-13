@@ -1,9 +1,12 @@
 // client/src/core/layout.ts — Tier 1, kernel. THE ONLY PLACE A COORDINATE LIVES.
 //
-// Today: the 1180 × 66 top bar and one anchor position per element on it,
-// measured from docs/reference/mock-lobby.png. Later: step 07 grows this into
-// the full 1180 × 800 rectangle set from design brief §3, plus scale-to-fit and
-// letterboxing. None of that is here yet — no canvas maths, no resize logic.
+// Today: the 1180 × 66 top bar and one anchor position per element on it
+// (step 02), the lobby's reserved regions (step 03), and the four rectangles
+// the game shell draws (step 06). Later: step 07 grows this into the FULL
+// 1180 × 800 rectangle set from design brief §3 — the grid area, the symbol
+// cells, the column and row centres, the bet stepper, the spin and turbo
+// buttons — plus scale-to-fit and letterboxing. None of that is here yet:
+// no canvas maths, no resize logic, and nothing in this file scales anything.
 //
 // It exists as its own kernel file rather than inside the top bar because the
 // Pixi view at step 08 reads these same numbers. Two views, one set of
@@ -278,4 +281,110 @@ export const lobby = {
 
   /** What BAND_CLOSES proved, so a debug view can print it. */
   bandCloses: BAND_CLOSES,
+} as const;
+
+// ---------------------------------------------------------------------------
+// THE GAME SCREEN (step 06)
+//
+// FOUR RECTANGLES, AND DELIBERATELY ONLY FOUR: the ones step 06 actually draws.
+// Step 07 is "every rectangle from the design brief §3 in one object" plus
+// scale-to-fit and letterbox, and doing that consolidation here would be step
+// 07 done early and badly — the grid area, the symbol cells, the column and row
+// centres, the bet stepper, the spin button and the turbo toggle are all in §3
+// or §1.5 and all deliberately absent below. Nothing here scales anything.
+//
+// POSITIONS, NOT SIZES — with two named exceptions, both guarded. Step 02's
+// rule is that an element's size comes from the manifest, because a size is art
+// (§6.4). The game screen's four elements all have art, so the scene draws each
+// one AT ITS MANIFEST SIZE and takes only its position from here. Nothing can
+// stretch, by construction: there is no size in this file for a sprite to be
+// scaled to.
+//
+// The two exceptions are the numbers the WIN BOX's position is derived from —
+// the bar's height and the box's own size — because "centred in the bar" is
+// arithmetic over two art sizes. They are written here with the citation beside
+// them and re-checked against the real manifest at boot by
+// `assertLayoutAnchors`, which is exactly the arrangement BAND_TOP already has:
+// a literal that cannot silently go stale is a different thing from a literal
+// nobody checks.
+// ---------------------------------------------------------------------------
+
+/**
+ * The GAME screen's bottom bar — 78px, design brief §1.5 and §3, at (0, 722).
+ *
+ * NOT `LOBBY_BOTTOM_BAR_HEIGHT`, which is 86. THE TWO ARE DIFFERENT BARS and
+ * this file is where that stops being confusable: the lobby's 86px band is
+ * reserved space with no asset at all (nothing is drawn in it in v1), and the
+ * game's 78px bar is a real element with real art (`bar.bg`). Every "78 at
+ * y 722" citation in the documents is this one; every "86" is the other. They
+ * sit eleven lines apart, separately named, so nobody can unify them by
+ * accident. `docs/ART-BRIEF.md` still describes only one bottom bar — that
+ * correction is owner debt item 5 and is not made here.
+ */
+const GAME_BOTTOM_BAR_HEIGHT = 78;
+
+/** Design brief §3: the reel frame is 936 × 574 at (94, 134). */
+const REEL_FRAME_ORIGIN = { x: 94, y: 134 } as const;
+
+export const game = {
+  /**
+   * The background, `game.bg` — 1180 × 800, the whole logical canvas, at the
+   * origin. Design brief §3's first row. It is listed even though (0, 0) is the
+   * least interesting coordinate in the file, because the alternative is a
+   * `0, 0` written in the scene, and "no coordinate appears anywhere except
+   * core/layout.ts" has no exception for the easy ones.
+   */
+  background: { x: 0, y: 0 },
+
+  /**
+   * The reel frame, `game.frame`. Design brief §3 and docs/ART-BRIEF.md agree:
+   * 936 × 574 at (94, 134), with 10px of gold band before the grid area at
+   * (104, 144). NOTHING INSIDE IT IS DRAWN THIS STEP — the grid area, the
+   * 178 × 180 cells and the five column centres are step 13's, and putting them
+   * here now would be reserving space for something with no way to check it.
+   */
+  reelFrame: { ...REEL_FRAME_ORIGIN },
+
+  /**
+   * The bottom bar, `bar.bg`. Its Y is DERIVED, never typed — 800 − 78 = 722,
+   * which is the number design brief §3 gives. Typing 722 would let the bar's
+   * height and its position disagree; deriving it means changing the height
+   * moves the bar, which is what "the bar sits on the bottom edge" means.
+   */
+  bottomBar: { x: 0, y: stage.height - GAME_BOTTOM_BAR_HEIGHT },
+
+  /**
+   * The win box, `bar.winBox` — design brief §1.5 item 3, "320 × 50, **centred
+   * in the bar**".
+   *
+   *   x = 1180 / 2      = 590
+   *   y = 800 − 78 / 2  = 761
+   *
+   * THE BOX'S OWN 320 × 50 DOES NOT APPEAR, and its absence is the file's rule
+   * working rather than an omission. This position, like every position in this
+   * file, is THE ASSET'S OWN ANCHOR POINT (see the header) — and `bar.winBox`
+   * is anchored [0.5, 0.5] in the manifest, so its anchor point is its centre,
+   * and the centre of a box centred in the bar is just the centre of the bar.
+   * The size cancels. Writing the top-left instead would have required holding
+   * a copy of an art size here to subtract half of, which is the thing step 02
+   * decided this file must never do.
+   *
+   * It was written as a top-left first, and the page said so: the box rendered
+   * 160 left and 25 up — exactly half its own width and height — because the
+   * sprite anchored its centre at a point meant for its corner. Cross-checked
+   * against `tools/assetgen/mock.py`, the structural authority the lobby's
+   * 86-vs-78 question was settled with: `game_screen()` blits `bar.winBox`
+   * CENTRED at (590, 761). Identical.
+   */
+  winBox: {
+    x: stage.width / 2,
+    y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2,
+  },
+
+  /**
+   * The one written art size above, exported ONLY so the boot-time check can
+   * re-do the arithmetic against the manifest. Nothing draws from it — a
+   * sprite's size comes from the manifest, always.
+   */
+  guarded: { bottomBarHeight: GAME_BOTTOM_BAR_HEIGHT },
 } as const;

@@ -3,8 +3,9 @@
 //
 // Today: loads the asset manifest and the fonts, builds the shared top bar,
 // opens THE session, and hands the page to the router — which reads the URL and
-// mounts either the lobby or a game screen. Later: step 06 changes exactly one
-// line of the route table below, the one naming `PlaceholderGameScreen`.
+// mounts either the lobby or the game shell. Later: step 07 changes nothing
+// here; step 08's `TopBarPixiView` is a second view built by the same
+// controller, three lines down.
 //
 // It sits outside core/ because it is the app's wiring, not kernel. The kernel
 // is the parts a screen uses; THIS IS THE FILE THAT DECIDES WHICH SCREEN — and
@@ -12,19 +13,34 @@
 // below is the whole route table, and it is the only place in the client that
 // knows both what a path is and what a screen is.
 //
-// WHAT THIS FILE MUST NOT IMPORT, and why it is worth knowing (§6.1): nothing
-// reachable from here may import a renderer while no screen renders. That is
-// still true after this step — `PlaceholderGameScreen` is plain DOM on purpose.
-// `core/app.ts` still exists and still boots Pixi; step 06 is what calls it.
-// The import graph IS the bundle: adding one `import { Application }` anywhere
-// in this file's reach puts 481 KB of renderer back on a page that does not
-// render anything. Step 03's doc lists the before and after.
+// WHAT THIS FILE MUST NOT IMPORT, AND HOW THE RULE CHANGED AT STEP 06.
+//
+// Steps 03 to 05 could state it as a property of the WHOLE BUNDLE: "the built
+// bundle contains no Pixi chunks at all", one chunk, zero occurrences of
+// `pixi`, measurable with `ls`. That sentence cannot survive a step whose job
+// is to render with Pixi, and it was not preserved by accident — it was
+// replaced, deliberately, with the promise it was always standing in for
+// (§6.1): A VISITOR WHO NEVER OPENS A GAME DOWNLOADS NO GAME ENGINE.
+//
+// So the rule is now about an EDGE rather than about a total. Nothing
+// STATICALLY reachable from this file may reach the renderer. The renderer is
+// reached by exactly one DYNAMIC `import()`, in `game/GameScreen.ts`, and that
+// is what gives it its own chunk. `GameScreen` itself is statically imported
+// below and is plain DOM on purpose — if it ever imports `GameScene` at the top
+// of the file instead of inside `#boot`, the two chunks merge back into one and
+// the lobby is downloading Pixi again with every test still green.
+//
+// THE IMPORT GRAPH IS THE BUNDLE, and step 03 measured twice that no lint rule
+// catches this: adding a value import of `core/app.ts` leaves `pnpm lint` and
+// `pnpm -r build` both at exit 0 while the bundle goes from one chunk to five.
+// The measurement is the guard. Step 06's doc records both sides of it — which
+// chunk holds Pixi, and the network panel showing `/` not fetching it.
 import { loadShellAssets } from './core/assets';
 import { assertLayoutAnchors } from './core/layoutAudit';
 import { installFonts } from './ui/domAssets';
 import { openSession, sessionOpenCount } from './core/session';
 import { LobbyScreen } from './lobby/LobbyScreen';
-import { PlaceholderGameScreen } from './router/PlaceholderGameScreen';
+import { GameScreen } from './game/GameScreen';
 import { gameIdFromPath, LOBBY_PATH, Router } from './router/Router';
 import type { ResolveScreen } from './router/Router';
 import { TopBarModel } from './ui/topbar/TopBarModel';
@@ -87,10 +103,20 @@ const resolve: ResolveScreen = (path, navigate) => {
     window.lobby = screen;
     return screen;
   }
-  // The one line step 06 replaces. `PlaceholderGameScreen` implements
-  // `router/Screen.ts`; so will the real game shell, and nothing else here
-  // changes when it does.
-  return new PlaceholderGameScreen(gameId, navigate);
+  // THE LINE STEP 05 PREDICTED, REPLACED. `PlaceholderGameScreen` was deleted
+  // this step; `GameScreen` implements the same two methods of
+  // `router/Screen.ts`, and nothing else in this file changed to accommodate
+  // it — which was the whole test of whether that seam was in the right place.
+  //
+  // IT IS NOT HANDED `navigate`, AND THE PLACEHOLDER WAS. The placeholder drew
+  // its own "Back to the lobby" button because it had nothing else; the real
+  // shell's way back is the top bar's `home`, which is live on a game route and
+  // already wired. A screen that takes a dependency it does not use is a
+  // dependency somebody later assumes is meaningful, so it is dropped rather
+  // than passed and ignored. It IS handed the shell assets, because the bottom
+  // bar and the win box are shell art shared by every game; its own game's pack
+  // it fetches itself, by the id, on mount.
+  return new GameScreen(gameId, assets);
 };
 
 // The router is CONSTRUCTED here but not started: constructing it only attaches

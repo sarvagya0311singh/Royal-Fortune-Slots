@@ -1,11 +1,16 @@
 // client/src/router/Screen.ts — the lifecycle contract every screen implements.
 //
 // Today: two methods and a type alias, implemented twice — by the lobby
-// (`lobby/LobbyScreen.ts`) and by the throwaway placeholder next door. Later:
-// step 06's real game shell implements this same interface and replaces
-// `PlaceholderGameScreen` by being named in one line of main.ts's route table.
-// Nothing else changes, and that is the whole test of whether this seam is in
-// the right place.
+// (`lobby/LobbyScreen.ts`) and by the game shell (`game/GameScreen.ts`).
+// THE SEAM WAS TESTED AT STEP 06 AND HELD. It was written at step 05 against a
+// throwaway placeholder, with the prediction that the real game shell would
+// replace it "by being named in one line of main.ts's route table. Nothing else
+// changes." That is what happened: one import and one `return` in main.ts, and
+// neither method's signature moved. In particular `mount` stayed SYNCHRONOUS
+// under the screen that most wanted it not to be — the game shell has to fetch
+// a code chunk AND an asset pack before it can draw anything, and it does that
+// by starting both in `mount` and revoking them in `teardown`, which is exactly
+// what the note below says a screen must do.
 //
 // It is a file of its own, next to the Router rather than inside it, for the
 // same reason `SpinSource` and `Repository` are files of their own: the

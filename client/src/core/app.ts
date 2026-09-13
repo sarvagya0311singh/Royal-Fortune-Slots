@@ -8,12 +8,23 @@
 // is exactly why the boot code is an explicit import here and not a side
 // effect of loading the kernel.
 //
-// AS OF STEP 03 NOTHING CALLS createApp — and that is the deliverable, not a
-// regression. Step 02 recorded a debt: the lobby booted Pixi, which §6.1 says it
-// must never do. Step 03 pays it by removing the import from main.ts. STEP 06 IS
-// WHAT CALLS THIS FILE, when the game screen becomes a real screen. It is staged
-// code, not dead code, and it is deliberately still type-checked and still
-// buildable so that step 06 starts from something known to work.
+// STEP 06 IS NOW CALLING IT, which was the prediction written here at step 03
+// and it held: nothing about this file had to be rewritten to be used, only
+// completed. Between steps 03 and 05 nothing called `createApp` at all, and
+// that was the deliverable rather than a regression — step 02 recorded a debt
+// (the lobby booted Pixi, which §6.1 says it must never do), step 03 paid it by
+// removing the import from main.ts, and the module sat unimported and therefore
+// absent from the bundle. It is reached now by ONE edge: a dynamic `import()`
+// inside `client/src/game/GameScene.ts`, which is what puts the renderer in its
+// own chunk and keeps it off the lobby's download.
+//
+// ONE APPLICATION PER VISIT TO A GAME, created on entry and destroyed on exit.
+// That is the decision step 06 took, and the reason is §6.1's, carried to its
+// conclusion: a visitor sitting in the lobby should hold no WebGL context at
+// all, and a renderer created once and kept would hold one for the life of the
+// page. The cost is a renderer boot per entry (measured in the step doc); the
+// thing it buys is that "leaving the game releases everything" is true rather
+// than nearly true. `BootedApp.destroy` below is the other half.
 //
 // This is also why the boot lives here as an explicit import rather than as a
 // side effect of loading the kernel: an import you have to write is an import
@@ -50,7 +61,30 @@ function currentResolution(): number {
  *   draws. Axis-aligned edges on whole pixels don't need it; everything from
  *   step 16 onwards does.
  */
-export async function createApp(mount: HTMLElement): Promise<Application> {
+export interface BootedApp {
+  readonly app: Application;
+  /**
+   * Undo `createApp` completely: the resize listener off `window`, the canvas
+   * out of the DOM, the renderer and its WebGL context gone.
+   *
+   * ADDED AT STEP 06, AND IT IS THE WHOLE REASON THIS FILE CHANGED. Step 01
+   * wrote the listener as deliberately permanent, with a comment saying so:
+   * "there is only ever one renderer", and §6.2's teardown requirement "is
+   * about *scenes* … and that arrives at step 06". This is step 06, and the
+   * premise turned out to be the thing that changed rather than the conclusion:
+   * there is now one renderer PER VISIT to a game, created on entry and
+   * destroyed on exit, so a listener that lives as long as the page is a
+   * listener that doubles on every lap. Ten laps, ten resize handlers, each
+   * resizing a renderer that nine of them no longer own.
+   *
+   * NOTHING ABOUT THE SCALING BEHAVIOUR CHANGED — not the resolution, not the
+   * `resize` call, not what it reads. Step 07 owns that. This is purely the
+   * second half of a pair that was written with only its first half.
+   */
+  destroy(): void;
+}
+
+export async function createApp(mount: HTMLElement): Promise<BootedApp> {
   const app = new Application();
 
   await app.init({
@@ -78,10 +112,30 @@ export async function createApp(mount: HTMLElement): Promise<Application> {
   };
   window.addEventListener('resize', handleResize);
 
-  // This listener is deliberately never removed: it lives as long as the page
-  // does, because there is only ever one renderer. The teardown requirement in
-  // §6.2 is about *scenes* — ticker listeners and textures that come and go
-  // when you enter and leave a game — and that arrives at step 06.
+  return {
+    app,
+    destroy(): void {
+      // The listener FIRST. A resize arriving between the renderer being
+      // destroyed and the listener being removed would call `resize` on a dead
+      // renderer — a real race on a window drag, not a theoretical one, because
+      // `destroy` below is synchronous but the events are not ordered with it.
+      window.removeEventListener('resize', handleResize);
 
-  return app;
+      // `removeView: true` takes the canvas out of the DOM with the renderer,
+      // so there is no orphaned <canvas> for the next entry to sit beside. The
+      // SECOND argument is deliberately omitted, which means every default is
+      // `false` — in particular `children`, `texture` and `textureSource`.
+      //
+      // THAT OMISSION IS THE MOST IMPORTANT LINE IN THIS FILE. Passing
+      // `{ children: true, texture: true, textureSource: true }` here would
+      // destroy the TEXTURE SOURCES in Pixi's shared asset cache — which this
+      // renderer does not own, which the next entry expects to still be there,
+      // and which would make the second visit to a game render a blank screen
+      // while everything about the teardown still looked correct. The scene
+      // destroys its own display objects before calling this, and it destroys
+      // exactly what it made and nothing the cache owns. See
+      // `client/src/game/GameScene.ts`, which is where that line lives.
+      app.destroy({ removeView: true });
+    },
+  };
 }

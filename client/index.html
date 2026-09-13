@@ -31,13 +31,24 @@
            stage that scales to fit; today it is just the window. */
         position: relative;
       }
-      /* Both the lobby page and the bar are absolutely positioned children of
+      /* A screen and the bar are both absolutely positioned children of
          #stage-root, so paint order would otherwise be document order. The bar
-         is declared second in main.ts but says so explicitly here, because
-         "which one is on top" should not depend on the order of two lines in
-         another file. As of step 03 there is no canvas on this page at all —
-         the lobby is DOM and imports no renderer (ARCHITECTURE §6.1). */
-      #lobby {
+         is declared before any screen in main.ts but says so explicitly here,
+         because "which one is on top" should not depend on the order of two
+         lines in another file.
+
+         #game-root joined them at step 06 and carries the SAME z-index as
+         #lobby, deliberately: they are the same thing in the stack — the one
+         screen that is mounted — and only ever one of them exists at a time.
+         Giving the game screen a different value would encode a paint order
+         between two elements that are never on the page together, which is a
+         rule that cannot be tested and would be believed anyway.
+
+         The lobby is DOM and imports no renderer (§6.1); the game screen is a
+         Pixi canvas inside #game-root, and its chunk is downloaded only when a
+         game route is opened. */
+      #lobby,
+      #game-root {
         z-index: 0;
       }
       #top-bar {
@@ -74,10 +85,12 @@
            clicks must fall through to the element that carries the handler. */
         pointer-events: none;
       }
-      /* Inert until step 06 boots the game screen, and kept because it is a
-         reset rather than layout: a canvas is inline by default, which leaves
-         ~4px of descender gap under it and makes the window scrollable by a
-         hair. */
+      /* LIVE AS OF STEP 06, and it was written at step 01 for exactly this.
+         A canvas is inline by default, which leaves ~4px of descender gap under
+         it and makes the window scrollable by a hair — invisible until you try
+         to work out why a page with `overflow: hidden` still moves. It stayed
+         in the file through steps 03–05 with no canvas to apply to, because it
+         is a reset rather than layout. */
       #stage-root canvas {
         display: block;
       }

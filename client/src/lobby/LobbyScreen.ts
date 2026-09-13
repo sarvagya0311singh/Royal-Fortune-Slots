@@ -16,7 +16,11 @@
 // copied.
 //
 // It lives under lobby/ and not under router/ because it IS the lobby. Compare
-// `router/PlaceholderGameScreen.ts`, which is the router's own scaffolding.
+// `game/GameScreen.ts`, which is the same two halves for the game screen and
+// sits in its own folder for the same reason. (Until step 06 the comparison
+// here was `router/PlaceholderGameScreen.ts` — the router's own scaffolding,
+// which lived under router/ precisely because it was not a game screen. It was
+// deleted when the real one arrived, as its header said it would be.)
 import type { Assets } from '../core/assets';
 import type { Navigate, Screen } from '../router/Screen';
 import type { HeldRegion } from './LobbyDomView';
