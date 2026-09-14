@@ -2,11 +2,21 @@
   "name": "@rfs/math-engine",
   "version": "0.0.0",
   "private": true,
-  "description": "Pure spin maths (ARCHITECTURE §8). No I/O, no Pixi, no HTTP. Empty in step 00; built at step 10.",
+  "description": "Pure spin maths (ARCHITECTURE §8): window(), readLine(), evaluateSpin(). No I/O, no RNG, no Pixi, no HTTP — the strips, paylines, paytable and bet all arrive as arguments. Built at step 10.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "//typecheck": "The TESTS, typechecked. `node --experimental-strip-types` ERASES types without checking them — measured: `const n: number = \"a string\"` runs and prints the string. So `test` below would happily run a test file full of type errors. `build` covers src/ only (tests must not land in dist/), which is why this is a second config and a second command. This closes for this package the gap step 09 raised as debt item 8.",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "//test": "Typecheck first, then run. The shell expands the glob because Node 22.17's --test does not discover .ts files in a directory — measured: passing the folder finds nothing and exits non-zero with no test named.",
+    "test": "pnpm typecheck && node --disable-warning=ExperimentalWarning --experimental-strip-types --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@rfs/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2"
   }
 }

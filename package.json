@@ -13,7 +13,9 @@
     "//platform": "The platform service (ARCHITECTURE \u00a75.1). Runs COMPILED output, so `pnpm -r build` must have run first. Deliberately a separate command from `dev`: step 04's headline test is 'restart the service, do NOT rebuild the client', which only means something if the two are started independently.",
     "platform": "pnpm --filter @rfs/platform start",
     "//math:validate": "The checker for a game's math folder (ARCHITECTURE \u00a713 step 09). Run by hand and before a commit that touches `games/*/math/**`; it is NOT wired into `build` because a data file is not a build input yet \u2014 step 11 is the first thing to read these, and that is the step where a failing check should be able to stop something. Takes an optional path so a second game needs no edit: `pnpm math:validate games/other/math`. `--experimental-strip-types` runs the TypeScript directly on Node 22 rather than adding tsx or ts-node for one command.",
-    "math:validate": "node --disable-warning=ExperimentalWarning --experimental-strip-types tools/math-validate/index.ts"
+    "math:validate": "node --disable-warning=ExperimentalWarning --experimental-strip-types tools/math-validate/index.ts",
+    "//test": "`pnpm -r test` and NOT a named filter, unlike `dev` and `platform` above. Measured rather than assumed: pnpm SKIPS a workspace package that has no `test` script, so the seven packages without one are silently passed over and only @rfs/math-engine runs. (The `//dev` note above says recursion fails on packages lacking the script; whatever that was, it is not true of `run test` on pnpm 11.25.0 — checked before writing this.) Adding a test script to a second package therefore needs no edit here. Each package's own `test` typechecks first and then runs; see packages/math-engine/package.json for why those are two steps.",
+    "test": "pnpm -r test"
   },
   "devDependencies": {
     "eslint": "^9.36.0",

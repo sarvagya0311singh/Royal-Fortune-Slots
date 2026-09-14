@@ -1,0 +1,13 @@
+{
+  "// what this is": "The TESTS, typechecked but never emitted. `tsconfig.json` includes only `src`, because `pnpm -r build` must not put test files in `dist/`; this one adds `test` and turns emit off. Two configs rather than one because the build's file set and the typechecker's are genuinely different, and merging them would mean shipping the tests.",
+  "// why rootDir is overridden": "`tsconfig.json` sets rootDir to `src` so the build emits dist/index.js rather than dist/src/index.js. That same setting makes every test file \"not under rootDir\", so this config widens it to the package root. It is safe here precisely because nothing is emitted.",
+  "// why allowImportingTsExtensions": "The test files import `../src/index.ts` WITH the extension, because `node --experimental-strip-types` resolves the specifier literally — it does not rewrite `.ts` to `.js` and there is no bundler in this path. TypeScript refuses a `.ts` specifier unless told, and only allows being told when nothing is emitted, which is exactly this config. The BUILD config does not set it, so `src/` can never grow a `.ts` import and still compile.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
+  },
+  "include": ["src", "test"]
+}
