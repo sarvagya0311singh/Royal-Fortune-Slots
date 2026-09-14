@@ -1,4 +1,12 @@
 {
+  "schemaVersion": 1,
+
+  "note": "50 fixed paylines, five ROW indices each, one per reel. Row 0 = top, row 1 = middle, row 2 = bottom. Scored left to right (ARCHITECTURE §8.4). The array index is the line number minus one: paylines[0] is line 1. Line 1 is the MIDDLE row, line 2 the top, line 3 the bottom — the standard slot convention and a correction to design brief rev 2 §6.1, which had line 1 as the top row. The overlay renderer draws whatever is in this array; no line is ever hand-drawn.",
+
+  "provenance": "OWNER'S DATA, not generated and not a placeholder. Transcribed from the owner's reference sheet into ARCHITECTURE Appendix A with four corrections agreed in discussion: line 4 was absent from the sheet, lines 14 and 15 were replaced, and line 50 was redrawn. docs/steps/09-math-data.md records what a machine comparison against docs/reference/paylines-transcription-check.png and dragon-run-paylines.png actually found, including two places where the four-correction summary understates the change.",
+
+  "checkThatMustNotBeHere": "Design brief rev 2 required 'adjacent reels never differ by more than one row'. TWENTY-TWO of these fifty lines break it — line 18 is [0,0,2,0,0] — so that check would reject the owner's own sheet. It is named here so that nobody adds it back as an obvious missing validation.",
+
   "paylines": [
     [1, 1, 1, 1, 1],
     [0, 0, 0, 0, 0],

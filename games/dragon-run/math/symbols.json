@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+
+  "note": "The authority on what a symbol IS. Ten symbols; nine of them pay. Every other file in this folder names symbols by the ids declared here, and the validator rejects any id that is not in this list. Symbol identity is a string id and NEVER an array index (design brief §2, listed unchanged in the errata): indices save nothing and make a strip file unreadable by hand, which defeats the point of an editable math folder.",
+
+  "whyTwoBooleans": "`pays` and `substitutes` are the DATA form of ARCHITECTURE §8.3 — WILD stands in for any of the nine paying symbols and never pays on its own. Written as booleans rather than as a comment so the validator can CHECK the rule: exactly one symbol substitutes, the symbol that substitutes does not pay, every symbol that pays has a paytable row, and no symbol that does not pay has one. A comment cannot fail a build.",
+
+  "provenance": "RULE, not a placeholder. The ten symbols, the four PICs, the five royals and the single non-paying substitute are design brief §2, marked DECIDED there and listed in ERRATA-design-brief.md as unchanged. Nothing here is awaiting a tuning phase.",
+
+  "symbols": [
+    { "id": "PIC1", "pays": true,  "substitutes": false },
+    { "id": "PIC2", "pays": true,  "substitutes": false },
+    { "id": "PIC3", "pays": true,  "substitutes": false },
+    { "id": "PIC4", "pays": true,  "substitutes": false },
+    { "id": "A",    "pays": true,  "substitutes": false },
+    { "id": "K",    "pays": true,  "substitutes": false },
+    { "id": "Q",    "pays": true,  "substitutes": false },
+    { "id": "10",   "pays": true,  "substitutes": false },
+    { "id": "9",    "pays": true,  "substitutes": false },
+    { "id": "WILD", "pays": false, "substitutes": true  }
+  ]
+}

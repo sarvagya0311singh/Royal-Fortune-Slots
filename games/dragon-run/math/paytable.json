@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+
+  "note": "lineWin = paytable[symbol][count] × totalBet (ARCHITECTURE §8.5; ERRATA-design-brief.md §5.2). The value stored here is the FULL line win as a multiplier of the TOTAL BET — it is never multiplied by `count` again, and never divided by the number of lines. Design brief rev 2 had `lineWin = count × totalBet` with a file keyed by symbol AND count, which would have read PIC1-five-of-a-kind as 5 × 50 = 300×; the errata records that trap and this shape is the fix.",
+
+  "whyEveryEntryIsWritten": "All 27 entries appear even though whole rows repeat, so the evaluator reads paytable[symbol][count] and never learns that some values are shared. Giving Q its own numbers later stays a JSON edit rather than a code change. For the same reason the validator deliberately does NOT check that the tiers agree with one another — a check like that would freeze the repetition into a rule and make the intended edit a failure.",
+
+  "whyWildIsAbsent": "WILD has no entry because it does not pay (§8.3). Its absence is enforced: the validator rejects a paytable row for any symbol whose `pays` is false in symbols.json, so a WILD row cannot be added by accident and then quietly scored.",
+
+  "provenance": "TWO DIFFERENT KINDS OF NUMBER, and the difference matters. STRUCTURE is decided and recorded: PIC1 alone at the top, PIC2/PIC3/PIC4 identical to one another, all five royals identical to one another (ARCHITECTURE §8.5's table; ERRATA §6.3). MAGNITUDES ARE PLACEHOLDERS. Nothing has simulated a spin in this repository, no RTP figure was targeted, and no return was computed — the 8/20/50, 5/12/30, 2/5/15 values carry an internal logic and nothing more, and the logic is APPROXIMATE rather than a formula — which is itself the evidence that they were chosen to be round, not computed. Along a row, each extra matching symbol multiplies the win by about 2.5× (PIC1 2.50/2.50, PIC2–4 2.40/2.50, royals 2.50/3.00), so five of a kind is 6.0–7.5× three of a kind. Across the tiers, PIC1 pays 4.00× a royal at three and four and 3.33× at five, PIC2–4 pay 2.50× down to 2.00× a royal, and PIC1 is 1.60–1.67× PIC2–4. A tuned paytable would not drift like that. They stop being placeholders in PHASE 2, when the mathematician agent and a simulation arrive; CLAUDE.md puts RTP and volatility work there deliberately, and ERRATA §1 says an RTP figure without a simulation to prove it is decoration. Do not read 8/20/50 as computed.",
+
+  "consumers": "Two readers, one file, so they cannot disagree: the evaluator (step 10) and the info screen (later). One more reader is the §9.3 ceiling assertion at step 22, which derives maxTotalMultiplier = 50 lines × 50 (PIC1 five of a kind) = 2,500 from THIS file and betLevels.json at math-module load.",
+
+  "paytable": {
+    "PIC1": { "3": 8, "4": 20, "5": 50 },
+    "PIC2": { "3": 5, "4": 12, "5": 30 },
+    "PIC3": { "3": 5, "4": 12, "5": 30 },
+    "PIC4": { "3": 5, "4": 12, "5": 30 },
+    "A":    { "3": 2, "4": 5,  "5": 15 },
+    "K":    { "3": 2, "4": 5,  "5": 15 },
+    "Q":    { "3": 2, "4": 5,  "5": 15 },
+    "10":   { "3": 2, "4": 5,  "5": 15 },
+    "9":    { "3": 2, "4": 5,  "5": 15 }
+  }
+}

@@ -11,7 +11,9 @@
     "//dev": "NOT `pnpm -r dev`. Recursive would try to run `dev` in every workspace package, and only the client has one \u2014 the others fail with ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL. There is exactly one thing to run in a browser, so the root names it. It builds @rfs/contracts first because the client imports it and Vite resolves the package through its built dist/ \u2014 without that, `pnpm dev` from a clean clone fails on a missing module. Added at step 03 (the script itself) and extended at step 04 (the contracts build).",
     "dev": "pnpm --filter @rfs/contracts build && pnpm --filter @rfs/client dev",
     "//platform": "The platform service (ARCHITECTURE \u00a75.1). Runs COMPILED output, so `pnpm -r build` must have run first. Deliberately a separate command from `dev`: step 04's headline test is 'restart the service, do NOT rebuild the client', which only means something if the two are started independently.",
-    "platform": "pnpm --filter @rfs/platform start"
+    "platform": "pnpm --filter @rfs/platform start",
+    "//math:validate": "The checker for a game's math folder (ARCHITECTURE \u00a713 step 09). Run by hand and before a commit that touches `games/*/math/**`; it is NOT wired into `build` because a data file is not a build input yet \u2014 step 11 is the first thing to read these, and that is the step where a failing check should be able to stop something. Takes an optional path so a second game needs no edit: `pnpm math:validate games/other/math`. `--experimental-strip-types` runs the TypeScript directly on Node 22 rather than adding tsx or ts-node for one command.",
+    "math:validate": "node --disable-warning=ExperimentalWarning --experimental-strip-types tools/math-validate/index.ts"
   },
   "devDependencies": {
     "eslint": "^9.36.0",

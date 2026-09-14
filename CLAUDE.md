@@ -108,4 +108,4 @@ find a conflict that is *not* in the errata, stop and raise it — do not pick a
 
 ---
 
-**Current step: 08 — Top bar, second view.**
+**Current step: 09 — The math data.**

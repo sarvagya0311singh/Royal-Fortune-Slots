@@ -1,4 +1,14 @@
 {
+  "schemaVersion": 1,
+
+  "note": "Keyed by REELSET name, not by reel (ARCHITECTURE §8.1). Dragon Run has one reelset, \"base\"; a free-spins reelset later is a new key, not a new file format. Each key holds five strips, one per reel, in reel order. A spin is five offsets — one per reel — and reads `rows` consecutive symbols from that reel's own strip with wraparound (§8.2).",
+
+  "allThirtyToday": "All five strips are 30 symbols long in v1, but that is a fact ABOUT this data and never a constant in code: §8.1 requires `% n` per reel so strips of different lengths work later without a rewrite, and that is where volatility gets tuned one reel at a time. The validator therefore checks each offset range against each strip's OWN length and does not check that the five lengths agree.",
+
+  "theRuleThatIsLoadBearing": "WILD NEVER APPEARS IN THE STRIP FOR REEL 1. Reels 2-5 hold two wilds each. This is not decoration and not balance: because reel 1 has no wild, the symbol under a payline on reel 1 ALONE determines what that line is a run of, so there is exactly one candidate combination per line instead of nine (§8.3). It is what deletes design brief rev 2 §6.2 entirely — under the old rule W W W A K would have paid a four-of-a-kind of A and a three-of-a-kind of all eight other symbols, 28x the bet from one line and 2,250x across all fifty. Enforced by the validator, not by memory.",
+
+  "provenance": "MIXED, and the two halves are different kinds of thing. The no-wild-on-reel-1 rule and the no-adjacent-repeats property are RULES. The symbol MIX and the ordering are PLACEHOLDERS: Appendix B says these were generated with seed 20260828 and that no RTP was targeted. They are real data — 'edit a strip, restart the service, the game changes' is true of them from step 11 onward — but nothing has simulated a spin, so no return figure stands behind the counts. They stop being placeholders in PHASE 2, with the mathematician agent, exactly like the paytable's magnitudes.",
+
   "base": [
     [
       "PIC3",
