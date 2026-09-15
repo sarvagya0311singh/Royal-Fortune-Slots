@@ -6,3 +6,9 @@ packages:
   - 'packages/*'
   - 'services/*'
   - 'games/*'
+  # A game is a VERTICAL SLICE (§3), and its service has its own lifecycle: §5.2
+  # deploys the slot service per-game as a Lambda while the platform is deployed
+  # once for the whole site. A deployable unit needs its own dependencies and its
+  # own start script, so `games/*/service` is a package in its own right rather
+  # than a folder inside `@game/dragon-run`. Added at step 11.
+  - 'games/*/service'

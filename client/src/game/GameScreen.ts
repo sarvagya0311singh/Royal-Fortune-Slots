@@ -2,12 +2,20 @@
 //
 // Today: implements `router/Screen.ts`, replacing the placeholder step 05 built
 // to be deleted here. It puts a host element on the page synchronously, starts
-// loading the two things a game needs — the renderer and that game's asset pack
-// — and fills itself in when they land. Later: unchanged in shape. Step 12
-// fetches the slot config alongside the pack, step 13 loads the symbol atlas,
-// step 17 builds the state machine; every one of those is another thing started
-// in `mount` and revoked in `teardown`, and the router never learns about any
-// of them.
+// loading the THREE things a game needs — the renderer, that game's asset pack,
+// and (step 12) that game's slot config — and fills itself in when they land.
+// Later: unchanged in shape. Step 13 loads the symbol atlas, step 17 builds the
+// state machine; every one of those is another thing started in `mount` and
+// revoked in `teardown`, and the router never learns about any of them.
+//
+// STEP 12 ADDED A THIRD PARALLEL LOAD AND A SECOND THING TO DESTROY. The header
+// above used to predict "step 12 fetches the slot config alongside the pack",
+// and that is what happened — `Promise.all` grew a third entry rather than a
+// second `await`, because the boot already waits on two things and making the
+// config wait for one of them would add its latency to a page that is already
+// waiting. The screen now owns a `SlotModel` as well as a `GameScene`, and the
+// rule step 06 established carries over unchanged: a continuation that CREATED
+// something must destroy it, not merely return.
 //
 // IT IS A SEPARATE FILE FROM `GameScene.ts`, and the split is the same one the
 // lobby has: `LobbyScreen` owns time and `LobbyDomView` owns drawing. Here it
@@ -39,11 +47,12 @@
 // two methods plus the four intents, no renderer anywhere near it. The screen
 // never sees the view it caused to exist.
 //
-// EXPLICITLY NOT HERE, all of it somebody else's step: no `SlotModel` and no
-// config fetch (12), no symbols, grid, mask or sprite pool (13), no buttons and
-// no state machine (15, 17, 18), no money formatting (21). Scale-to-fit and the
+// EXPLICITLY NOT HERE, all of it somebody else's step: no symbols, grid, mask
+// or sprite pool (13) — the model HOLDS a reelset and nothing draws from it; no
+// buttons and no state machine (15, 17, 18), no money formatting (21). Scale-to-fit and the
 // letterbox ARE done as of step 07 and are NOT here either: they are one transform on `#stage-root`, installed once
 // per page by main.ts, and this screen is simply inside it (§6.0).
+import type { SessionOpenResponse } from '@rfs/contracts';
 import { loadGamePack, gamePackUrl } from '../core/assets';
 import type { Assets } from '../core/assets';
 import { stage, topBar } from '../core/layout';
@@ -52,13 +61,59 @@ import type { Screen } from '../router/Screen';
 import type { TopBarViewHost } from '../ui/topbar/TopBarView';
 import type { GameScene } from './GameScene';
 import { gameRegions } from './gameRegions';
+// STATIC, and it is the one import in this file that needed a decision. Both
+// modules are Pixi-free — a type from `@rfs/contracts` and `core/http` between
+// them — so they cost the lobby's bundle their own bytes and no library. Making
+// them dynamic would have been worse in the way that matters: the config fetch
+// has to START with the chunk and the pack, and a fetch you cannot reach until
+// a chunk lands is a fetch that waits for that chunk. See `SlotModel.ts`.
+import { fetchSlotConfig, slotConfigFetchCount } from './slotConfig';
+import { SlotModel, slotModelStats } from './SlotModel';
+import type { SlotModelStats } from './SlotModel';
 
 declare global {
   interface Window {
     /** The mounted scene, or null when no game screen is up. See `#boot`. */
     game: GameScene | null;
+    /**
+     * TEMPORARY DEBUG HANDLE — the mounted slot model, or null.
+     *
+     * The same family as `window.game`, `window.topBar` and `window.stageFit`,
+     * and assigned in the same place for the same reason: where the thing is
+     * actually made, so a read after leaving is `null` rather than a stale
+     * object answering questions about a screen that is gone. This step draws
+     * nothing new, so this handle IS the thing the owner can break on purpose
+     * (CLAUDE.md rule 5): `window.slot.config` is the machine, and
+     * `window.slotStats()` is the create/destroy accounting that "nothing
+     * survives" is measured with.
+     */
+    slot: SlotModel | null;
+    /**
+     * The accounting behind "nothing survives". See `SlotModel.ts`.
+     *
+     * `fetches` is added HERE rather than inside `slotModelStats()` because it
+     * is counted in `slotConfig.ts` and the model has no business knowing where
+     * its config came from. The two numbers are reported together because the
+     * GAP between them is the measurement: fetches minus models is how many
+     * entries were abandoned mid-load.
+     */
+    slotStats: () => SlotModelStats & { readonly fetches: number };
   }
 }
+
+// Assigned at module scope, not in `mount`: the STATS outlive every screen (they
+// are a page-load total), so a handle that only existed while a game was up
+// could not answer the one question that matters — "is anything left after I
+// leave?". `window.slot` itself is per-screen and nulled by `teardown`.
+window.slotStats = () => ({ ...slotModelStats(), fetches: slotConfigFetchCount() });
+
+// `null` FROM THE START, not `undefined`. The handle's whole job is to answer
+// "is there a model right now?", and `undefined` would make "no game has ever
+// been entered" and "the handle is spelled wrong" the same reading — which is
+// the failure shape step 01 recorded for the SPA fallback and step 06 recorded
+// for a missing asset pack. Found by the ten-lap harness, which read it before
+// the first entry.
+window.slot = null;
 
 export class GameScreen implements Screen {
   readonly #gameId: string;
@@ -87,10 +142,61 @@ export class GameScreen implements Screen {
   /** The Pixi side, once it exists. Null while loading, and after a failure. */
   #scene: GameScene | null = null;
 
-  constructor(gameId: string, shell: Assets, topBar: TopBarViewHost) {
+  /**
+   * The machine's maths, once it lands. Null while loading, and after a failure.
+   *
+   * IT IS A FIELD AND NOT A LOCAL because `teardown` must be able to destroy it
+   * from outside `#boot`. §6.6's three verbs are "parks it, uses it, destroys it
+   * on exit", and only the third one needs the reference to outlive the
+   * continuation that made it.
+   */
+  #slot: SlotModel | null = null;
+
+  /**
+   * THE PLAYER'S SESSION, HANDED IN AS A PROMISE. Step 12's one new parameter.
+   *
+   * The config is per-player — it carries a balance — so the request has to
+   * name a session, and there is exactly ONE session per page load
+   * (`core/session.ts`). What this screen cannot assume is that it has ARRIVED:
+   * `main.ts` deliberately does not await it before building the page, so a
+   * hard refresh straight onto `/dragon-run` mounts this screen while
+   * `POST /session/open` is still in flight.
+   *
+   * A promise rather than a string is what makes both orders work. On a lobby →
+   * game navigation it is already resolved and the `await` costs a microtask;
+   * on a hard refresh the config fetch starts the moment the session lands,
+   * which is the earliest it legally could.
+   *
+   * IT IS THE WHOLE RESPONSE AND NOT `Promise<string>`, so that main.ts hands
+   * over the promise it already has rather than deriving a second one. A
+   * derived promise would be a second place a session failure could go
+   * unhandled if no game screen were ever mounted.
+   */
+  readonly #session: Promise<SessionOpenResponse>;
+
+  /**
+   * Where a server's balance goes. §7.5, and one line in `main.ts`.
+   *
+   * THE SCREEN DOES NOT REACH THE MODEL. It holds `TopBarViewHost` — two
+   * methods and four intents, deliberately narrowed so it cannot touch
+   * `TopBarModel` — so the balance is handed OUT through a callback instead.
+   * That keeps the narrowing intact and keeps the assignment where every other
+   * write of a server balance lives, in the file that owns the model.
+   */
+  readonly #onServerBalance: (coins: number) => void;
+
+  constructor(
+    gameId: string,
+    shell: Assets,
+    topBar: TopBarViewHost,
+    session: Promise<SessionOpenResponse>,
+    onServerBalance: (coins: number) => void,
+  ) {
     this.#gameId = gameId;
     this.#shell = shell;
     this.#topBar = topBar;
+    this.#session = session;
+    this.#onServerBalance = onServerBalance;
   }
 
   /**
@@ -146,22 +252,37 @@ export class GameScreen implements Screen {
    * after that point would leak one context per abandoned entry. So the last
    * check destroys what it just made instead of merely walking away.
    *
-   * The two loads run TOGETHER rather than one after the other. They are
-   * independent — the chunk does not depend on the manifest and vice versa —
-   * and serialising them would be inventing a validation gate in front of the
-   * renderer, which is the thing step 05 declined to build in the router. The
-   * consequence, stated because it is a real one: a URL naming a game that does
-   * not exist downloads the Pixi chunk it will never use.
+   * THE THREE LOADS RUN TOGETHER rather than one after another. They are
+   * independent — the chunk does not depend on the manifest, the manifest does
+   * not depend on the config — and serialising them would be inventing a
+   * validation gate in front of the renderer, which is the thing step 05
+   * declined to build in the router. The consequence, stated because it is a
+   * real one: a URL naming a game that does not exist downloads the Pixi chunk
+   * it will never use, AND asks the platform for a config it will not get.
+   *
+   * THE CONFIG'S BRANCH HAS ONE `await` IN FRONT OF IT AND IT IS NOT A
+   * SERIALISATION. It waits for the session, not for one of the other two
+   * loads: the request has to name a session and there is nothing to name until
+   * `POST /session/open` answers. On a lobby → game navigation that promise is
+   * already resolved and the wait is a microtask; on a hard refresh onto a game
+   * URL it is a real wait, and it is the earliest the request could legally be
+   * sent. Starting it inside `Promise.all` rather than after it is what keeps
+   * the boot's total time the MAXIMUM of three waits instead of their sum.
    */
   async #boot(host: HTMLDivElement): Promise<void> {
     try {
-      const [module, pack] = await Promise.all([
+      const [module, pack, config] = await Promise.all([
         // THE CHUNK BOUNDARY, and the only edge from the client's static graph
         // to the renderer. A static import here would put 481 KB of Pixi back
         // into the lobby's bundle — step 03 measured exactly that, and the
         // import graph is the bundle.
         import('./GameScene'),
         loadGamePack(this.#gameId),
+        // §6.6's "one response": the reelset, the paytable, the paylines, the
+        // bet ladder AND the balance, assembled by the platform (§5's B → P → S)
+        // and fetched fresh on every entry. Nothing caches it — see
+        // `slotConfig.ts`, and the re-fetch check in step 12's doc.
+        this.#session.then((session) => fetchSlotConfig(this.#gameId, session.sessionId)),
       ]);
       if (this.#host !== host) return;
 
@@ -176,6 +297,39 @@ export class GameScreen implements Screen {
       // defect, and a game screen that renders it anyway is worse than one that
       // refuses and says why.
       assertReelFrameSize(pack);
+
+      // AFTER THE FRAME GUARD, DELIBERATELY, AND THE ORDER WAS CHANGED ON
+      // PURPOSE. The first draft built the model above `assertReelFrameSize`,
+      // which worked — `teardown` destroys it either way — but it made the two
+      // ways this screen can fail behave differently: a config that never
+      // arrives leaves NO model, while a stale frame size left one alive on a
+      // screen showing an error box. One rule is better than two, and the rule
+      // is "a screen that refuses to render holds no machine". It also keeps
+      // the ten-lap tables uniform, which is what makes an anomaly in them
+      // legible.
+      //
+      // CREATED AND ASSIGNED IN ONE BREATH. There is no `await` between these
+      // lines, so there is no window in which a model exists and `teardown`
+      // cannot see it — the reasoning step 06 wrote for the WebGL context,
+      // applied to the second thing this screen owns. From here on `teardown`
+      // destroys it, including when it runs during the `createGameScene` await
+      // further down.
+      const slot = new SlotModel(config, `${this.#gameId} · GET /slot/${this.#gameId}/config`);
+      this.#slot = slot;
+      window.slot = slot;
+
+      // §7.5, AND THE SECOND OVERWRITING MESSAGE IN THE PROJECT. The first was
+      // `POST /session/open` at step 04. The number in the top bar before a
+      // server message arrives is a PREDICTION; every server message overwrites
+      // it wholesale, and this is one. It is also the reader
+      // `SlotConfig.balance` would otherwise not have — a field nothing reads
+      // is a field that has never done anything, which is an argument this
+      // project keeps making and would have been breaking by carrying a balance
+      // nothing showed.
+      //
+      // It is handed OUT rather than written here: this screen holds
+      // `TopBarViewHost` and deliberately cannot reach `TopBarModel`.
+      this.#onServerBalance(config.balance);
 
       // DEV ONLY, and the dynamic import is load-bearing exactly as it is in
       // LobbyScreen: Vite substitutes `false` in a production build, Rollup
@@ -229,13 +383,17 @@ export class GameScreen implements Screen {
    * intact; what changed is that there is now something that genuinely knows:
    * the pack either loads or it does not.
    *
-   * IT IS NO LONGER ONLY THE UNKNOWN-ID PATH. Step 07 added
-   * `assertReelFrameSize` to `#boot`, which throws when the reel frame's art
-   * disagrees with §3's rectangle — so a game whose pack loads perfectly can
-   * land here. That is deliberate: fifteen symbol cells are positioned from the
-   * frame, and a screen that renders them in the wrong place is worse than one
-   * that refuses and says which two numbers disagree. The wording below changed
-   * for it; see the comment on `detail`.
+   * IT IS NO LONGER ONLY THE UNKNOWN-ID PATH, AND STEP 12 IS THE SECOND TIME
+   * THAT HAS HAPPENED. Step 07 added `assertReelFrameSize`, which throws when
+   * the reel frame's art disagrees with §3's rectangle. Step 12 added the config
+   * fetch, which throws when the platform is down, when the slot service is
+   * down, when the session is unknown, and when the schema versions disagree —
+   * four causes that have nothing to do with an asset pack. All of them are
+   * deliberately inside the same `try`: a game whose maths did not arrive must
+   * not render, because it would be a machine with no paytable, and the reels
+   * step 13 is about to draw come out of exactly that payload.
+   *
+   * THE WORDING BELOW HAD TO CHANGE A SECOND TIME. See the comment on `detail`.
    *
    * NO REDIRECT TO THE LOBBY, because a URL that silently becomes a different
    * URL is unshareable and unreportable — the player cannot tell you what they
@@ -252,9 +410,19 @@ export class GameScreen implements Screen {
    * be run against a bad id unchanged.
    */
   #fail(host: HTMLDivElement, error: unknown): void {
+    // THE CONSOLE LINE CARRIES THE ADDRESSES; the box on screen does not. Both
+    // of them used to be in the box, which was right while an asset pack was
+    // the only thing that could fail. Now three loads can, so naming one of
+    // them on screen is naming a cause — and step 07 already found that an
+    // error box naming the WRONG cause is worse than one naming none. The
+    // console is where a person with devtools open looks, and it can afford to
+    // list everything that was asked for without asserting which one failed.
     console.error(
-      `[game] could not start '${this.#gameId}'. Its asset pack was looked for ` +
-        `at ${gamePackUrl(this.#gameId)}.`,
+      `[game] could not start '${this.#gameId}'. Three things were asked for:\n` +
+        `  asset pack   ${gamePackUrl(this.#gameId)}\n` +
+        `  slot config  GET /slot/${this.#gameId}/config (via the platform service)\n` +
+        '  renderer     the GameScene chunk\n' +
+        'The error below says which one did not arrive.',
       error,
     );
 
@@ -284,20 +452,26 @@ export class GameScreen implements Screen {
     detail.style.fontSize = '15px';
     detail.style.lineHeight = '1.6';
     detail.style.opacity = '0.75';
-    // WORDING CHANGED AT STEP 07, AND IT HAD TO BE. It used to read "No asset
-    // pack was found at <url>", which was true while a missing pack was the only
-    // way to reach here. Step 07 put `assertReelFrameSize` inside the same try,
-    // so a game whose pack loads PERFECTLY can now fail here — and the first run
-    // of that test printed a stale-frame message underneath a sentence
-    // confidently blaming a missing file. An error box that names the wrong
-    // cause is worse than one that names none.
+    // WORDING CHANGED AT STEP 07 AND AGAIN AT STEP 12, and both times for the
+    // same reason getting stronger. It read "No asset pack was found at <url>"
+    // while a missing pack was the only way to reach here; step 07 added
+    // `assertReelFrameSize` and the first run of that test printed a
+    // stale-frame message underneath a sentence confidently blaming a missing
+    // file, so it became "Its asset pack was looked for at <url>" plus the real
+    // error. That was still an assertion about the pack — and step 12 added a
+    // config fetch that can fail for four reasons, none of them the pack. A
+    // game entered while the slot service is down would have read "Its asset
+    // pack was looked for at /games/dragon-run/assets/manifest.json" above a
+    // sentence about the slot service, which is precisely the wrong-cause box
+    // step 07 removed.
     //
-    // The new wording says what was actually done — where the pack was looked
-    // for — and lets the error itself say what went wrong, which is the same
-    // thing the console line above has always said.
-    detail.textContent =
-      `Its asset pack was looked for at ${gamePackUrl(this.#gameId)}. ` +
-      (error instanceof Error ? error.message : String(error));
+    // SO THE BOX NOW ASSERTS NOTHING AND CARRIES ONLY THE ERROR'S OWN SENTENCE.
+    // Every error that can reach here already names what it was doing —
+    // `core/assets.ts` names the manifest URL, `core/http.ts` names the platform
+    // URL and what to start, the proxy's messages name the game and the service.
+    // The addresses that were TRIED, as opposed to the one that failed, are in
+    // the console line above.
+    detail.textContent = error instanceof Error ? error.message : String(error);
     box.appendChild(detail);
 
     host.appendChild(box);
@@ -314,10 +488,14 @@ export class GameScreen implements Screen {
    * there is one. Then the host element, which takes the canvas, the error box
    * and anything else inside it with it.
    *
-   * The request is not aborted, for step 05's reason: a GET that lands in a
+   * The requests are not aborted, for step 05's reason: a GET that lands in a
    * void costs nothing, and an AbortController would be machinery for a saving
-   * that does not exist. What must not be abandoned is the WEBGL CONTEXT, and
-   * that is handled where it is created rather than here.
+   * that does not exist. That is true of the config fetch too, and it is why
+   * `slotConfigFetchCount()` can exceed the number of models — the difference
+   * is how many entries were abandoned mid-load, which is a measurement rather
+   * than a leak. What must not be abandoned is the WEBGL CONTEXT and the MODEL,
+   * and each is handled where it is created: the context inside `#boot`'s last
+   * guard, the model by the line above.
    */
   teardown(): void {
     const host = this.#host;
@@ -325,6 +503,14 @@ export class GameScreen implements Screen {
     this.#scene?.destroy();
     this.#scene = null;
     window.game = null;
+    // §6.6's third verb. The maths is let go here and nowhere else: the model
+    // nulls its payload, so a reference that outlives this line answers
+    // "destroyed" rather than quietly handing back the previous game's
+    // paytable. `destroy()` is idempotent, which matters because a double
+    // teardown is reachable.
+    this.#slot?.destroy();
+    this.#slot = null;
+    window.slot = null;
     // The element this screen made, held in a local before the guard was
     // cleared — never `getElementById`. A global lookup by id would find
     // whatever currently carries that id, which after a fast lobby → game →

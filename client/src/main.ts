@@ -4,8 +4,20 @@
 // Today: loads the asset manifest and the fonts, SCALES THE STAGE TO FIT THE
 // WINDOW, builds the shared top bar, opens THE session, and hands the page to
 // the router — which reads the URL and mounts either the lobby or the game
-// shell. Later: step 12 fetches a slot config; nothing about the wiring below
-// changes for it.
+// shell. Later: unchanged in shape.
+//
+// STEP 12'S PREDICTION, AND WHAT ACTUALLY HAPPENED. This header used to say
+// "step 12 fetches a slot config; nothing about the wiring below changes for
+// it". The first half held and the second did not, and the reason is worth
+// keeping because it is the same reason the session lives here at all: the
+// config is PER-PLAYER, so the fetch needs the session id, and the session is a
+// page-load fact that this file owns. Two lines changed. `openSession()` is now
+// CALLED where it used to be called AND AWAITED — the call moved above
+// `router.start()`, the await did not — and the resulting promise is handed to
+// the game screen so it can start its own fetch the moment the session lands.
+// The alternative, a module-level "current session" that the game screen looked
+// up, would have been a lookup that finds nothing on a hard refresh onto a game
+// URL and reports a MISSING session when the truth is "not yet".
 //
 // STEP 08's PREDICTION, AND WHAT ACTUALLY HAPPENED. This header used to say
 // "step 08's `TopBarPixiView` is a second view built by the same controller, a
@@ -21,8 +33,9 @@
 // import and one call, both for the stage fit. The prediction was nearly right
 // and the reason it was not is worth keeping — the stage belongs to the PAGE,
 // not to a screen, so the one place it can be installed is the one file that
-// runs once per page load. That is the same argument `openSession()` is at the
-// bottom of this file for.
+// runs once per page load. That is the same argument `openSession()` is in this
+// file for — and as of step 12 it is called above the route table rather than
+// at the bottom, for a reason that does not touch the ordering: see below.
 //
 // It sits outside core/ because it is the app's wiring, not kernel. The kernel
 // is the parts a screen uses; THIS IS THE FILE THAT DECIDES WHICH SCREEN — and
@@ -125,6 +138,27 @@ const model = new TopBarModel();
 // screen, so a screen depends on one function signature and never on the Router
 // class. That is what keeps the import graph acyclic: main → router → screen,
 // with no edge back.
+// ---------------------------------------------------------------------------
+// THE SESSION, STARTED BEFORE THE ROUTE TABLE AND AWAITED AFTER IT.
+//
+// `openSession()` is CALLED here and not awaited: calling it starts one fetch
+// and returns a promise, which is not the same act as waiting for it. Nothing
+// below blocks on it; the page is built and the first screen mounted while it
+// is still in flight, which is the ordering step 04 chose and this step keeps.
+//
+// WHY IT MOVED UP FROM THE BOTTOM OF THE FILE. The route table below hands this
+// promise to `GameScreen`, and a `const` cannot be referenced by a closure that
+// RUNS before it is initialised — `resolve` is called by `router.start()`, so
+// the promise has to exist by then. Two consequences, both good: the session
+// request now starts a few milliseconds earlier, and a hard refresh straight
+// onto `/dragon-run` has a session to wait for instead of no session at all.
+//
+// IT IS STILL THE ONLY CALL TO openSession() IN THE CLIENT, still at module
+// scope, so it still runs exactly once per page load however many times the
+// player crosses between the lobby and a game. `core/session.ts` counts the
+// calls and says so loudly if there is ever a second.
+const session = openSession();
+
 const resolve: ResolveScreen = (path, navigate) => {
   const gameId = gameIdFromPath(path);
   if (gameId === null) {
@@ -163,7 +197,19 @@ const resolve: ResolveScreen = (path, navigate) => {
   // needs resolve — and exactly one of the three edges has to be deferred; this
   // is the second, beside `onHome`. Moving the controller above the router would
   // simply move the deferral onto `onHome` and change nothing.
-  return new GameScreen(gameId, assets, controller);
+  //
+  // STEP 12 ADDED TWO ARGUMENTS AND THE SECOND IS THE INTERESTING ONE. The
+  // session promise is what lets the screen ask for a per-player config. The
+  // callback is where a server's balance goes: the screen holds
+  // `TopBarViewHost` and deliberately cannot reach `TopBarModel`, so rather
+  // than widening that narrowing, the one assignment is passed in from the file
+  // that owns the model. §7.5 — the number on screen before a server message
+  // arrives is a prediction, and every server message overwrites it. This is
+  // the SECOND such message in the project; the first is at the bottom of this
+  // file, and they write the same field on purpose.
+  return new GameScreen(gameId, assets, controller, session, (coins) => {
+    model.balance = coins;
+  });
 };
 
 // The router is CONSTRUCTED here but not started: constructing it only attaches
@@ -239,13 +285,13 @@ router.start();
 // platform service is down, the shell still renders — background, bar, reserved
 // regions — and the failure is one loud console error rather than a blank page.
 //
-// THIS IS THE ONLY CALL TO openSession() IN THE CLIENT, and it is at module
-// scope, so it runs exactly once per page load however many times the player
-// crosses between the lobby and a game. `core/session.ts` counts the calls and
-// says so loudly if there is ever a second, because with a router in place the
-// natural-looking mistake — opening a session in a screen's mount() — is a
-// fresh wallet on every navigation, and the symptom would point at the top bar
-// rather than at the cause.
+// THE CALL ITSELF IS ABOVE THE ROUTE TABLE as of step 12 (see the comment
+// there); what is here is the AWAIT, which is the half the ordering argument was
+// ever about. `core/session.ts` counts the calls and says so loudly if there is
+// ever a second, because with a router in place the natural-looking mistake —
+// opening a session in a screen's mount() — is a fresh wallet on every
+// navigation, and the symptom would point at the top bar rather than at the
+// cause.
 //
 // The catalog is NOT fetched here any more. It moved into `LobbyScreen`, which
 // is the screen that needs it and the screen whose lifetime it shares. That
@@ -256,12 +302,17 @@ router.start();
 // There is no retry and no error screen. Recovery is step 23; inventing a
 // smaller version of it here would be the thing that step then has to unpick.
 try {
-  const session = await openSession();
+  const opened = await session;
   // §7.5: the number shown before a server message arrives is a PREDICTION, and
-  // every server message overwrites it. This is the first message. From step 14
-  // the same line is written by SpinResult instead.
-  model.balance = session.balance;
-  window.topBar.sessionId = session.sessionId;
+  // every server message overwrites it. This is the FIRST message; step 12's
+  // slot config is the second and writes this same field through the callback
+  // in the route table above. From step 14 `SpinResult` writes it too.
+  model.balance = opened.balance;
+  window.topBar.sessionId = opened.sessionId;
 } catch (error) {
+  // THE ONLY HANDLER THIS PROMISE NEEDS, still. The game screen awaits the same
+  // promise, so on a hard refresh onto a game URL a session failure is reported
+  // twice — once here, and once as the game screen's loud on-screen failure —
+  // which is correct: they are two different things that could not happen.
   console.error('[main] could not open a session:', error);
 }

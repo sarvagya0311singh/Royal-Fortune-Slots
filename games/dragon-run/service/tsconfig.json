@@ -1,0 +1,11 @@
+{
+  "// what this is": "Dragon Run's slot service. Like the platform service and unlike the client, this package EMITS — Node runs it from dist/.",
+  "// on types": "@types/node is named explicitly rather than left to ambient discovery, matching services/platform. A game's CLIENT half must never inherit Node globals, and this tsconfig covers only service/.",
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"]
+  },
+  "include": ["src"]
+}

@@ -33,6 +33,16 @@ importers:
 
   games/dragon-run: {}
 
+  games/dragon-run/service:
+    dependencies:
+      '@rfs/contracts':
+        specifier: workspace:*
+        version: link:../../../packages/contracts
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.1
+
   packages/contracts: {}
 
   packages/math-engine:

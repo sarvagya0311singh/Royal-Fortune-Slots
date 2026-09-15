@@ -2,17 +2,28 @@
 // (ARCHITECTURE §5.1). Sessions, the catalog, the wallet, and later the round
 // records all live behind here.
 //
-// Today: two routes, `POST /session/open` and `GET /games`, over Node's own
-// http module. Later: `/round` recovery (step 14), the WebSocket, the heartbeat
-// and the idle timer (part 2, §7.2), and a database behind the same Repository
-// interfaces (step 28).
+// Today: three routes — `POST /session/open`, `GET /games`, and (step 12)
+// `GET /slot/:gameId/config`, which is the first route that PROXIES: it calls
+// the game's own slot service (§5.2) and adds `balance` from the caller's
+// wallet. Later: `POST /slot/:gameId/spin` (step 14), `/round` recovery (step
+// 14), the WebSocket, the heartbeat and the idle timer (part 2, §7.2), and a
+// database behind the same Repository interfaces (step 28).
+//
+// THE PROXY'S DECISIONS ARE NOT IN THIS FILE. `slot/configProxy.ts` takes a
+// plain `{gameId, sessionId}` and returns a plain `{status, body}`; this file
+// extracts those two strings from a socket and writes the answer back. Same
+// seam the slot service draws between `handler.ts` and its own `index.ts`, and
+// for the same reason: at step 25 the browser's half becomes a socket frame,
+// and the half that decides must not have to change for that.
 //
 // WHY NO FRAMEWORK, stated because CLAUDE.md requires a dependency to say what
 // it replaces. Express would replace roughly twenty lines: a `switch` on
 // method-and-path, a JSON writer, and a CORS header block. What it would add is
 // a middleware model, a router, a body parser and a plugin ecosystem — none of
-// which two routes need, all of which become the shape everything after is
-// written into. The moment there is a real reason (a body to parse, a dozen
+// which three routes need, all of which become the shape everything after is
+// written into. Step 12's proxy route was the first real test of that position
+// and it held: the `:gameId` segment is one regex, and `fetch` is in Node's
+// standard library, so proxying cost no dependency at all. The moment there is a real reason (a body to parse, a dozen
 // routes, auth middleware) that reason gets written down and the dependency
 // gets added. There isn't one yet.
 //
@@ -29,7 +40,9 @@ import type { GamesListResponse, SessionOpenResponse } from '@rfs/contracts';
 import { SCHEMA_VERSION } from '@rfs/contracts';
 
 import { CATALOG } from './catalog/games.js';
+import { slotServiceCount } from './catalog/slotServices.js';
 import { ALLOWED_ORIGINS, PORT, STARTING_BANKROLL } from './config.js';
+import { proxySlotConfig, SESSION_HEADER } from './slot/configProxy.js';
 import { createStorage } from './storage/index.js';
 
 // The interface, not the class. See storage/index.ts — nothing in this file
@@ -57,7 +70,17 @@ function applyCors(request: IncomingMessage, response: ServerResponse): void {
     response.setHeader('Vary', 'Origin');
   }
   response.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  // `X-Session-Id` ADDED AT STEP 12, and it is what makes the preflight pass.
+  // It is not one of the four CORS-safelisted request headers, so the browser
+  // sends `OPTIONS` before `GET /slot/:id/config` and will not send the GET at
+  // all unless this list names it. The cost of putting the session id in a
+  // header rather than in the query string is exactly this line plus that round
+  // trip — the reasoning is in `slot/configProxy.ts`'s `SESSION_HEADER`.
+  //
+  // Named from the proxy's constant rather than typed again: two spellings of
+  // one header fail only in a browser, only after a preflight, and look like
+  // "CORS is broken" rather than like a typo.
+  response.setHeader('Access-Control-Allow-Headers', `Content-Type, ${SESSION_HEADER}`);
 }
 
 function sendJson(response: ServerResponse, status: number, body: unknown): void {
@@ -100,12 +123,38 @@ const server = createServer((request, response) => {
     return;
   }
 
+  // THE PROXY ROUTE — `GET /slot/:gameId/config` (step 12).
+  //
+  // THE PATH IS THE SLOT SERVICE'S OWN, UNCHANGED. Step 11 built
+  // `GET /slot/dragon-run/config` partly on the argument that a matching path
+  // makes the proxy a pass-through with nothing to rewrite; this is that
+  // argument being cashed. The alternative considered was `/games/:id/config`,
+  // for consistency with `GET /games` above — defensible, and rejected for two
+  // reasons. It would make the proxy strip a segment and build a different one
+  // (a rewrite, which can be wrong), and `/games/...` is ALREADY a meaningful
+  // prefix elsewhere in this system: `client/vite.config.ts` serves a game's
+  // ART under `/games/<id>/assets/**`. Two servers using one prefix for two
+  // unrelated things is a trap for whoever reads a URL without the port.
+  const slotConfig = /^\/slot\/([^/]+)\/config$/.exec(path);
+  if (request.method === 'GET' && slotConfig !== null) {
+    // Node lowercases incoming header names, which is why `SESSION_HEADER` is
+    // spelled lowercase. Its type is `string | string[] | undefined` because
+    // some headers may legally repeat; a REPEATED session header is not a
+    // session, so anything that is not a single string becomes `null` and the
+    // proxy answers with the missing-session message rather than guessing which
+    // of two ids the caller meant.
+    const raw = request.headers[SESSION_HEADER];
+    const sessionId = typeof raw === 'string' ? raw : null;
+    void serveSlotConfig(response, slotConfig[1], sessionId);
+    return;
+  }
+
   // Named, so a typo'd path in a client says what it asked for rather than
   // producing an empty object three files away. Same discipline as the asset
   // loader's unknown-id error on the client side.
   sendJson(response, 404, {
     error: `no route for ${request.method ?? '?'} ${path}`,
-    routes: ['POST /session/open', 'GET /games'],
+    routes: ['POST /session/open', 'GET /games', 'GET /slot/:gameId/config'],
   });
 });
 
@@ -137,9 +186,45 @@ async function openSession(response: ServerResponse): Promise<void> {
   }
 }
 
+/**
+ * Answer `GET /slot/:gameId/config`.
+ *
+ * FOUR LINES, and that is the measure of whether the seam is in the right
+ * place: everything that could be decided differently lives in
+ * `slot/configProxy.ts`, and everything here is about a socket.
+ *
+ * The `catch` is the same shape as `/session/open`'s and exists for the same
+ * reason: letting an exception escape drops the socket, which looks to a client
+ * exactly like the network failing — a different problem with a different fix.
+ * Note that a slot service being DOWN does not come through here; the proxy
+ * handles that one itself and says so in a sentence, because it is the failure
+ * that actually happens.
+ */
+async function serveSlotConfig(
+  response: ServerResponse,
+  gameId: string,
+  sessionId: string | null,
+): Promise<void> {
+  try {
+    const result = await proxySlotConfig({ gameId, sessionId }, storage);
+    sendJson(response, result.status, result.body);
+  } catch (error) {
+    console.error('[platform] /slot/:gameId/config failed:', error);
+    sendJson(response, 500, { error: 'could not assemble the slot config' });
+  }
+}
+
 server.listen(PORT, () => {
   console.log(`[platform] listening on http://localhost:${String(PORT)}`);
   console.log(`[platform] catalog: ${String(CATALOG.length)} game(s) — ${CATALOG.map((g) => g.id).join(', ')}`);
   console.log(`[platform] starting bankroll: ${STARTING_BANKROLL.toLocaleString('en-US')} coins`);
-  console.log(`[platform] cors allows: ${ALLOWED_ORIGINS.join(', ')}`);
+  console.log(`[platform] cors allows: ${ALLOWED_ORIGINS.join(', ')} (+ ${SESSION_HEADER} header)`);
+  // THE COUNT, NOT THE ADDRESSES. See `catalog/slotServices.ts` — the whole
+  // point of proxying is that a slot service's address is not public, and a
+  // startup banner is a public place. The number is enough to catch a
+  // SLOT_SERVICES that parsed to nothing.
+  console.log(
+    `[platform] slot services configured: ${String(slotServiceCount())} ` +
+      '(addresses deliberately not printed)',
+  );
 });

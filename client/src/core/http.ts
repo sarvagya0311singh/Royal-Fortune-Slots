@@ -5,6 +5,24 @@
 // transport with a socket — at which point this file is what gets a sibling,
 // not what gets rewritten, because nothing above it knows it is HTTP.
 //
+// STEP 12 ADDED ONE OPTIONAL PARAMETER: `headers`. `GET /slot/:id/config` is
+// the first request in the client that has to say WHO is asking — it returns a
+// balance, which belongs to one player — and the session id travels in
+// `X-Session-Id`. Two things follow, and both are deliberate:
+//
+//   • THE PARAMETER IS OPTIONAL AND THIS FILE ADDS NOTHING BY DEFAULT. It does
+//     not reach into `core/session.ts` and attach the session id to every
+//     request, which was the obvious-looking alternative. A transport that
+//     silently authenticates makes it impossible to tell, by reading a caller,
+//     whether a route is per-player or public — and `/games` genuinely is
+//     public. The caller that needs identity says so.
+//   • THE HEADER IS NOT SAFELISTED, so the browser PREFLIGHTS it: an `OPTIONS`
+//     goes first and the GET is not sent at all unless the platform's
+//     `Access-Control-Allow-Headers` names it. That is a real cost — one extra
+//     round trip per game entry — and it is measured in step 12's doc rather
+//     than assumed. The alternative, a query parameter, needs no preflight and
+//     writes the session id into every access log forever.
+//
 // It names NO ROUTE. Callers name routes; this file only knows how to ask.
 // That is what lets `core/session.ts` (site-wide) and `lobby/catalog.ts`
 // (lobby-only) live in different places without duplicating the base URL or
@@ -45,18 +63,25 @@ const PLATFORM_URL: string = import.meta.env.VITE_PLATFORM_URL ?? 'http://localh
  * one a bare `TypeError: Failed to fetch` explains worst, so it names the URL
  * and says what to start.
  */
-export async function requestJson<T>(path: string, method: 'GET' | 'POST' = 'GET'): Promise<T> {
+export async function requestJson<T>(
+  path: string,
+  method: 'GET' | 'POST' = 'GET',
+  headers?: Readonly<Record<string, string>>,
+): Promise<T> {
   const url = `${PLATFORM_URL}${path}`;
 
   let response: Response;
   try {
-    response = await fetch(url, { method });
+    response = await fetch(url, { method, headers });
   } catch (cause) {
     throw new Error(
       `platform: could not reach ${url}. Is the platform service running?\n` +
         '  pnpm --filter @rfs/platform start\n' +
         'A CORS rejection also lands here and looks identical — if the service ' +
-        'IS running, check that its ALLOWED_ORIGINS covers this page’s origin.',
+        'IS running, check that its ALLOWED_ORIGINS covers this page’s origin, ' +
+        'and that every header this request sends is in its ' +
+        'Access-Control-Allow-Headers (a FAILED PREFLIGHT rejects the request ' +
+        'before the service ever sees it, and reports exactly this way).',
       { cause },
     );
   }

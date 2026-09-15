@@ -1,0 +1,278 @@
+// services/platform/src/slot/configProxy.ts — THE PROXY. `B → P → S` made real.
+//
+// Today: `GET /slot/:gameId/config` — identify the caller, call that game's
+// slot service, add `balance` from the caller's wallet, hand back a complete
+// §12.1 `SlotConfig`. Later: `POST /slot/:gameId/spin` is the same shape with a
+// body and a debit (step 14), and at step 25 the browser's half of this becomes
+// a socket frame while THIS half does not change at all — which is most of why
+// the proxy exists.
+//
+// ---------------------------------------------------------------------------
+// WHY THE PLATFORM PROXIES AT ALL — the owner's ruling, recorded at the code.
+// ---------------------------------------------------------------------------
+//
+// Step 11 raised three options for where `balance` is added. The owner chose
+// "the platform proxies and injects", for four reasons:
+//
+//   1. §5's diagram is `B → P → S`. The browser never talks to the slot service.
+//   2. §6.6 says the config arrives in ONE response. A client-side merge of a
+//      definition and a balance would make it two.
+//   3. §5.1 puts the wallet in the platform; §5.2 says the slot service touches
+//      no player data. Only one of the two services can know a balance.
+//   4. DECISIVE: §13 row 25 replaces browser↔platform HTTP with ONE site-wide
+//      WebSocket carrying lobby AND slot traffic. A browser that also talked to
+//      the slot service directly would force either a second socket or a hybrid
+//      at step 25 — which is precisely what one socket was chosen to avoid.
+//
+// So the slot service keeps NO CORS and NO SESSION, exactly as step 11 left it.
+//
+// ---------------------------------------------------------------------------
+// IT IS A SEPARATE FILE FROM `index.ts`, and the seam is the same one the slot
+// service draws: `index.ts` owns the socket (method, path, headers, status
+// codes) and this file owns the DECISION (who is asking, what to ask for, what
+// to say when it goes wrong). It takes a plain object and returns a plain
+// object, so it is testable with no server running and so step 25 can call it
+// from a socket frame instead of from a request without touching a line of it.
+import type { SlotConfig, SlotDefinition } from '@rfs/contracts';
+
+import { slotServiceOrigin } from '../catalog/slotServices.js';
+import type { Storage } from '../storage/index.js';
+
+/** What the transport has already extracted. No headers, no socket, no Node. */
+export interface ConfigProxyRequest {
+  readonly gameId: string;
+  /** Exactly what arrived in the session header, or null if the header was absent. */
+  readonly sessionId: string | null;
+}
+
+/** What to send. The caller decides how it travels. */
+export interface ConfigProxyResult {
+  readonly status: number;
+  readonly body: unknown;
+}
+
+/**
+ * The header the session id travels in.
+ *
+ * EXPORTED, because `index.ts` must name the same string in the CORS
+ * `Access-Control-Allow-Headers` list and the client must send it. Two
+ * spellings of one header is a bug that shows up only in the browser, only
+ * after a preflight, and looks like "CORS is broken" rather than like a typo.
+ *
+ * WHY A HEADER RATHER THAN A QUERY PARAMETER, with its cost stated:
+ *
+ *   • A query parameter (`?session=…`) needs NO CORS change — it is part of the
+ *     URL, so the request stays "simple" and the browser does not preflight. It
+ *     costs one round trip less on every entry. And it puts the session id,
+ *     which is the bearer credential for a wallet, into every access log, every
+ *     browser history entry, every `Referer` header and every screenshot of a
+ *     terminal. Those logs outlive the session.
+ *   • A header keeps it out of all of those. It costs a PREFLIGHT: `X-Session-Id`
+ *     is not one of the four CORS-safelisted request headers, so the browser
+ *     sends `OPTIONS` first and will not send the GET at all unless the reply
+ *     lists the header in `Access-Control-Allow-Headers`. That is one extra
+ *     round trip, once per entry — MEASURED in step 12's doc rather than
+ *     assumed, because "the preflight passes" is exactly the kind of thing that
+ *     is true on localhost and false behind a proxy.
+ *
+ * Chosen: the header. The round trip is paid once per game entry, on a boot
+ * that already waits on a code chunk and an asset pack; the log exposure would
+ * be permanent and retroactive.
+ */
+export const SESSION_HEADER = 'x-session-id';
+
+/**
+ * Assemble the §12.1 `SlotConfig` for one player entering one game.
+ *
+ * FIVE OUTCOMES, FIVE DIFFERENT MESSAGES, and the separation is the point.
+ * Step 06 established that an error box naming the wrong cause is worse than
+ * one naming none; this is the same rule one layer down, where the caller is a
+ * browser rather than a person. "That game does not exist" and "the slot
+ * service did not answer" are the two that get confused, and they have
+ * completely different fixes — add a catalog entry, versus start a process.
+ *
+ * NO RETRY, and NO FALLBACK BALANCE. Recovery is step 23 and a smaller version
+ * of it written here is the thing that step would have to unpick. A guessed
+ * balance is worse than an error: §7.5's whole argument is that the number on
+ * screen is a prediction that a SERVER MESSAGE overwrites, and a server message
+ * carrying a guess is the one thing that rule cannot survive.
+ */
+export async function proxySlotConfig(
+  request: ConfigProxyRequest,
+  storage: Storage,
+): Promise<ConfigProxyResult> {
+  // -- 1. WHO IS ASKING ----------------------------------------------------
+  //
+  // THE FIRST REQUEST IN THIS PROJECT THAT HAS TO KNOW. `/games` is the same
+  // for everybody and `/session/open` creates the thing it answers about; this
+  // one returns one player's balance, so an anonymous default is not a
+  // degraded answer, it is a wrong one.
+  if (request.sessionId === null || request.sessionId === '') {
+    return {
+      status: 401,
+      body: {
+        error: `no session: this request carried no ${SESSION_HEADER} header`,
+        hint:
+          'GET /slot/:gameId/config returns a balance, which belongs to one player. ' +
+          'Open a session first (POST /session/open) and send its sessionId in the ' +
+          `${SESSION_HEADER} header.`,
+      },
+    };
+  }
+
+  const session = await storage.sessions.find(request.sessionId);
+  if (session === undefined) {
+    return {
+      status: 401,
+      body: {
+        // The id is echoed back deliberately. It is opaque to the client, so
+        // "the one I sent" is the only way the client can tell a typo'd header
+        // from a session this service has forgotten — which after a platform
+        // restart is EVERY session, because part 1 persists nothing (§9.4).
+        error: `unknown session '${request.sessionId}'`,
+        hint:
+          'This platform has no record of that session. Part 1 keeps sessions in memory ' +
+          '(§9.4), so restarting the platform service forgets every one of them — reload ' +
+          'the page to open a new one.',
+      },
+    };
+  }
+
+  // -- 2. WHERE THAT GAME'S SERVICE IS -------------------------------------
+  //
+  // Before the wallet read, because "that game does not exist" is a fact about
+  // the request and should not depend on the caller's wallet being findable.
+  const origin = slotServiceOrigin(request.gameId);
+  if (origin === undefined) {
+    return {
+      status: 404,
+      body: {
+        error: `no such game '${request.gameId}'`,
+        hint:
+          'This platform knows of no slot service for that id. Check GET /games for the ' +
+          'ids it does serve. NOTE: this is NOT "the slot service is down" — nothing was ' +
+          'called, because there was no address to call.',
+      },
+    };
+  }
+
+  // -- 3. THE DEFINITION, FROM THE SLOT SERVICE ----------------------------
+  //
+  // THE PATH IS NOT REWRITTEN. The platform exposes `/slot/:id/config` and the
+  // slot service answers `/slot/:id/config` — step 11 chose that deliberately,
+  // on the grounds that a proxy that rewrites paths is a proxy that can rewrite
+  // them wrongly. The line below is the whole of the "rewriting": an origin is
+  // prepended, and nothing is edited.
+  const upstream = `${origin}/slot/${request.gameId}/config`;
+
+  let response: Response;
+  try {
+    response = await fetch(upstream);
+  } catch (cause) {
+    // IT IS A SECOND PROCESS AND IT WILL BE DOWN. This is the failure that
+    // actually happens in development, and the one most easily mistaken for a
+    // missing game, so it names the process and the command that starts it.
+    console.error(`[platform] slot service unreachable at ${upstream}:`, cause);
+    return {
+      status: 502,
+      body: {
+        error: `the slot service for '${request.gameId}' did not answer`,
+        hint:
+          `Nothing answered at ${upstream}. The game EXISTS — this platform has an address ` +
+          'for it — but the process serving it is not running. Start it with `pnpm slot`. ' +
+          'There is no retry (step 23) and no cached copy of the maths.',
+      },
+    };
+  }
+
+  if (!response.ok) {
+    const detail = await response.text();
+    console.error(
+      `[platform] slot service ${upstream} returned HTTP ${String(response.status)}: ${detail}`,
+    );
+    return {
+      status: 502,
+      body: {
+        error: `the slot service for '${request.gameId}' refused the request`,
+        // The upstream body verbatim. Step 11's slot service answers a misroute
+        // with "this service serves 'dragon-run', not 'tiger-gold'", which is
+        // the sentence that diagnoses a wrong SLOT_SERVICES entry — summarising
+        // it away would throw out the only useful fact in the failure.
+        upstream: { status: response.status, body: detail },
+        hint: `Asked ${upstream}. That address comes from this platform's slot-service config.`,
+      },
+    };
+  }
+
+  let definition: SlotDefinition;
+  try {
+    definition = (await response.json()) as SlotDefinition;
+  } catch (cause) {
+    console.error(`[platform] slot service ${upstream} returned non-JSON:`, cause);
+    return {
+      status: 502,
+      body: {
+        error: `the slot service for '${request.gameId}' answered with something that is not JSON`,
+        hint: `Asked ${upstream}.`,
+      },
+    };
+  }
+
+  // A 200 with the wrong body is the failure that gets blamed on the client,
+  // because the client is where the missing field is finally noticed. One
+  // field is enough to tell "a slot service answered" from "something else is
+  // listening on that port" — and `gameId` is the one that also catches a
+  // SLOT_SERVICES entry pointing at the wrong game's service.
+  if (typeof definition !== 'object' || typeof definition.gameId !== 'string') {
+    return {
+      status: 502,
+      body: {
+        error: `the slot service for '${request.gameId}' answered with no gameId`,
+        hint:
+          `Asked ${upstream} and got JSON that is not a SlotDefinition (§12.1). ` +
+          'Something other than a slot service may be listening on that address.',
+      },
+    };
+  }
+  if (definition.gameId !== request.gameId) {
+    return {
+      status: 502,
+      body: {
+        error: `the slot service for '${request.gameId}' serves '${definition.gameId}' instead`,
+        hint:
+          `Asked ${upstream}. This platform's address for '${request.gameId}' points at a ` +
+          "different game's service — serving its maths under this id would be worse than " +
+          'refusing, because the client would render the wrong machine and never know.',
+      },
+    };
+  }
+
+  // -- 4. THE ONE FIELD THE SLOT SERVICE CANNOT KNOW -----------------------
+  //
+  // Read AFTER the upstream call, not before, so the number is as fresh as the
+  // response it travels in. §5.1 and §9.4: the wallet lives here, and this is
+  // the only line in the assembly that touches player data.
+  const balance = await storage.wallets.balance(session.id);
+  if (balance === undefined) {
+    // A session with no wallet is a state `POST /session/open` is written to
+    // make impossible (it seeds the wallet in the same call). Reaching here
+    // means that invariant broke, which is a defect in this service and not
+    // something the caller did — hence 500, and hence no advice.
+    console.error(`[platform] session ${session.id} has no wallet — /session/open's invariant broke`);
+    return {
+      status: 500,
+      body: { error: 'that session has no wallet' },
+    };
+  }
+
+  // EVERY FIELD FROM THE DEFINITION, PLUS ONE. The spread is safe here and
+  // nowhere else in this file: `definition` is what the slot service chose to
+  // put on the wire, already projected field by field on its side (step 11), so
+  // spreading it forwards exactly what it published. `schemaVersion` is NOT
+  // re-stamped with this service's constant — it is the SLOT service's claim
+  // about the shape of the maths it just sent, and overwriting it would hide a
+  // version skew between the two services behind a platform that always agrees
+  // with itself.
+  const config: SlotConfig = { ...definition, balance };
+  return { status: 200, body: config };
+}

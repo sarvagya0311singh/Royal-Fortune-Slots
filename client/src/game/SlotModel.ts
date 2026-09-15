@@ -1,0 +1,324 @@
+// client/src/game/SlotModel.ts — WHERE THE CLIENT PARKS THE MACHINE. Step 12.
+//
+// §6.6: "the slot service sends the whole machine config in one response …
+// The client parks it in a `SlotModel`, uses it while playing, and destroys it
+// on exit."
+//
+// Today: it holds one `SlotConfig` and hands it back, and it keeps the
+// accounting that makes "nothing survives" a MEASUREMENT rather than a claim.
+// Later: step 13 reads `grid` and `reelset.base` to draw the static grid, step
+// 15's `SpinSource` reads `betLevels[defaultLevel]`, step 19 reads `paylines`
+// to place an overlay, and step 22 reads the bet ladder. Every one of those is
+// a READ of a field that already exists; none of them is a new method here.
+//
+// ---------------------------------------------------------------------------
+// WHY THERE IS A CLASS AT ALL, AND NOT JUST THE PAYLOAD IN A VARIABLE.
+// ---------------------------------------------------------------------------
+//
+// Two things, and neither is "so it has methods":
+//
+//   1. **THERE IS SOMETHING TO DESTROY.** §6.6's sentence has three verbs and
+//      the third is the one with teeth. A payload in a field is released when
+//      the screen is, which is true and unobservable; a model with a `destroy`
+//      is a place where "the maths is gone" becomes a line of code that either
+//      ran or did not.
+//   2. **A DESTROYED MODEL ANSWERS LOUDLY.** After `destroy()` the config is
+//      null and every reader throws by name. The alternative — a stale model
+//      that keeps answering — is the exact failure this step is graded on, and
+//      it would be invisible: the reels would draw from the previous entry's
+//      maths and look perfectly fine.
+//
+// IT IS UNDER `game/` and it is STATICALLY IMPORTED by `GameScreen`, so it is
+// in the LOBBY'S BUNDLE. That is deliberate and it is a cost worth naming.
+// `GameScreen` is statically imported by `main.ts`, so anything it names at the
+// top of the file ships with the lobby — which is why `GameScene` is behind a
+// dynamic import and `TopBarPixiView` is named two files further in. This file
+// is different in the one way that matters: IT CONTAINS NO PIXI. It imports a
+// TYPE from `@rfs/contracts` and nothing else, so the edge it adds to the
+// lobby's bundle is this file's own bytes and no library at all. §6.1's promise
+// is about the ENGINE ("a visitor who never opens a game downloads no game
+// engine"), and it is untouched — measured in step 12's doc, where `/` still
+// fetches no renderer chunk.
+//
+// The alternative was to put it behind the dynamic import too. It was rejected
+// because it would defeat the thing the step is actually about: the config
+// fetch must START WITH the chunk and the pack, not after one of them, and a
+// model that can only be reached once a chunk has landed makes its own fetch
+// wait for that chunk.
+//
+// NO MATHS IS DONE HERE, EVER (§12.3). This file holds a paytable and never
+// reads one. The client does not evaluate; step 19's acceptance test is that
+// deleting every paytable import from the presentation folder breaks nothing,
+// and the way that stays true is that the only thing this class does with the
+// numbers is hand them to whoever asks.
+import type { SlotConfig } from '@rfs/contracts';
+
+// ---------------------------------------------------------------------------
+// THE ACCOUNTING — the operational definition of "nothing survives".
+// ---------------------------------------------------------------------------
+//
+// §13 row 12's done-when is "enter and leave ten times; nothing survives,
+// nothing leaks", and this project has already caught FOUR checks that could
+// not fail: the `getbbox()` identity test, the cleared-framebuffer hash, the
+// audit comparing art to itself, and a listener counter a no-op could drive
+// negative. So the definition is written down first, with what each half can
+// and cannot prove:
+//
+//   CREATED / DESTROYED / LIVE.  `live = created − destroyed`, and it must read
+//     0 on the lobby and 1 inside a game. IT CAN FAIL: deleting the `destroy()`
+//     call in `GameScreen#teardown` drives it to 10 over ten laps, which is
+//     measured in the step doc BEFORE the passing run, because a counter whose
+//     sensitivity is untested is the fifth entry on that list.
+//     WHAT IT PROVES: nothing deliberately holds a model after leaving.
+//     WHAT IT DOES NOT PROVE: that the object was reclaimed. It is bookkeeping
+//     this file does about itself, and a leak through a reference this file
+//     never hears about (a closure, a listener, a debug handle someone kept)
+//     would not move it.
+//
+//   COLLECTED.  A `FinalizationRegistry` counts models the garbage collector
+//     has actually reclaimed. IT IS ASYMMETRIC AND THE ASYMMETRY IS THE POINT:
+//     a rising count is TRUSTWORTHY — the engine only calls back for an object
+//     it really did collect — while a zero is worth NOTHING, because the spec
+//     never promises a callback at all, GC timing is the engine's business, and
+//     "not collected" and "not collected YET" are indistinguishable from here.
+//     So it is reported as evidence when it moves and never as a failure when
+//     it does not, and the step doc says which of the two happened.
+//
+//   THE CONFIG IS DROPPED, NOT MERELY UNREFERENCED.  `destroy()` nulls the
+//     payload, so a stale handle answers "destroyed" instead of handing back a
+//     paytable. IT CAN FAIL: leaving the field set makes the old model keep
+//     serving the old maths, which is measured in the step doc too.
+//
+//   THE FETCH IS PER ENTRY.  `slotConfigFetchCount` (in `slotConfig.ts`) rises
+//     by exactly one per entry. A module-level cache would pass every counter
+//     above and fail this one — which is why the step's own §4 check restarts
+//     the slot service with a changed paytable and re-enters WITHOUT reloading
+//     the page.
+
+let created = 0;
+let destroyedCount = 0;
+let collected = 0;
+
+/**
+ * One line per model, kept after the model itself is gone.
+ *
+ * PLAIN DATA ONLY — numbers, strings and booleans. It must not hold a
+ * `SlotModel`, because a log that keeps what it logs is the leak it was built
+ * to detect. That is not a style preference: this array is exactly the shape of
+ * mistake that would make every counter above read correctly while nothing was
+ * ever freed.
+ *
+ * Bounded at twenty so ten laps fit twice over and an overnight browser tab
+ * does not grow a list.
+ */
+const LOG: SlotModelRecord[] = [];
+const LOG_LIMIT = 20;
+
+/** What the debug handle reports about one model, alive or dead. */
+export interface SlotModelRecord {
+  /** 1, 2, 3 … in creation order. The nth model this page load ever made. */
+  readonly serial: number;
+  readonly gameId: string;
+  /** Where the config came from, for the debug handle. A URL, not a decision. */
+  readonly source: string;
+  /** `performance.now()` at construction, rounded to a millisecond. */
+  readonly createdAt: number;
+  /** `performance.now()` at `destroy()`, or null while alive. */
+  readonly destroyedAt: number | null;
+  /** The balance the config arrived with. §7.5's second overwriting message. */
+  readonly balance: number;
+  /**
+   * A FINGERPRINT OF THE MATHS, NOT THE MATHS. Enough to see that a re-fetch
+   * picked up an edit — the §4 check changes `PIC1`'s five-of-a-kind and reads
+   * it here — and not so much that a debug handle becomes a way to print the
+   * paytable into a console log.
+   */
+  readonly fingerprint: string;
+}
+
+/**
+ * The garbage collector's own answer, when it feels like giving one.
+ *
+ * `FinalizationRegistry` is guarded rather than assumed: it is in every browser
+ * this project targets, but a missing one must degrade to "no evidence" rather
+ * than to a crash, and writing that explicitly is cheaper than discovering it
+ * in a browser nobody tested.
+ */
+const FINALIZED: FinalizationRegistry<number> | null =
+  typeof FinalizationRegistry === 'function'
+    ? new FinalizationRegistry<number>(() => {
+        collected += 1;
+      })
+    : null;
+
+/** What the debug handle reads. See the accounting block above for the limits. */
+export interface SlotModelStats {
+  readonly created: number;
+  readonly destroyed: number;
+  /** created − destroyed. 0 on the lobby, 1 inside a game. */
+  readonly live: number;
+  /** Trustworthy when it rises; meaningless when it does not. */
+  readonly collected: number;
+  /** Every model this page load has made, oldest first, capped at twenty. */
+  readonly log: readonly SlotModelRecord[];
+}
+
+export function slotModelStats(): SlotModelStats {
+  return {
+    created,
+    destroyed: destroyedCount,
+    live: created - destroyedCount,
+    collected,
+    log: [...LOG],
+  };
+}
+
+/**
+ * The machine, for as long as the player is in it.
+ *
+ * Constructed by `GameScreen#boot` when the config lands, destroyed by
+ * `GameScreen#teardown`. NOTHING ELSE MAY CONSTRUCT ONE — not because a rule
+ * says so, but because whoever constructs one must destroy it, and the screen
+ * is the only thing in the client with a lifetime that matches.
+ */
+export class SlotModel {
+  readonly #serial: number;
+  readonly #source: string;
+  readonly #createdAt: number;
+  readonly #fingerprint: string;
+  readonly #gameId: string;
+  /** Kept as its own field so a record can be built after `#config` is null. */
+  readonly #balance: number;
+
+  /**
+   * The payload, or null once destroyed.
+   *
+   * NULLED RATHER THAN LEFT IN PLACE, which is what makes a stale reference
+   * fail loudly instead of quietly answering with the previous entry's maths.
+   */
+  #config: SlotConfig | null;
+
+  #destroyedAt: number | null = null;
+
+  constructor(config: SlotConfig, source: string) {
+    created += 1;
+    this.#serial = created;
+    this.#source = source;
+    this.#config = config;
+    this.#gameId = config.gameId;
+    this.#balance = config.balance;
+    this.#createdAt = Math.round(performance.now());
+    this.#fingerprint = fingerprintOf(config);
+
+    LOG.push(this.#record());
+    if (LOG.length > LOG_LIMIT) LOG.shift();
+
+    // Registered with the SERIAL, never with the model — a registry holding a
+    // strong reference to what it watches is a registry that guarantees the
+    // thing is never collected.
+    FINALIZED?.register(this, this.#serial);
+  }
+
+  /** True once `destroy()` has run. Safe to read forever. */
+  get destroyed(): boolean {
+    return this.#config === null;
+  }
+
+  /**
+   * The whole §12.1 payload.
+   *
+   * THROWS AFTER `destroy()`, by name and with the serial. A getter returning
+   * null would push the failure to the caller's next property access, three
+   * frames away from the mistake, and step 13 is about to add several callers.
+   */
+  get config(): SlotConfig {
+    if (this.#config === null) {
+      throw new Error(
+        `SlotModel #${String(this.#serial)} ('${this.#gameId}') was destroyed and is being ` +
+          'read anyway. A screen kept a reference past its own teardown — the config it ' +
+          'held belongs to a game the player has left (§6.6).',
+      );
+    }
+    return this.#config;
+  }
+
+  /**
+   * Readable whether alive or destroyed — which is the point of it.
+   *
+   * `config` throws after teardown because a READER must not get stale maths;
+   * this is the debug handle's view and must keep working precisely so the
+   * owner can ask "when did it go?" after it has gone.
+   */
+  record(): SlotModelRecord {
+    return this.#record();
+  }
+
+  /**
+   * Let the maths go.
+   *
+   * IDEMPOTENT. A double teardown is reachable — the router can tear down a
+   * screen whose `#boot` continuation is also unwinding — and the discipline is
+   * the same one `TopBarViewHost.detach` follows and the same one §10.2 sets
+   * for an illegal event: ignored, not thrown. Counting it twice would corrupt
+   * the one number the step is graded on.
+   */
+  destroy(): void {
+    if (this.#config === null) return;
+    this.#config = null;
+    this.#destroyedAt = Math.round(performance.now());
+    destroyedCount += 1;
+
+    // The log entry for THIS model, replaced in place so `destroyedAt` is
+    // filled in. Found by index rather than by mutating the pushed object,
+    // because every record is frozen-by-convention plain data.
+    const at = LOG.findIndex((r) => r.serial === this.#serial);
+    if (at !== -1) LOG[at] = this.#record();
+  }
+
+  #record(): SlotModelRecord {
+    return {
+      serial: this.#serial,
+      gameId: this.#gameId,
+      source: this.#source,
+      createdAt: this.#createdAt,
+      destroyedAt: this.#destroyedAt,
+      balance: this.#balance,
+      fingerprint: this.#fingerprint,
+    };
+  }
+}
+
+/**
+ * A short, human-comparable summary of the maths this config carries.
+ *
+ * NOT A HASH OF THE WHOLE PAYLOAD, deliberately. The re-fetch check in step
+ * 12's §4 needs to see that ONE edited number arrived, and a hex digest would
+ * say "different" without saying which number is now what — the difference
+ * between a test that passes and a test the owner can read. It is also small
+ * enough to print, which a full config is not.
+ *
+ * IT NAMES NO SYMBOL AND NO GAME. The first draft quoted `paytable['PIC1']`,
+ * which put one game's symbol id into the generic game screen — and the grep of
+ * the built bundle found it, which is what the grep is for. `client/src/game/`
+ * serves every game, so it may name a FIELD of §12.1 and never a VALUE inside
+ * one; the same rule the kernel follows, one folder out. Everything below is
+ * either a count or a key read out of the payload at runtime.
+ *
+ * It reports shapes plus the FIRST paytable row, whatever that turns out to be.
+ * Which row is first is the server's business — step 11 recorded that V8 orders
+ * integer-like keys ahead of the rest, so for Dragon Run it is `"9"` and not
+ * `PIC1` — and this file neither knows nor cares.
+ */
+function fingerprintOf(config: SlotConfig): string {
+  const sets = Object.keys(config.reelset).join('+');
+  const firstSet = Object.keys(config.reelset)[0];
+  const firstSymbol = config.reelset[firstSet]?.[0]?.[0] ?? '?';
+  const firstRow = Object.keys(config.paytable)[0] ?? '?';
+  const row = config.paytable[firstRow];
+  const fiveOfAKind = row === undefined ? '?' : String(row[String(config.grid.reels)]);
+  return (
+    `${String(config.grid.reels)}x${String(config.grid.rows)} · ${sets} · ` +
+    `${String(config.paylines.length)} lines · ${String(config.symbols.length)} symbols · ` +
+    `${firstSet}[0][0]=${firstSymbol} · paytable.${firstRow}x${String(config.grid.reels)}=${fiveOfAKind}`
+  );
+}
