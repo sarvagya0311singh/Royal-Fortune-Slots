@@ -1,7 +1,8 @@
 // services/platform/src/storage/InMemoryRepository.ts — the step 04
 // implementation, and the one step 28 replaces.
 //
-// Today: two Maps. Everything is lost when the process restarts, and that is
+// Today: three Maps (sessions, wallets and — since step 14 — rounds).
+// Everything is lost when the process restarts, and that is
 // correct for part 1 — ARCHITECTURE §9.4 gives every session a fresh bankroll
 // and nothing is supposed to survive. Later: step 28 writes a database class
 // against the same interfaces and deletes nothing here except the line in
@@ -11,7 +12,18 @@
 // `index.ts` at the service root — only `storage/index.ts`, which hands back
 // the interface type. That constraint is the whole value of the exercise, so
 // step 04 checks it with a grep rather than trusting it.
-import type { Coins, Session, SessionRepository, Storage, WalletRepository } from './Repository.js';
+import type {
+  Coins,
+  NewRound,
+  RoundRecord,
+  RoundRepository,
+  RoundReservation,
+  RoundSettlement,
+  Session,
+  SessionRepository,
+  Storage,
+  WalletRepository,
+} from './Repository.js';
 
 class InMemorySessionRepository implements SessionRepository {
   readonly #sessions = new Map<string, Session>();
@@ -73,10 +85,118 @@ class InMemoryWalletRepository implements WalletRepository {
   }
 }
 
+class InMemoryRoundRepository implements RoundRepository {
+  /**
+   * Keyed by session AND client id. See `RoundRepository`'s note and
+   * `SpinRequest.clientRoundId`: the id is the client's, so it is unique only
+   * within the session that chose it.
+   */
+  readonly #rounds = new Map<string, RoundRecord>();
+
+  /**
+   * `\u0000` as the separator, not `:` or `|`.
+   *
+   * A session id is a UUID and a `clientRoundId` is whatever the client sent —
+   * an arbitrary string. With a printable separator, a client could send
+   * `clientRoundId = "x|" + someoneElsesSessionId + "|y"` and land on a key that
+   * a different (session, id) pair also produces. A NUL byte cannot appear in a
+   * JSON string that survived `JSON.parse` as a plain key here... and rather
+   * than rely on that, the spin proxy REJECTS a clientRoundId containing one.
+   * Two guards, because a key collision between two players is a wallet bug that
+   * would look like a race.
+   */
+  static #key(sessionId: string, clientRoundId: string): string {
+    return `${sessionId}\u0000${clientRoundId}`;
+  }
+
+  /**
+   * THE TEST-AND-SET. `get` and `set` with **no `await` between them**, so no
+   * other task can run in the gap — because in this implementation there is no
+   * gap. The method is not `async`; it returns an already-resolved promise, so
+   * the decision is taken synchronously by the time the caller has a promise at
+   * all.
+   *
+   * That is what makes the interface's guarantee real here. Behind a database it
+   * becomes `INSERT … ON CONFLICT DO NOTHING RETURNING *`, which is the same
+   * guarantee bought a different way.
+   */
+  reserve(round: NewRound): Promise<RoundReservation> {
+    const key = InMemoryRoundRepository.#key(round.sessionId, round.clientRoundId);
+    const existing = this.#rounds.get(key);
+    if (existing !== undefined) {
+      return Promise.resolve({ created: false, round: existing });
+    }
+    const record: RoundRecord = {
+      ...round,
+      state: 'OPEN',
+      openedAt: Date.now(),
+      settledAt: null,
+      totalBet: null,
+      seed: null,
+      result: null,
+    };
+    this.#rounds.set(key, record);
+    return Promise.resolve({ created: true, round: record });
+  }
+
+  find(sessionId: string, clientRoundId: string): Promise<RoundRecord | undefined> {
+    return Promise.resolve(this.#rounds.get(InMemoryRoundRepository.#key(sessionId, clientRoundId)));
+  }
+
+  settle(
+    sessionId: string,
+    clientRoundId: string,
+    settlement: RoundSettlement,
+  ): Promise<RoundRecord> {
+    const key = InMemoryRoundRepository.#key(sessionId, clientRoundId);
+    const existing = this.#rounds.get(key);
+    // Both throws below are programmer errors, not player-reachable conditions —
+    // the same standard the wallet's `#move` sets. Settling a round nobody
+    // reserved, or settling one twice, means the spin proxy's ordering broke,
+    // and a repository that quietly accepted either would hide the one bug that
+    // costs money.
+    if (existing === undefined) {
+      throw new Error(`rounds: no OPEN round '${clientRoundId}' for session '${sessionId}'.`);
+    }
+    if (existing.state !== 'OPEN') {
+      throw new Error(
+        `rounds: round '${clientRoundId}' is already ${existing.state}; §7.4 is OPEN → SETTLED, once.`,
+      );
+    }
+    const settled: RoundRecord = {
+      ...existing,
+      state: 'SETTLED',
+      settledAt: Date.now(),
+      totalBet: settlement.totalBet,
+      seed: settlement.seed,
+      result: settlement.result,
+    };
+    this.#rounds.set(key, settled);
+    return Promise.resolve(settled);
+  }
+
+  release(sessionId: string, clientRoundId: string): Promise<void> {
+    const key = InMemoryRoundRepository.#key(sessionId, clientRoundId);
+    const existing = this.#rounds.get(key);
+    if (existing !== undefined && existing.state !== 'OPEN') {
+      // A settled round is a fact. Nothing may delete one, and a caller that
+      // tries has confused "this request failed" with "this round did not
+      // happen" — which is precisely the confusion §7.5 is about.
+      throw new Error(
+        `rounds: refusing to release round '${clientRoundId}', which is ${existing.state}. ` +
+          'Only a round that never reached the maths may be released.',
+      );
+    }
+    this.#rounds.delete(key);
+    return Promise.resolve();
+  }
+}
+
 /** Not exported past `storage/index.ts`. See that file. */
 export function createInMemoryStorage(): Storage {
   return {
     sessions: new InMemorySessionRepository(),
     wallets: new InMemoryWalletRepository(),
+    rounds: new InMemoryRoundRepository(),
   };
 }

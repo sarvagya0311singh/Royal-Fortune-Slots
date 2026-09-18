@@ -1,6 +1,8 @@
 // services/platform/src/storage/index.ts — the ONLY door into storage.
 //
-// Today: hands back the in-memory implementation, typed as the interface.
+// Today: hands back the in-memory implementation, typed as the interface —
+// three repositories since step 14, and the file did not change shape to gain
+// the third, which was the point of writing it this way at step 04.
 // Later: step 28 changes the one line below to return a database
 // implementation, and nothing else in the service is edited — which is the
 // claim ARCHITECTURE §14 makes and the reason the interface exists at step 04
@@ -18,7 +20,19 @@
 import { createInMemoryStorage } from './InMemoryRepository.js';
 import type { Storage } from './Repository.js';
 
-export type { Coins, Session, SessionRepository, Storage, WalletRepository } from './Repository.js';
+export type {
+  Coins,
+  NewRound,
+  RoundRecord,
+  RoundRepository,
+  RoundReservation,
+  RoundSettlement,
+  RoundState,
+  Session,
+  SessionRepository,
+  Storage,
+  WalletRepository,
+} from './Repository.js';
 
 /**
  * Build the service's storage.

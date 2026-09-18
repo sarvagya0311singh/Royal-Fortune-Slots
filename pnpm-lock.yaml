@@ -41,6 +41,9 @@ importers:
       '@rfs/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
+      '@rfs/math-engine':
+        specifier: workspace:*
+        version: link:../../../packages/math-engine
     devDependencies:
       '@types/node':
         specifier: ^22.10.2

@@ -3,6 +3,12 @@
 // §5.2: "In development it runs as its own process behind a thin HTTP wrapper,
 // so the boundary is real and you can `curl` it directly."
 //
+// STEP 14 GAVE IT A BODY READER and nothing else structural. `POST /spin` is the
+// first request in this project that carries one, so the wrapper learned to
+// collect a stream, cap it and `JSON.parse` it — three facts about sockets, all
+// of which a Lambda adapter would replace with its own. The handler still
+// receives a plain object.
+//
 // THIS FILE IS THE PART THAT GETS DELETED FOR LAMBDA. Everything specific to
 // being a long-running process on a port is here and only here: the port, the
 // socket, the headers, the startup gate, the log lines. `handler.ts` is the
@@ -38,9 +44,9 @@
 // wearing a different hat, and it is raised for the owner in step 11's doc.
 
 import { createServer } from 'node:http';
-import type { ServerResponse } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import { GAME_ID, PORT } from './config.js';
+import { DEBUG_ENABLED, DEBUG_ENV, GAME_ID, PORT } from './config.js';
 import { gateOrExit } from './gate.js';
 
 // ---------------------------------------------------------------------------
@@ -113,16 +119,83 @@ function explainListenFailure(error: NodeJS.ErrnoException): never {
   throw error;
 }
 
+/**
+ * The largest request body this service will read. **A WRAPPER CONCERN.**
+ *
+ * A spin request is about sixty bytes. The cap exists because `request.on
+ * ('data')` with no bound is an unbounded allocation controlled by whoever is
+ * calling — a stream that never ends is a process that dies of memory rather
+ * than of a 413. 64 KB is four orders of magnitude of headroom and still
+ * nothing.
+ *
+ * It is in the WRAPPER and not in `handler.ts` because it is a fact about
+ * sockets, and a Lambda adapter has its own limit and would ignore this one.
+ */
+const MAX_BODY_BYTES = 64 * 1024;
+
+/** Collect a request body, or reject it. Sockets only — no parsing decisions. */
+function readBody(request: IncomingMessage): Promise<string | null> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    request.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        // Destroying rather than merely resolving: a client that is still
+        // sending must be stopped, not politely read to the end.
+        resolve(null);
+        request.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.on('end', () => { resolve(Buffer.concat(chunks).toString('utf8')); });
+    request.on('error', () => { resolve(null); });
+  });
+}
+
 const server = createServer((request, response) => {
   // `request.url` is a path with an optional query string, never an absolute
   // URL, so splitting on '?' is enough and a URL parse would be theatre. Same
   // line, same reason, as the platform service.
   const path = (request.url ?? '/').split('?')[0];
+  const method = request.method ?? 'GET';
 
-  // THE WHOLE OF THE WRAPPER'S JOB, in two lines: map the socket onto the
-  // handler's plain-object request, and map its plain-object response back.
-  const result = handle({ method: request.method ?? 'GET', path });
-  send(response, result.status, result.body);
+  // A GET has no body and reading one would mean awaiting a stream that ends
+  // immediately — an `await` per config request for nothing. The config route
+  // is the hot one on entry, so the fast path stays synchronous, exactly as it
+  // was at step 11.
+  if (method !== 'POST') {
+    const result = handle({ method, path });
+    send(response, result.status, result.body);
+    return;
+  }
+
+  // THE POST PATH. Read, parse, hand over. **The wrapper parses JSON; it does
+  // not validate it** — "is this valid JSON" is a fact about the transport
+  // (a truncated body, a wrong Content-Type), while "is this a spin request" is
+  // a fact about the maths and belongs to `spin.ts`.
+  void readBody(request).then((text) => {
+    if (text === null) {
+      send(response, 413, {
+        error: `request body exceeded ${String(MAX_BODY_BYTES)} bytes, or the connection failed`,
+        hint: 'A spin request is about sixty bytes.',
+      });
+      return;
+    }
+    let body: unknown;
+    try {
+      body = text === '' ? undefined : JSON.parse(text);
+    } catch (error) {
+      send(response, 400, {
+        error: 'the request body is not valid JSON',
+        hint: `${String(error)}. Sent ${String(Buffer.byteLength(text))} bytes.`,
+      });
+      return;
+    }
+    const result = handle({ method, path, body });
+    send(response, result.status, result.body);
+  });
 });
 
 server.on('error', explainListenFailure);
@@ -131,6 +204,22 @@ server.listen(PORT, () => {
   console.log(`[slot:${GAME_ID}] listening on http://localhost:${String(PORT)}`);
   console.log(`[slot:${GAME_ID}] ${LOADED_SUMMARY}`);
   console.log(`[slot:${GAME_ID}] GET /slot/${GAME_ID}/config`);
+  console.log(`[slot:${GAME_ID}] POST /slot/${GAME_ID}/spin`);
+  // THE BANNER SHOUTS WHEN THE GATE IS OPEN. The failure §8.7's gate guards
+  // against is not "somebody turns it on" — that is the point of it — but
+  // "somebody leaves it on", and a process nobody can tell the state of by
+  // looking at its first three lines is exactly how that happens.
+  if (DEBUG_ENABLED) {
+    console.warn(
+      `[slot:${GAME_ID}] *** DEBUG GATE OPEN (${DEBUG_ENV}) — forcedOffsets IS ACCEPTED ***\n` +
+        '  A caller can choose this machine\u2019s reel stops, and five offsets are the entire\n' +
+        '  spin (\u00a78.2). That is a caller who can choose their own payout. Development only.',
+    );
+  } else {
+    console.log(
+      `[slot:${GAME_ID}] debug gate SHUT — forcedOffsets is refused (open it with ${DEBUG_ENV})`,
+    );
+  }
   console.log(
     `[slot:${GAME_ID}] maths read ONCE at load — edit games/${GAME_ID}/math/*.json then RESTART`,
   );

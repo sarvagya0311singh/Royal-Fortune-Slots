@@ -164,3 +164,82 @@ export const LOADED_SUMMARY = [
   `${String(DEFINITION.symbols.length)} symbols`,
   `${String(DEFINITION.betLevels.length)} bet levels`,
 ].join(' · ');
+
+// ===========================================================================
+// WHAT THE EVALUATOR NEEDS AND THE WIRE DOES NOT CARRY (step 14)
+// ===========================================================================
+//
+// `DEFINITION` above is the PAYLOAD — §12.1's projection, deliberately lossy.
+// Step 11 dropped `symbols.json`'s `pays`/`substitutes` flags from it and wrote
+// down why: "the evaluator that DOES need it runs server-side at step 14 and
+// reads symbols.json directly, on this side of the boundary." This is that step,
+// and these two exports are that sentence being cashed. Both are read from the
+// SAME parsed files above — nothing is re-read — so the payload and the
+// evaluator cannot be looking at different maths.
+
+/**
+ * The one symbol that substitutes (§8.3). `"WILD"` in Dragon Run.
+ *
+ * **Read from the data, never typed as a literal.** `@rfs/math-engine`'s
+ * `evaluateSpin` takes `wild` as an argument precisely so that no shared module
+ * names one game's symbol (§4: "any `if` in the kernel naming a game or a
+ * feature is a bug"). Hardcoding `'WILD'` here would move that bug one file
+ * outward rather than removing it, and it would silently diverge the day a game
+ * calls its wild something else.
+ *
+ * It fails at LOAD, not at spin time, if the file does not declare exactly one
+ * substituting symbol: a machine with two wilds or none is not a machine whose
+ * lines can be scored (§8.3 depends on there being exactly one candidate
+ * combination per line), and the same rule is already checked by step 09's
+ * validator — which the startup gate runs before this module is even imported.
+ * The duplication is deliberate: the gate proves the FILES are sane, this proves
+ * the PROJECTION read them the way the gate did.
+ */
+export const WILD: string = (() => {
+  const list = field<{ id: string; pays: boolean; substitutes: boolean }[]>(
+    symbolsFile,
+    'symbols',
+    'symbols.json',
+  );
+  const subs = list.filter((s) => s.substitutes);
+  if (subs.length !== 1) {
+    throw new Error(
+      `slot-service: symbols.json declares ${String(subs.length)} substituting symbols.\n` +
+        '  §8.3 scores a line from the symbol on reel 1 and substitutes exactly one id for it.\n' +
+        '  With none, nothing ever substitutes; with two, a line has more than one reading and\n' +
+        '  ERRATA §6.2 deleted the question of which to pay rather than answering it.',
+    );
+  }
+  return subs[0].id;
+})();
+
+/**
+ * The five strips this service spins, in reel order.
+ *
+ * **IT REFUSES RATHER THAN GUESSES WHEN THERE ARE TWO REELSETS** — the same
+ * ruling `SlotModel.gridAt` took on the client at step 13, for the same reason.
+ * §8.1 keys `reelStrips.json` by set name so that a free-spins reelset later is
+ * a new key; §12.2's `SpinResult` carries `reelStops` and **no set name**. So
+ * the day a second reelset exists, a payload of five offsets stops identifying a
+ * screen, and something has to say which set they index. Picking `base` here
+ * would answer that question silently, in the wrong file, at the wrong step.
+ *
+ * It fails at LOAD for the same reason `WILD` does: a service that cannot decide
+ * which reels it spins should refuse to start, not refuse a player's spin.
+ */
+export const STRIPS: readonly (readonly string[])[] = (() => {
+  const names = Object.keys(DEFINITION.reelset);
+  if (names.length !== 1) {
+    throw new Error(
+      `slot-service: reelStrips.json declares ${String(names.length)} reelsets ` +
+        `(${names.join(', ')}), and a spin has to be rolled on one of them.\n` +
+        '  §12.2’s SpinResult carries reelStops and NO reelset name, so a second set means\n' +
+        '  the payload can no longer say which screen it describes. That is a contract change\n' +
+        '  and a decision for the step that adds free spins — not a default picked here.',
+    );
+  }
+  return DEFINITION.reelset[names[0]];
+})();
+
+/** The grid height, from `config.json`. One name, so `spin.ts` holds no literal 3. */
+export const ROWS: number = DEFINITION.grid.rows;

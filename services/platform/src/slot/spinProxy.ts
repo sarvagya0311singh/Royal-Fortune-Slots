@@ -1,0 +1,605 @@
+// services/platform/src/slot/spinProxy.ts — THE ROUND. §7.4 made real.
+//
+// Today: `POST /slot/:gameId/spin` — identify the caller, RESERVE the round,
+// ask the slot service to roll and score, move the wallet, RECORD the round, and
+// only then answer. Later: at step 25 the browser's half of this becomes a
+// socket frame and this file does not change at all; step 23 builds the client
+// that retries into it.
+//
+// It is `configProxy.ts`'s shape, deliberately unchanged: a plain request object
+// in, a plain `{status, body}` out, no `node:http`, testable with no server
+// running. `/spin` is the second thing this platform proxies and there was no
+// reason for it to look different.
+//
+// ===========================================================================
+// 1 · SETTLING PRECEDES SENDING — the sentence this whole step exists to teach
+// ===========================================================================
+//
+// The round is debited, evaluated, credited and RECORDED **before** the response
+// leaves this process. The argument is three lines long and each one matters:
+//
+//   * **A client can never distinguish a lost REQUEST from a lost REPLY.** Both
+//     are silence in the browser (§7.5). There is no header, no timeout value
+//     and no amount of cleverness that separates them from the outside.
+//   * **If the reply is lost AFTER settling, nothing is lost.** The client
+//     re-sends the same `clientRoundId`, and this file returns the recorded
+//     result. One debit, one roll, one record, two identical replies.
+//   * **If the server sent FIRST and settled after, a crash in between loses
+//     money with no record that anything happened** — and no amount of client
+//     retry can recover it, because the retry would find no round, spin again,
+//     and charge again for a spin the player already paid for. That state is
+//     unrecoverable by construction: the only witness died with the process.
+//
+// The asymmetry is the whole point. Settling first can only ever cost a REPLY,
+// which is retryable. Sending first can cost the LEDGER, which is not.
+//
+// `PLATFORM_CRASH_AFTER_SETTLE=1` puts a `process.exit` at exactly that seam so
+// the claim can be demonstrated rather than believed. See `../config.ts`.
+//
+// ===========================================================================
+// 2 · THE ORDER OF THE MONEY, AND WHERE IT DEPARTS FROM §7.4's DIAGRAM
+// ===========================================================================
+//
+// §7.4's sequence diagram reads: open round · debit bet → `P→S spin { reelset,
+// paytable, paylines, totalBet }` → credit win · settle. **This file cannot do
+// that, and the reason is in the diagram's own label.**
+//
+// That label has the PLATFORM sending the maths and the bet AMOUNT. The platform
+// has neither. §5's other diagram says `M -.->|read at load| S` — the maths is
+// read by the SLOT service, which step 11 built — and `eslint.config.js` denies
+// every `.ts` file in this repository any path into `games/`, so this process
+// physically cannot open `betLevels.json`. A bet LEVEL is an index; what it
+// costs in coins is a fact only the far side holds.
+//
+// So the debit cannot precede the call: the amount to debit is part of the
+// call's ANSWER. The order here is:
+//
+//     reserve OPEN  ->  call the slot service  ->  check balance  ->  debit  ->
+//     credit  ->  SETTLE  ->  send
+//
+// **Everything §7.4 guarantees survives exactly**: the round is opened first, so
+// nothing can happen unrecorded; the wallet is moved and the round is settled
+// before the reply is written. What changes is only the instant the wallet map
+// is touched, and nothing can observe that instant — a crash before the debit
+// leaves an OPEN round and an untouched wallet, which is precisely the state
+// §7.6 calls recoverable.
+//
+// **THE TWO ALTERNATIVES, AND WHY NEITHER WAS TAKEN.** (a) The platform could
+// cache each game's `betLevels` from the config it already proxies. That is a
+// copy of the maths on the wrong side of §5.2, and a stale one the moment the
+// slot service restarts on an edited ladder — a wrong debit that nothing would
+// catch. (b) `SpinSource.join(gameId)` (§7.1) could store the ladder on the
+// session at entry. Same staleness, plus a new failure mode (spin before join)
+// and session state that step 15 has not designed yet. **Raised for the owner
+// rather than settled quietly** — see `docs/steps/14-slot-service-spin.md`.
+//
+// ===========================================================================
+// 3 · THE RACE THE RESERVATION EXISTS FOR
+// ===========================================================================
+//
+// This is broken, and it is the shape everybody writes first:
+//
+// ```ts
+// if (!rounds.has(id)) { await slotService.spin(); rounds.set(id, result) }
+// ```
+//
+// Two concurrent requests both pass `has()` before either reaches `set()`, and
+// both spin and both debit. **Node being single-threaded does not save you** —
+// the `await` IS the yield point, and the second request runs its `has()` while
+// the first is suspended waiting on a socket.
+//
+// Two mechanisms, answering two different questions:
+//
+//   * `rounds.reserve()` — a TEST-AND-SET in the repository, one call, no gap.
+//     It answers *"has this round already happened?"* and it is the one that
+//     survives a restart and (later) a second process.
+//   * `inFlight` below — one promise per key, registered SYNCHRONOUSLY. It
+//     answers *"what should I do while it is happening?"*, and the answer is
+//     "await the same promise", so two simultaneous requests get **the same
+//     object** and therefore byte-identical replies rather than one of them
+//     getting a 409.
+//
+// The in-flight map is not state and is not a source of truth: it is empty on
+// every restart, and losing it costs nothing, because the RECORD is what
+// decides.
+import type {
+  SlotSpinOutcome,
+  SlotSpinRequest,
+  SpinRequest,
+  SpinResult,
+} from '@rfs/contracts';
+import { SCHEMA_VERSION } from '@rfs/contracts';
+
+import { slotServiceOrigin } from '../catalog/slotServices.js';
+import { CRASH_AFTER_SETTLE, CRASH_ENV } from '../config.js';
+import type { Storage } from '../storage/index.js';
+
+/** What the transport has already extracted. No headers, no socket, no Node. */
+export interface SpinProxyRequest {
+  readonly gameId: string;
+  /** Exactly what arrived in the session header, or null if absent. */
+  readonly sessionId: string | null;
+  /** The parsed JSON body, unvalidated. Same reasoning as the slot side's `body`. */
+  readonly body: unknown;
+}
+
+/** What to send. The caller decides how it travels. Same shape as `configProxy`'s. */
+export interface SpinProxyResult {
+  readonly status: number;
+  readonly body: unknown;
+}
+
+/**
+ * Rounds currently being settled, keyed by session + client id.
+ *
+ * MODULE-LEVEL and deliberately NOT in `Storage`: a promise cannot be persisted,
+ * and this table must not survive anything. If the process dies mid-round, the
+ * OPEN record is what recovery reads (§7.6) — an in-flight entry that outlived
+ * its process would be a promise nobody is ever going to resolve.
+ *
+ * Entries are removed when the round finishes, in a `finally`, so a failed spin
+ * does not wedge an id forever. By then the record is either SETTLED or gone.
+ */
+const inFlight = new Map<string, Promise<SpinProxyResult>>();
+
+/** The round key. NUL as the separator; `readSpinRequest` refuses a NUL in an id. */
+function roundKey(sessionId: string, clientRoundId: string): string {
+  return `${sessionId}\u0000${clientRoundId}`;
+}
+
+function bad(status: number, error: string, hint: string): SpinProxyResult {
+  return { status, body: { error, hint } };
+}
+
+/** A validated spin request, or the refusal to send instead. */
+interface GoodSpin {
+  readonly clientRoundId: string;
+  readonly betLevel: number;
+  readonly forcedOffsets: readonly number[] | null;
+}
+type ParsedSpin = GoodSpin | { readonly error: SpinProxyResult };
+
+/**
+ * Settle one spin.
+ *
+ * **THIS FUNCTION IS NOT `async`, AND THAT IS THE POINT.** Everything down to
+ * the `inFlight.set` runs synchronously, in one uninterruptible turn, because
+ * there is no `await` in it. An `async` function would behave identically —
+ * code before the first `await` also runs synchronously — but it would make the
+ * guarantee depend on the reader knowing that rule, and on nobody ever adding an
+ * innocuous `await` above the reservation. Written this way, adding one is a
+ * compile error rather than a silent race.
+ *
+ * The slow work is in `runSpin`, below the yield point, where it belongs.
+ */
+export function settleSpin(request: SpinProxyRequest, storage: Storage): Promise<SpinProxyResult> {
+  // -- 1. WHO IS ASKING (synchronous) --------------------------------------
+  const sessionId = request.sessionId;
+  if (sessionId === null || sessionId === '') {
+    return Promise.resolve(
+      bad(
+        401,
+        'no session: this request carried no x-session-id header',
+        'A spin debits a wallet, and a wallet belongs to one player. Open a session first ' +
+          '(POST /session/open) and send its sessionId in the x-session-id header.',
+      ),
+    );
+  }
+
+  // -- 2. THE BODY (synchronous) -------------------------------------------
+  const parsed = readSpinRequest(request.body);
+  if ('error' in parsed) return Promise.resolve(parsed.error);
+
+  // -- 3. THE RESERVATION, BEFORE ANY `await` ------------------------------
+  //
+  // See §3 of this file's header. The `get` and the `set` below have nothing
+  // between them, so no second request can arrive in the gap — there is no gap.
+  const key = roundKey(sessionId, parsed.clientRoundId);
+  const running = inFlight.get(key);
+  if (running !== undefined) {
+    // THE SAME PROMISE OBJECT, not a copy of its answer. Two concurrent
+    // requests therefore serialise onto one settlement and receive identical
+    // bytes — which is the half of idempotency sequential testing cannot see,
+    // and the half that actually breaks in production.
+    return running;
+  }
+  const settlement = runSpin(request, sessionId, parsed, storage).finally(() => {
+    inFlight.delete(key);
+  });
+  inFlight.set(key, settlement);
+  return settlement;
+}
+
+/**
+ * Narrow the body, field by field.
+ *
+ * **The platform validates only what IT uses**, and that is a shorter list than
+ * it looks: the version, the id it keys a round by, and that a bet level is a
+ * whole number at all. Whether `2` is a level on this machine is a fact about
+ * `betLevels.json`, which lives on the other side of §5.2, so that refusal comes
+ * back from the slot service and is passed through. Duplicating the check here
+ * would mean the platform holding an opinion about a ladder it cannot read, and
+ * the two opinions would diverge on the day the ladder changed.
+ */
+function readSpinRequest(body: unknown): ParsedSpin {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    return {
+      error: bad(
+        400,
+        'the spin request body is not a JSON object',
+        'POST a SpinRequest: { "schemaVersion": 1, "clientRoundId": "<uuid>", "betLevel": 2 }.',
+      ),
+    };
+  }
+  const r = body as Partial<SpinRequest>;
+
+  if (r.schemaVersion !== SCHEMA_VERSION) {
+    return {
+      error: bad(
+        400,
+        `spin request schemaVersion ${JSON.stringify(r.schemaVersion)} is not this platform's ${String(SCHEMA_VERSION)}`,
+        'Every payload carries its version from the very first one (§12.0), requests included.',
+      ),
+    };
+  }
+
+  const id = r.clientRoundId;
+  if (typeof id !== 'string' || id === '') {
+    return {
+      error: bad(
+        400,
+        `clientRoundId ${JSON.stringify(id)} is not an id`,
+        'The client generates one per press of spin (§7.4). It is the ONLY thing standing ' +
+          'between a retry and a double debit: send the same one twice and you get the same ' +
+          'result back, debited once.',
+      ),
+    };
+  }
+  if (id.length > 128 || id.includes('\u0000')) {
+    // Length, because it is a map key chosen by the caller and an unbounded one
+    // is unbounded memory. NUL, because the round key joins two caller-visible
+    // strings with it — belt and braces beside the repository's own note.
+    return {
+      error: bad(
+        400,
+        'clientRoundId is longer than 128 characters or contains a NUL byte',
+        'It is an opaque id of at most 128 characters — a UUID is 36.',
+      ),
+    };
+  }
+
+  if (typeof r.betLevel !== 'number' || !Number.isInteger(r.betLevel)) {
+    return {
+      error: bad(
+        400,
+        `betLevel ${JSON.stringify(r.betLevel)} is not a whole number`,
+        'betLevel is an INDEX into this game’s betLevels (§12.1), never an amount of coins — ' +
+          'the server decides what a spin costs (§9.4). WHICH indexes exist is the slot ' +
+          'service’s answer, not this one’s.',
+      ),
+    };
+  }
+
+  // FORWARDED WITHOUT AN OPINION. §8.7's gate is on the slot service, which is
+  // the only process that could act on the field — see that service's
+  // `config.ts` for why there is exactly one gate and why it refuses loudly.
+  const forced: unknown = (r as { forcedOffsets?: unknown }).forcedOffsets;
+  return {
+    clientRoundId: id,
+    betLevel: r.betLevel,
+    forcedOffsets: forced === undefined || forced === null ? null : (forced as readonly number[]),
+  };
+}
+
+/**
+ * Everything after the yield point: the reservation, the roll, the money, the
+ * record, and only then the answer.
+ */
+async function runSpin(
+  request: SpinProxyRequest,
+  sessionId: string,
+  parsed: GoodSpin,
+  storage: Storage,
+): Promise<SpinProxyResult> {
+  const session = await storage.sessions.find(sessionId);
+  if (session === undefined) {
+    return bad(
+      401,
+      `unknown session '${sessionId}'`,
+      'This platform has no record of that session. Part 1 keeps sessions in memory (§9.4), so ' +
+        'restarting the platform service forgets every one of them — and with them every round ' +
+        'record, so a retry after a platform restart would be a NEW spin.',
+    );
+  }
+
+  const origin = slotServiceOrigin(request.gameId);
+  if (origin === undefined) {
+    return bad(
+      404,
+      `no such game '${request.gameId}'`,
+      'This platform knows of no slot service for that id. Check GET /games for the ids it does ' +
+        'serve. NOTE: this is NOT "the slot service is down" — nothing was called, because there ' +
+        'was no address to call.',
+    );
+  }
+
+  // -- THE RESERVATION -----------------------------------------------------
+  //
+  // One call. See `RoundRepository.reserve`: a `has` followed by a `set` cannot
+  // be made correct in any implementation, so the interface does not offer one.
+  const roundId = `r_${crypto.randomUUID()}`;
+  const reservation = await storage.rounds.reserve({
+    clientRoundId: parsed.clientRoundId,
+    roundId,
+    sessionId: session.id,
+    gameId: request.gameId,
+    betLevel: parsed.betLevel,
+    forcedOffsets: parsed.forcedOffsets,
+  });
+
+  if (!reservation.created) {
+    const known = reservation.round;
+    if (known.state === 'SETTLED' && known.result !== null) {
+      // THE REPLAY. The stored payload, not a recomputed one — see
+      // `RoundRecord`. No second roll, no second debit, and the bytes are the
+      // ones the client may already have half-received.
+      return { status: 200, body: known.result };
+    }
+    // OPEN, and not in this process's in-flight table — so the process that
+    // opened it died before settling it. Answering 409 rather than rolling
+    // again is the only safe move: this round may already have been paid for.
+    return bad(
+      409,
+      `round '${parsed.clientRoundId}' is already open and was never settled`,
+      'A previous attempt at this round reached this platform and did not finish. It was NOT ' +
+        're-rolled, because a round that may already have been paid for must not be paid for ' +
+        `twice. Ask GET /round?clientRoundId=${parsed.clientRoundId} for its state.`,
+    );
+  }
+
+  // ------ from here on, every exit either SETTLES or RELEASES the round ----
+  try {
+    // -- THE ROLL AND THE SCORE, on the far side of §5.2 -------------------
+    const upstream = `${origin}/slot/${request.gameId}/spin`;
+    const ask: SlotSpinRequest = {
+      schemaVersion: SCHEMA_VERSION,
+      betLevel: parsed.betLevel,
+      ...(parsed.forcedOffsets === null ? {} : { forcedOffsets: parsed.forcedOffsets }),
+    };
+
+    let response: Response;
+    try {
+      response = await fetch(upstream, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(ask),
+      });
+    } catch (cause) {
+      console.error(`[platform] slot service unreachable at ${upstream}:`, cause);
+      await storage.rounds.release(session.id, parsed.clientRoundId);
+      return bad(
+        502,
+        `the slot service for '${request.gameId}' did not answer`,
+        `Nothing answered at ${upstream}. The game EXISTS — this platform has an address for it ` +
+          '— but the process serving it is not running. Start it with `pnpm slot`. THE ROUND WAS ' +
+          'RELEASED: nothing was rolled and nothing was debited, so the same clientRoundId may be ' +
+          'sent again. There is no retry and no upstream timeout (step 23).',
+      );
+    }
+
+    if (!response.ok) {
+      const detail = await response.text();
+      await storage.rounds.release(session.id, parsed.clientRoundId);
+      // A 400 UPSTREAM IS THE CALLER'S FAULT, NOT A BAD GATEWAY. The slot
+      // service answers 400 for a bet level that is not an index and for
+      // forcedOffsets with the gate shut — both are facts about the REQUEST, and
+      // dressing them as 502 would send the caller looking at a process that is
+      // working perfectly. Every other upstream status is a 502.
+      if (response.status === 400) {
+        return {
+          status: 400,
+          body: {
+            error: `the slot service for '${request.gameId}' refused this spin`,
+            upstream: safeJson(detail),
+            hint:
+              'The maths refused the request itself. Nothing was rolled and nothing was debited; ' +
+              'the round was released and this clientRoundId may be reused.',
+          },
+        };
+      }
+      console.error(
+        `[platform] slot service ${upstream} returned HTTP ${String(response.status)}: ${detail}`,
+      );
+      return bad(
+        502,
+        `the slot service for '${request.gameId}' failed this spin`,
+        `Asked ${upstream} and it answered HTTP ${String(response.status)}: ${detail}. The round ` +
+          'was released; nothing was debited.',
+      );
+    }
+
+    let outcome: SlotSpinOutcome;
+    try {
+      outcome = (await response.json()) as SlotSpinOutcome;
+    } catch (cause) {
+      console.error(`[platform] slot service ${upstream} returned non-JSON:`, cause);
+      await storage.rounds.release(session.id, parsed.clientRoundId);
+      return bad(
+        502,
+        `the slot service for '${request.gameId}' answered with something that is not JSON`,
+        `Asked ${upstream}. The round was released; nothing was debited.`,
+      );
+    }
+
+    const complaint = checkOutcome(outcome, request.gameId, upstream);
+    if (complaint !== null) {
+      await storage.rounds.release(session.id, parsed.clientRoundId);
+      return complaint;
+    }
+
+    // -- THE MONEY --------------------------------------------------------
+    //
+    // `totalBet` came BACK from the maths (see §2 of this file's header). This
+    // is the first line in the whole request that touches player data;
+    // everything above it could have been done for a player who does not exist.
+    const before = await storage.wallets.balance(session.id);
+    if (before === undefined) {
+      console.error(
+        `[platform] session ${session.id} has no wallet — /session/open's invariant broke`,
+      );
+      await storage.rounds.release(session.id, parsed.clientRoundId);
+      return { status: 500, body: { error: 'that session has no wallet' } };
+    }
+    if (before < outcome.totalBet) {
+      await storage.rounds.release(session.id, parsed.clientRoundId);
+      return bad(
+        402,
+        `that spin costs ${outcome.totalBet.toLocaleString('en-US')} coins and this wallet holds ` +
+          `${before.toLocaleString('en-US')}`,
+        'Nothing was rolled into a ledger, nothing was debited, and the round was released — so ' +
+          'the same clientRoundId may be sent again at a lower bet level. §9.4: a new session ' +
+          'starts with the default bankroll, so opening one is the part-1 way to get more.',
+      );
+    }
+
+    const balanceAfterBet = await storage.wallets.debit(session.id, outcome.totalBet);
+    const balance =
+      outcome.totalWin > 0
+        ? await storage.wallets.credit(session.id, outcome.totalWin)
+        : balanceAfterBet;
+
+    // -- THE PAYLOAD ------------------------------------------------------
+    //
+    // §12.2 in full. `roundId` is THIS platform's, not the slot service's — the
+    // maths keeps no ledger and has no id to give. Two balances, both computed
+    // here and neither by the client (§7.5, §9.4).
+    const result: SpinResult = {
+      schemaVersion: SCHEMA_VERSION,
+      roundId,
+      reelStops: outcome.reelStops,
+      totalWin: outcome.totalWin,
+      balanceAfterBet,
+      balance,
+      events: outcome.events,
+    };
+
+    // -- THE RECORD, AND THEN THE REPLY. NOT THE OTHER WAY ROUND ----------
+    await storage.rounds.settle(session.id, parsed.clientRoundId, {
+      totalBet: outcome.totalBet,
+      seed: outcome.seed,
+      result,
+    });
+
+    // ONE LINE PER SETTLED ROUND, AND IT EXISTS FOR THE SEED.
+    //
+    // §8.6: "every round records the seed it used." In part 1 the record is a
+    // Map in a process, and NO endpoint exposes the seed — deliberately: the
+    // client has no use for it (§12.2 does not carry it) and handing players
+    // one would be publishing data for no reader. But a record that nothing can
+    // ever read is not a record, it is a variable. This log line is what a
+    // dispute is actually answered from, and it is the only thing in part 1 that
+    // outlives the process.
+    //
+    // It is NOT the session id. That is the bearer credential for a wallet
+    // (see `configProxy`'s SESSION_HEADER note on keeping it out of logs); the
+    // round id identifies the round without identifying the player.
+    console.log(
+      `[platform] round ${roundId} SETTLED · ${request.gameId} · ` +
+        `bet ${String(outcome.totalBet)} · win ${String(outcome.totalWin)} · ` +
+        `stops ${JSON.stringify(outcome.reelStops)} · ` +
+        (outcome.seed === null
+          ? `FORCED ${JSON.stringify(parsed.forcedOffsets)} (§8.7, no seed)`
+          : `seed ${outcome.seed}`),
+    );
+
+    if (CRASH_AFTER_SETTLE) {
+      // The seam, made visible. Everything above has happened: the wallet has
+      // moved and the round says SETTLED. Nothing below has: the client sees a
+      // dropped socket, which is exactly what a lost reply looks like.
+      console.error(
+        `[platform] ${CRASH_ENV} — EXITING between settle and send.\n` +
+          `  round ${roundId} (clientRoundId ${parsed.clientRoundId}) is SETTLED: ` +
+          `bet ${String(outcome.totalBet)}, win ${String(outcome.totalWin)}, ` +
+          `balance ${String(balance)}.\n` +
+          '  The reply was never written. Re-send the same clientRoundId to collect it.',
+      );
+      process.exit(70);
+    }
+
+    return { status: 200, body: result };
+  } catch (error) {
+    // The round is OPEN and this process is still alive, so it can say so. It is
+    // NOT released: an exception between the debit and the settle would mean the
+    // money moved, and releasing then would erase the only record of it. An OPEN
+    // round is recoverable (§7.6); a deleted one is not.
+    console.error(`[platform] spin ${roundId} failed after its round was opened:`, error);
+    return bad(
+      500,
+      'that spin failed after its round was opened',
+      `Round ${roundId} is left OPEN deliberately, because this platform can no longer tell ` +
+        'whether the wallet moved. Ask GET /round?clientRoundId=' +
+        `${parsed.clientRoundId}. It is NOT re-rolled on a retry.`,
+    );
+  }
+}
+
+/** `JSON.parse` that never throws — an upstream body is quoted, not trusted. */
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * Is this actually a spin outcome, and from the game we asked?
+ *
+ * The same kind of check `configProxy` makes, for the same reason: a 200 with
+ * the wrong body is the failure that gets blamed on the client, because the
+ * client is where the missing field is finally noticed. **`gameId` matters more
+ * here than it did there** — a config from the wrong service is visibly the
+ * wrong machine, while a SPIN from the wrong service is five plausible numbers
+ * and a payout that nothing downstream could ever question.
+ */
+function checkOutcome(
+  outcome: SlotSpinOutcome,
+  gameId: string,
+  upstream: string,
+): SpinProxyResult | null {
+  if (typeof outcome !== 'object' || outcome === null) {
+    return bad(
+      502,
+      `the slot service for '${gameId}' answered with no outcome`,
+      `Asked ${upstream}.`,
+    );
+  }
+  if (outcome.gameId !== gameId) {
+    return bad(
+      502,
+      `the slot service for '${gameId}' serves '${String(outcome.gameId)}' instead`,
+      `Asked ${upstream}. Rolling a spin on a different game's maths and charging for it under ` +
+        'this id would be worse than refusing, because nothing downstream could tell.',
+    );
+  }
+  if (
+    !Number.isSafeInteger(outcome.totalBet) ||
+    outcome.totalBet <= 0 ||
+    !Number.isSafeInteger(outcome.totalWin) ||
+    outcome.totalWin < 0 ||
+    !Array.isArray(outcome.reelStops) ||
+    !Array.isArray(outcome.events)
+  ) {
+    // THE ONLY NUMBER-SHAPED CHECK THIS FILE MAKES, and it is not arithmetic: it
+    // refuses to hand a non-integer or a negative to the wallet. §9.1's
+    // whole-coins rule is what makes every balance exact, and the wallet is the
+    // last place that would notice it had been broken.
+    return bad(
+      502,
+      `the slot service for '${gameId}' answered with numbers a wallet cannot take`,
+      `Asked ${upstream}. §9.1: money is whole positive coins as plain integers. This platform ` +
+        'does not repair a payload; it refuses one.',
+    );
+  }
+  return null;
+}

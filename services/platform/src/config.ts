@@ -47,3 +47,44 @@ export const STARTING_BANKROLL = 50_000_000;
 export const ALLOWED_ORIGINS: readonly string[] = (
   process.env.ALLOWED_ORIGINS ?? 'http://localhost:5173'
 ).split(',');
+
+/**
+ * **A DEV-ONLY CRASH POINT BETWEEN SETTLING AND SENDING.** Off unless set.
+ *
+ * §7.4's claim is that the round is debited, evaluated, credited and RECORDED
+ * before the result message is sent, and that this is what makes a lost reply
+ * cost nothing. That claim is only worth as much as the demonstration of it, and
+ * the demonstration needs the one thing an ordinary run will never produce: a
+ * process that dies in the window between the ledger being written and the bytes
+ * leaving.
+ *
+ * With `PLATFORM_CRASH_AFTER_SETTLE=1`, `slot/spinProxy.ts` calls
+ * `process.exit()` at exactly that point — after the wallet has moved and the
+ * round record says SETTLED, before the response is written. The client sees a
+ * dropped connection, which is indistinguishable from a lost reply, and the
+ * recovery is the whole point: re-send the same `clientRoundId` and the recorded
+ * result comes back, debited exactly once.
+ *
+ * ---------------------------------------------------------------------------
+ * WHY A FAULT INJECTOR SHIPS IN THE SOURCE RATHER THAN BEING ADDED AND REMOVED
+ * ---------------------------------------------------------------------------
+ *
+ *   * A demonstration that exists only in a step document is a demonstration
+ *     nobody can repeat. Step 23 builds the client half of this recovery and
+ *     will need to crash the server on demand; a flag deleted at the end of step
+ *     14 is a flag step 23 re-invents slightly differently.
+ *   * It is strictly less dangerous than the alternative way of producing the
+ *     same state, which is `kill -9` at a moment you cannot aim. This one is
+ *     aimed.
+ *   * It CANNOT pay anybody anything. Unlike §8.7's forced offsets — which a
+ *     caller could use to choose a payout — the worst this flag can do is stop
+ *     the service, which is a denial of service against oneself.
+ *
+ * It still defaults off, and the startup banner still says so, for the same
+ * reason the slot service's debug gate does: the failure to guard against is
+ * somebody leaving it on.
+ */
+export const CRASH_AFTER_SETTLE = process.env.PLATFORM_CRASH_AFTER_SETTLE === '1';
+
+/** The exact string the banner and any message name. One spelling, one place. */
+export const CRASH_ENV = 'PLATFORM_CRASH_AFTER_SETTLE=1';
