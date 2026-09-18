@@ -115,13 +115,31 @@ differ by more than one row.
    convention, and what the owner's reference sheet shows.
 2. The generated placeholder set is **replaced entirely** by the owner's 50 lines
    (`ARCHITECTURE.md` Appendix A), transcribed from his sheet with four corrections agreed
-   in discussion: line 4 was absent, lines 14 and 15 duplicated line 5, and line 50's final
-   reel was unreadable.
+   in discussion. **What those four corrections were is written out in full at Appendix A's
+   footnote**, and it is not what this section used to say.
 
-**A validation rule must be removed, not just changed.** Twenty of the real paylines jump
+> **Corrected by the maintenance pass after step 14.** This section read *"line 4 was absent,
+> lines 14 and 15 duplicated line 5, and line 50's final reel was unreadable"* — wrong in two of
+> its three clauses, as step 09 measured by decoding the pre-correction render:
+>
+> * **Only line 15 duplicated line 5.** Position **14** held `[0,1,2,1,0]`, a shape found nowhere
+>   else on the sheet; the correction moved that orphan into the empty slot **4** and gave 14 a
+>   new shape. So one of the four "corrections" is a move plus two new lines, not a duplicate
+>   removal.
+> * **Line 50 did not change only in its final reel.** The sheet draws `[2,1,2,0,0]`, the data
+>   holds `[2,0,1,0,2]` — **reels 2, 3 and 5 differ**. A redraw, not a repair.
+>
+> `paylines.json` is not in question and was not touched: the data matches the corrected sheet,
+> and the corrected sheet is what the owner approved. These were documentation defects only.
+
+**A validation rule must be removed, not just changed.** **Twenty-two** of the real paylines jump
 two rows between adjacent reels — line 18 is `[0,0,2,0,0]`. Rev 2's "no jump greater than
 one row" check would reject the owner's own sheet. The validator checks instead: 50 entries,
 all unique, five values each, every value in {0,1,2}, lines 1–3 the three straight rows.
+
+*(Said "twenty" until the maintenance pass after step 14. Counted from `paylines.json`: lines 14,
+15, 18–29, 36, 39–43, 45 and 50 — twenty-two. The argument is untouched; only the count was
+wrong, and it was wrong in the direction that understated it.)*
 
 ---
 
@@ -134,10 +152,30 @@ simplification, with filtering to be added later.
 add later.
 
 **Why:** this rule was written assuming wilds could lead a line. Under it, `W W W A K` would
-have paid a 4-of-a-kind of `A` *and* a 3-of-a-kind of all eight other symbols — 28× the bet
-from one line, and five leading wilds would have paid 45× on a single line and 2,250× across
-all fifty. Removing wilds from reel 1 (§4.1) makes that impossible rather than merely
+have paid a 4-of-a-kind of `A` *and* a 3-of-a-kind of all eight other symbols — **36×** the bet
+from one line, and five leading wilds would have paid **215×** on a single line and **10,750×**
+across all fifty. Removing wilds from reel 1 (§4.1) makes that impossible rather than merely
 discouraged.
+
+> **Those three figures were corrected by the maintenance pass after step 14.** They read 28× /
+> 45× / 2,250×, which are design brief rev 2's **flat-formula** numbers — computed under
+> `lineWin = count × totalBet`, the formula **this same document replaces at §5.2 above**. The
+> section whose entire job is conveying a magnitude was using the magnitudes of a rule it had
+> already deleted, understating the top two by **4.8×**.
+>
+> Recomputed from `games/dragon-run/math/paytable.json` (§8.5's table):
+>
+> | | flat formula (rev 2) | real paytable | |
+> |---|---|---|---|
+> | `W W W A K`, every combination | 4 + 3×8 = **28×** | `A[4]=5` + (8+5+5+5+2+2+2+2)=31 → **36×** | ×1.3 |
+> | `W W W W W`, one line | 5×9 = **45×** | 50+30+30+30+15+15+15+15+15 → **215×** | ×4.8 |
+> | `W W W W W`, all fifty lines | **2,250×** | 215 × 50 → **10,750×** | ×4.8 |
+>
+> **The argument gets stronger, not weaker.** A single line paying 215× the whole bet — and a
+> screen of leading wilds paying 10,750× — is a far better reason to remove wilds from reel 1
+> than 45× and 2,250× were. `tools/math-validate`'s rule R6 message quoted the same three
+> figures and has been corrected to match; the two are meant to stay paired, because R6 is what
+> an operator actually reads when the maths is broken.
 
 The two-phase structure the brief recommended — "which combinations matched" separate from
 "which we pay" — is no longer needed and would be a layer with nothing in it.

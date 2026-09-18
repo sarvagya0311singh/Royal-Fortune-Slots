@@ -128,10 +128,20 @@ export interface GamesListResponse {
 // step that first PRODUCES one.
 //
 // ```ts
-// { type: "lineWin", line: 7, symbol: "PIC1", count: 3, mult: 8,
-//   cells: [[0,1],[1,1],[2,1]],          // [reel, row]
-//   win: 800000 }
+// { type: "lineWin", line: 13, symbol: "PIC3", count: 3, mult: 5,
+//   cells: [[0,2],[1,1],[2,1]],          // [reel, row]
+//   win: 100000 }
 // ```
+//
+// **The example was replaced by the maintenance pass after step 14.** It used to
+// copy ARCHITECTURE §12.2's, which read `line: 7` with `cells: [[0,1],[1,1],
+// [2,1]]` — three MIDDLE-row cells, which is the shape of line 1, not line 7,
+// under any reading. §12.2 has been corrected and this copy with it. The event
+// above is real: it is line 13 (`[2,1,1,1,2]`) of the spin at stops
+// `[25,23,26,19,18]`, bet 20,000, reading `PIC3 WILD WILD A PIC3` — a run of
+// three with two wilds substituting. It is asserted in
+// `packages/math-engine/test/realData.test.ts`, which is why this comment can
+// be trusted: **there is a test behind it.**
 //
 // **Why the event lives here and not in `@rfs/math-engine`.** Three modules
 // handle this object and none of them may hold its definition privately: the

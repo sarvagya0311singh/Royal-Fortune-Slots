@@ -614,9 +614,9 @@ means two different things:
 
 ### 7.4 The round — settle before you send
 
-Every spin creates a round record that goes `OPEN → SETTLED`. The server debits the bet,
-rolls the offsets, evaluates, credits the win, and marks the round settled — **all before
-the result message is sent.**
+Every spin creates a round record that goes `OPEN → SETTLED`. The server opens the round,
+rolls the offsets, evaluates, debits the bet, credits the win, and marks the round settled —
+**all before the result message is sent.**
 
 ```mermaid
 sequenceDiagram
@@ -624,15 +624,46 @@ sequenceDiagram
     participant P as platform service
     participant S as slot service
     C->>P: spin { clientRoundId, betLevel }
-    P->>P: is this clientRoundId already known?
-    Note over P: yes → return the stored result, do not spin again
-    P->>P: open round · debit bet
-    P->>S: spin { reelset, paytable, paylines, totalBet }
-    S-->>P: reelStops · totalWin · events
-    P->>P: credit win · SETTLE round
+    P->>P: reserve the round (test-and-set on clientRoundId)
+    Note over P: already known → return the stored result;<br/>do not roll again, do not debit again
+    P->>S: spin { betLevel }
+    S-->>P: reelStops · totalWin · events · totalBet · seed
+    P->>P: check balance · debit bet · credit win · SETTLE round
     P-->>C: SpinResult
     Note over C: the reels have been spinning since the press;<br/>this only decides where they stop
 ```
+
+> **Corrected after step 14, which built this and found the old diagram unbuildable.** It read
+> `P->>S: spin { reelset, paytable, paylines, totalBet }`, with the platform sending the game's
+> maths and the bet in coins. It can send neither. §5's own diagram says `M -.->|read at load| S`
+> — the maths is read by the **slot** service — and the tier rule (§4, enforced by
+> `eslint.config.js` as a deny-by-default) keeps every file in the repository out of `games/`, so
+> the platform process cannot open `betLevels.json`. The old label also had the debit preceding
+> the call, which the same fact forbids: `betLevel` is an **index**, and what it costs in coins is
+> part of the slot service's *answer*.
+>
+> **Three reasons the corrected order is the right one and not merely the possible one:**
+>
+> 1. **The client must send an index, not an amount.** A client that states a coin amount is a
+>    client telling the server what to charge it. The index is the smallest thing that cannot be
+>    a wrong price (§9.4).
+> 2. **Only the slot service holds the ladder**, and it must stay that way: a copy on the
+>    platform would be a second source of truth for a price.
+> 3. **It is strictly safer across the crash window.** A death between a debit and the upstream
+>    answer would leave a player charged with nothing to show for it. Debiting after costs
+>    nothing: the round is released or left OPEN, and the retry gets a fresh unpaid roll.
+>
+> **What it trades, stated because it is the first thing a regulator asks about:** the outcome
+> exists before the money moves. That is not *observable* — the reservation precedes everything,
+> and nothing outside the settlement can see the wallet between the two — but it is **auditable**,
+> and the honest description of this system is "it rolls, then it charges", not the reverse.
+>
+> **A session-cached ladder was considered and rejected.** The platform already handles
+> `betLevels` when it proxies the config (§12.1), so caching it at `join` would be cheap. It is
+> rejected because §5's maths is read **at load**: a session opened before a slot-service restart
+> would price against a stale ladder while the service evaluated against the new one. That is a
+> second copy with a silent divergence window, and making it safe would need a mismatch guard —
+> more machinery than the ordering it was meant to preserve.
 
 So a connection that dies mid-spin cannot cost or gain the player a coin. The balance already
 reflects whatever happened; the player may miss the animation, never the money.
@@ -768,8 +799,9 @@ is the **middle** row, line 2 the top, line 3 the bottom — the standard conven
 correction to design brief rev 2 §6.1.
 
 They are in [Appendix A](#appendix-a--the-50-paylines), transcribed from the owner's
-reference sheet with four corrections (line 4 was missing, 14 and 15 duplicated line 5,
-line 50 was ambiguous). Each of the fifteen grid cells is covered between 15 and 18 times.
+reference sheet with four corrections — **and what those corrections actually were is written
+out at Appendix A's footnote**, because the one-line summary here used to be wrong in two
+places. Each of the fifteen grid cells is covered between 15 and 18 times.
 
 The overlay renderer draws whatever is in the array. **No line is ever hand-drawn.**
 
@@ -777,8 +809,12 @@ The overlay renderer draws whatever is in the array. **No line is ever hand-draw
 in {0,1,2} · lines 1–3 are the three straight rows.
 
 > Note the check that must **not** be there: rev 2's placeholder set obeyed "adjacent reels
-> never differ by more than one row". Twenty of the real paylines break that — line 18 is
+> never differ by more than one row". **Twenty-two** of the real paylines break that — line 18 is
 > `[0,0,2,0,0]` — so that check would reject the owner's own sheet.
+>
+> *(Said "twenty" until the maintenance pass after step 14. Counted from `paylines.json`:
+> lines 14, 15, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 36, 39, 40, 41, 42, 43, 45 and
+> 50 — twenty-two. The argument is untouched and slightly stronger; only the count was wrong.)*
 
 ### 8.5 The paytable
 
@@ -1321,13 +1357,35 @@ one exists.
   balance:         52380000,   // final: after the bet AND the win
 
   events: [
-    { type: "lineWin", line: 7, symbol: "PIC1", count: 3, mult: 8,
-      cells: [[0,1],[1,1],[2,1]],          // [reel, row]
-      win: 800000 },
-    // one per winning line
+    { type: "lineWin", line: 2, symbol: "K", count: 5, mult: 15,
+      cells: [[0,0],[1,0],[2,0],[3,0],[4,0]],     // [reel, row]
+      win: 300000 },
+    { type: "lineWin", line: 13, symbol: "PIC3", count: 3, mult: 5,
+      cells: [[0,2],[1,1],[2,1]],
+      win: 100000 },
+    // one per winning line, in PAYLINE ORDER — line 1 first
   ]
 }
 ```
+
+> **This example was replaced after step 14; the old one could not have happened.** It read
+> `line: 7` with `cells: [[0,1],[1,1],[2,1]]` — three cells on the MIDDLE row, which is the shape
+> of **line 1**, not line 7, under any reading. No 0-based interpretation rescues it either:
+> `paylines[7]` is line 8 and is not three middle-row cells. Step 10 separately found that those
+> three cells are not a winning combination at all under the real data at the canonical stops
+> `[5,4,7,6,2]` — they read `A PIC1 PIC3`, three different symbols and a run of one.
+>
+> The two events above are real, taken from a spin worked out by hand and asserted in
+> `packages/math-engine/test/realData.test.ts`: stops `[25,23,26,19,18]` at a total bet of
+> 20,000, which pays **940,000** across nine lines. Line 2 is the top row, `K K K K K`. Line 13 is
+> `[2,1,1,1,2]`, reading `PIC3 WILD WILD A PIC3` — a run of three where two wilds substitute, and
+> a better illustration of `cells` than any straight row, because its rows differ per reel.
+>
+> **`line` is 1-BASED**, matching [Appendix A](#appendix-a--the-50-paylines) and the owner's
+> reference sheet. Step 10 ruled it and nothing has contradicted it: `evaluateSpin` emits
+> `line: i + 1` while iterating the payline array, and that is the **only** place in the
+> repository where the conversion happens. `cells` is `[reel, row]` with row 0 = top, so cell `i`
+> of an event is always `[i, paylines[line - 1][i]]`.
 
 `events` is an **ordered list of things that happened.** Every question the presentation
 could ask is already answered: which line, which symbol, how many, which cells to light up,
@@ -1433,8 +1491,61 @@ One step per session. Every step ends with something the owner can break on purp
 | **20** | Win presentation | Stage A, Stage B looping, the autoplay variant, turbo scaling, loss messages. | How much of the feel comes from the rollup and the line cycle rather than the maths | Turbo shortens the whole presentation; autoplay never gets stuck on a win |
 | **21** | Money on screen | One formatter with full comma separators everywhere, `fitText` shrinking to the box, tabular figures, the credit/debit counters and their flashes. | Everything in §9.5 and §9.6 — why the box never grows and the counter never queues | `100,000,000,000,000` shrinks inside the pill without reflowing the bar; a second win arriving mid-rollup jumps to the target instead of queueing |
 | **22** | Bet ladder and wallet | Working stepper, optimistic client debit on the press, server-side debit and credit, session default bankroll, the §9.3 ceiling assertion. | Where money is allowed to be decided, and why the client's number is a prediction | 100 autospins leave the balance exactly where the arithmetic says; raising `maxBet` past the ceiling refuses to start the service |
-| **23** | Failure and recovery | The 8 s spin timeout, `ERROR` and `RECOVERING`, the round-state query, autoplay cancelling itself, and the ask-don't-revert balance rule. | Why the client can never tell a lost request from a lost reply, and what to do about it | Killing the service mid-spin and restarting it resolves correctly both ways: a settled round plays out late, an unknown round returns the balance untouched |
+| **23** | Failure and recovery — **CONNECTION-level**<sup>[‡](#process-death-rule)</sup> | The 8 s spin timeout, `ERROR` and `RECOVERING`, the round-state query, autoplay cancelling itself, and the ask-don't-revert balance rule. | Why the client can never tell a lost request from a lost reply, and what to do about it | A spin whose **reply is lost**, whose **request never arrives**, and one sent while the service is **refusing connections**, all resolve correctly: a settled round plays out late, an unknown round returns the balance untouched, and neither is ever charged twice |
 | **24** | Golden test + deploy shape | Seeded 100k-spin hash committed; slot service packaged as a Lambda handler while still running locally via `pnpm deploy`. | Why a pure function collapses a whole slot into one hash | Changing reel code moves the hash; changing easing does not |
+
+<a name="process-death-rule"></a>
+**‡ THE PROCESS-DEATH RULE — where a done-when belongs, and why two of them were in the wrong
+place.**
+
+> **Any done-when that requires state to outlive a PROCESS belongs at step 28 or later.**
+> Before step 28, storage is in memory (§9.4: a fresh bankroll per session, nothing persisted),
+> so a process death takes **the session, the wallet and every round record** with it. Failures
+> that are real and testable before then are **CONNECTION-level**: a dropped reply, a timeout, a
+> refused connection, a closed socket.
+
+Written as a rule rather than as two corrections, because the next person writing a done-when
+needs the principle and not the patches. It was arrived at the expensive way: step 14 built the
+settlement, found row 23's done-when unsatisfiable, and the fix applied to row 23 alone turned
+out to miss row 27 — which is worse, and which runs *earlier*.
+
+**Why a connection-level failure is testable and a process death is not.** In both cases the
+client sees silence and cannot tell a lost request from a lost reply (§7.5). The difference is on
+the server: if the platform is **alive**, the round record is still there to be asked about, so
+`GET /round?clientRoundId=` can answer SETTLED or UNKNOWN and the two paths diverge observably. If
+the platform **died**, there is no record, no wallet and no session — the retry is not answered
+wrongly, it is not answered at all, and the client is handed a third outcome the recovery flow has
+no state for.
+
+**The sweep — every row in §13 and §14, checked rather than recalled:**
+
+| verdict | rows |
+|---|---|
+| **Needs state to outlive a process — MOVED to 28** | **23**, **27** |
+| Needs a RESTART, but not survival (the new state is read fresh — the opposite requirement) | 04, 11, 22's ceiling half |
+| Needs state to outlive only a NAVIGATION or a wait, inside one live process | 12 (*"nothing survives"* is about objects in one process), 22's autospin half, 26 (a session expiring after 5 minutes needs the process **alive** throughout, which is the point of the test) |
+| Needs state to outlive a CLIENT, not a process — and runs after 28 anyway | 29 |
+| No state at all | 00–03, 05–10, 13–21, 24, 25, 30 |
+
+Rows 12, 22 and 26 are the near misses and each is genuinely fine: none of them kills anything.
+
+**What moved, and what each row now owns:**
+
+| row | was | now |
+|---|---|---|
+| **23** Failure and recovery | *"Killing the service mid-spin and restarting it resolves correctly both ways."* | Connection-level failure only — a lost reply, a lost request, a timeout, a refused connection. Step 14 proved both halves of the original separately (the **ordering**, by exiting between settle and send and reading the ledger the dead process had already written; the **recovery**, by losing a reply on a live process and re-sending the same `clientRoundId`) and could not join them. |
+| **27** Resume | *"Killing the server mid-spin and reconnecting leaves the balance exactly right."* | A socket that drops mid-spin on a **live** server: the round resumes, the presentation plays out late, the balance is the server's. |
+
+> **Row 27's old wording was worse than row 23's, and in a way this project has a name for: it
+> could not fail.** When the process dies, in-memory storage loses the session and the wallet as
+> well as the round record. After a restart there is no session, so the client opens a fresh one
+> and is handed the default bankroll — and *"the balance is exactly right"* is then trivially
+> true, for a wallet that was reset rather than recovered. It would have passed on day one while
+> proving nothing at all. A check that cannot fail is the failure mode this project has now caught
+> seven times.
+
+**Neither promise is dropped — both move.** Row 28's done-when names them, so step 28 inherits
+the requirement rather than rediscovering it.
 
 <a name="step03-footnote"></a>
 **† The step-03 done-when is superseded, and the superseding form is the one to test.**
@@ -1487,14 +1598,22 @@ Begins only when the owner says part 1 is finished.
 |---|---|---|---|
 | **25** | WebSocket transport | One site-wide socket opened at the lobby, carrying lobby and slot traffic. `SocketSpinSource` replaces `HttpSpinSource`. | The swap touches one file and nothing above the seam changes |
 | **26** | Liveness | Heartbeat (15 s / 30 s), idle timeout (5 min, reset only by player input), connection state machine, blocking reconnect overlay. | A looping payline presentation still expires the session after 5 minutes |
-| **27** | Resume | Round resume on reconnect, the step-23 recovery path carried onto the socket, fresh slot idle screen with the balance already correct. | Killing the server mid-spin and reconnecting leaves the balance exactly right |
-| **28** | Persistence | A real database behind the existing `Repository` interfaces. Sessions, rounds, balances survive a restart. | Swapping the implementation changes no calling code |
+| **27** | Resume — **CONNECTION-level**<sup>[‡](#process-death-rule)</sup> | Round resume on reconnect, the step-23 recovery path carried onto the socket, fresh slot idle screen with the balance already correct. | A socket **dropped mid-spin on a live server** resumes correctly: the round is found by its `clientRoundId`, the presentation plays out late, and the balance shown is the server's — not one the client computed. Re-scoped from *"killing the server mid-spin"*, which this row cannot test and which **could not fail** — see the rule. |
+| **28** | Persistence — **and every process-death case handed over by an earlier row**<sup>[‡](#process-death-rule)</sup> | A real database behind the existing `Repository` interfaces. Sessions, rounds, balances survive a restart. | Swapping the implementation changes no calling code — **and the two done-whens moved here by the [process-death rule](#process-death-rule):** **(from row 23)** killing the platform mid-spin and restarting it resolves correctly both ways — a round settled before the crash returns its **recorded** result to a retry of the same `clientRoundId`, debited exactly once, and a round that never settled returns the balance untouched. **(from row 27)** killing the server mid-spin and reconnecting leaves the balance exactly right — **and can now fail**, because the session and the wallet survive the restart, so the balance is *recovered* rather than reset to the default bankroll. |
 | **29** | Profile and real bets | Player identity, persistent bankroll, the real bet ladder replacing the placeholder values. | The balance survives closing the browser |
 | **30** | Docker Compose | Both services plus the database, one command. | A fresh clone runs the whole stack with no manual setup |
 
 **Storage is behind an interface from step 04**, with an in-memory implementation, precisely
 so step 28 is one new class and no changes anywhere else — the same trick as `SpinSource`
 and `Rng`. That is how the database decision gets deferred without blocking anything.
+
+**Step 14 tested that claim and it held**: `RoundRepository` joined `SessionRepository` and
+`WalletRepository` without either of them changing a line, and no file outside `src/storage/`
+names a concrete class. But it also found the limit of deferring it. **Persistence is not only a
+convenience here — it is the thing that makes a round record a RECORD rather than a variable**,
+and until step 28 arrives, "the server remembers what happened" is true only for as long as the
+process lives. That is why the process-death halves of rows 23 **and 27** are parked on this row (see the
+[process-death rule](#process-death-rule)) and why row 28's done-when now names both.
 
 ---
 
@@ -1631,8 +1750,43 @@ Assets            loaded by manifest id, never by path; nothing is ever drawn in
 ## Appendix A — the 50 paylines
 
 Five row indices, one per reel. Row 0 = top, row 1 = middle, row 2 = bottom. Scored left to
-right. `*` marks the four lines that differ from the owner's reference sheet: line 4 was
-absent from it, lines 14 and 15 duplicated line 5, and line 50's final reel was unreadable.
+right. `*` marks the four lines that differ from the owner's reference sheet.
+
+**What those four corrections actually were**, rewritten by the maintenance pass after step 14
+because the old one-line summary — *"line 4 was absent from it, lines 14 and 15 duplicated line
+5, and line 50's final reel was unreadable"* — was wrong in two of its three clauses. Step 09
+decoded the pre-correction render (`docs/reference/paylines-transcription-check.png`) and
+measured:
+
+| line | what the summary said | what actually happened |
+|---|---|---|
+| **4** | absent from the sheet | **Correct.** Slot 4 was empty. |
+| **14** | duplicated line 5 | **No.** Position 14 carried `[0,1,2,1,0]`, a shape appearing **nowhere else** on the sheet. The correction **moved that orphan into the empty slot 4** — which is why line 4 reads `[0,1,2,1,0]` today — and gave 14 a new shape. |
+| **15** | duplicated line 5 | **Correct, and it was the only one.** Position 15 held `[2,1,0,1,2]`, identical to line 5. It was given a new shape. |
+| **50** | its final reel was unreadable | **Understated.** The sheet draws `[2,1,2,0,0]`; the data holds `[2,0,1,0,2]`. **Reels 2, 3 and 5 differ** — three of the five, not one. It was a redraw, not a one-reel repair. |
+
+So the four corrections are really: **one orphan moved, two lines newly drawn, and one line
+redrawn across three reels.** Only one of the four was a duplicate removal.
+
+> **Two separate things on the line-50 row, and only one of them was settled here.**
+>
+> **The COUNT is corrected, and no decoder is involved in correcting it.** It is arithmetic on
+> step 09's own two published arrays: `[2,1,2,0,0]` against `[2,0,1,0,2]`, reel by reel, gives
+> `= ✗ ✗ = ✗` — reels **2, 3 and 5** differ, reels 1 and 4 match. Step 09's own Finding 2 says
+> *"reels 2, 3, 4 AND 5"* and is wrong by one reel, which is the same class of error it was
+> correcting.
+>
+> **The DECODE is NOT re-derived and remains step 09's.** `[2,1,2,0,0]` is step 09's reading of
+> `docs/reference/paylines-transcription-check.png`, not a reading of the owner's original sheet,
+> which is not in this repository. A re-decode was attempted during the maintenance pass and
+> **abandoned**: under a saturation-threshold decode that render resolves into a clean 5 × 5 grid
+> of **twenty-five** panels, which does not obviously accommodate fifty lines — so the instrument
+> did not fit the image. Overturning a careful decode with a cruder one is how a correct result
+> gets replaced by a confident wrong one, so the limit is reported rather than papered over. The
+> image is still in the repository if the decode is ever re-checked properly.
+
+**`paylines.json` is not in question and was not touched.** These are documentation defects: the
+data matches the corrected sheet exactly, and the corrected sheet is what the owner approved.
 
 ```
  1  [1,1,1,1,1]     18  [0,0,2,0,0]     35  [2,1,2,1,0]

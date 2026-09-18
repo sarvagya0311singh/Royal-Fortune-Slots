@@ -724,6 +724,34 @@ say *"line 50's final reel was unreadable"*. The sheet draws `[2,1,2,0,0]`; the 
 both crops as well as by the decoder. Whatever was agreed for line 50, it was a redraw, not a
 one-reel repair.
 
+> **CORRECTION, added by the maintenance pass after step 14 — this finding is wrong by one reel,
+> and it is wrong in the same way as the thing it was correcting.**
+>
+> **It is reels 2, 3 and 5. Three of five, not four.** Reel 4 is `0` in both arrays:
+>
+> ```
+> sheet  [2, 1, 2, 0, 0]
+> data   [2, 0, 1, 0, 2]
+>         =  ✗  ✗  =  ✗      differ: reels 2, 3, 5      match: reels 1, 4
+> ```
+>
+> No decoder is involved in the correction — it is arithmetic on **this finding's own two
+> published arrays**, which is why it can be stated with certainty here. The finding's substance
+> stands: line 50 was a redraw and not a one-reel repair, and `ERRATA` §6.1 and Appendix A were
+> understating it. Only the magnitude was overstated in turn.
+>
+> **The decode itself is NOT re-derived and remains this step's.** A re-decode was attempted and
+> abandoned: under a saturation-threshold decode `paylines-transcription-check.png` resolves into
+> a clean 5 × 5 grid of twenty-five panels, which does not obviously accommodate fifty lines — the
+> instrument did not fit the image, and replacing a careful decode with a cruder one is how a
+> correct result becomes a confident wrong one.
+>
+> *(The convention set before step 08 is that **step docs are never edited** — they are the record
+> of what was measured. This is an annotation, not a rewrite: the original sentence above is
+> untouched and the correction sits beside it, which is `CLAUDE.md` rule 4's shape — the old line
+> stays and a new line records the reversal. `ARCHITECTURE.md` Appendix A and `ERRATA` §6.1 now
+> carry the corrected count.)*
+
 **Neither was corrected. Both are the owner's.** They are documentation defects, not data
 defects: `paylines.json` matches the corrected sheet exactly, and the corrected sheet is what the
 owner approved. The only question is whether Appendix A's `*` footnote and `ERRATA` §6.1 should

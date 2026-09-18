@@ -486,6 +486,18 @@ if (isObj(stripsFile)) {
         () =>
           `\`${wildId}\` appears in reel 1 of "${setName}" at position${at.length > 1 ? 's' : ''} ` +
           `${at.join(', ')}.\n\n` +
+          // THE THREE MAGNITUDES BELOW COME FROM `ERRATA-design-brief.md` §6.2 AND THE
+          // TWO MUST STAY PAIRED. They were 28× / 45× / 2,250× in both places until the
+          // maintenance pass after step 14 found them to be rev 2's FLAT-FORMULA figures
+          // — computed under `lineWin = count × totalBet`, the formula the same errata
+          // replaces at §5.2. Recomputed from `paytable.json` (§8.5) they are 36× / 215×
+          // / 10,750×.
+          //
+          // This message is what an OPERATOR reads when the maths is broken, which is
+          // why the numbers being right matters more here than in a document: a figure
+          // quoted at the moment a service refuses to start is the figure that gets
+          // believed. If §8.5's table is ever retuned, recompute these — they are
+          // `A[4] + sum(other eight [3])`, `sum(all nine [5])`, and that times 50.
           `        THIS IS THE RULE THE WHOLE EVALUATOR RESTS ON, so here is why, not just what.\n\n` +
           `        Scoring reads the symbol under the payline on reel 1 and counts how far that\n` +
           `        symbol (or a wild standing in for it) runs rightwards — §8.3. Because reel 1\n` +
@@ -493,9 +505,9 @@ if (isObj(stripsFile)) {
           `        there is EXACTLY ONE candidate combination per line.\n\n` +
           `        Put a wild on reel 1 and a leading wild can stand in for any of the nine paying\n` +
           `        symbols, so one line has NINE readings at once. \`W W W A K\` would pay a\n` +
-          `        four-of-a-kind of A and a three-of-a-kind of all eight other symbols — 28× the\n` +
-          `        bet from a single line, and five leading wilds would pay 45× on one line and\n` +
-          `        2,250× across all fifty. Design brief rev 2 §6.2 debated which of those readings\n` +
+          `        four-of-a-kind of A and a three-of-a-kind of all eight other symbols — 36× the\n` +
+          `        bet from a single line, and five leading wilds would pay 215× on one line and\n` +
+          `        10,750× across all fifty. Design brief rev 2 §6.2 debated which of those readings\n` +
           `        to pay; ERRATA §6.2 DELETED the question rather than answering it, because with\n` +
           `        no wild on reel 1 there is only ever one reading and nothing to filter.\n\n` +
           `        So this is not balance and it is not taste. Every win in this game is checkable\n` +

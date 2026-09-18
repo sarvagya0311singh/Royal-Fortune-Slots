@@ -148,7 +148,19 @@ test('[5,4,7,6,2] is a LOSING spin on all fifty real paylines', () => {
   assert.deepEqual(out.events, []);
 });
 
-test('a real WINNING spin, hand-worked from Appendix B', () => {
+// THE NAME CARRIES THE SCOPE, AND IT DID NOT USED TO.
+//
+// This test was called "a real WINNING spin, hand-worked from Appendix B" and
+// it passes THREE paylines — the straight rows — not the machine's fifty. Its
+// 340,000 was therefore a SUBTOTAL, and step 14 found that figure being quoted
+// as what the spin pays. The assertion was never wrong; its framing was, and a
+// test named for the real machine while asserting a fixture's subtotal keeps
+// telling that to everyone who runs `pnpm test`.
+//
+// The fifty-payline case immediately below asserts the real answer, 940,000,
+// and asserts that these three lines are exactly 340,000 of it — so the two
+// numbers can never again be read as rivals.
+test('a real WINNING spin over THE THREE STRAIGHT LINES ONLY — hand-worked from Appendix B', () => {
   // Chosen by reading the strips, not by searching with the engine.
   //   reel 1 offset 25 → positions 25,26,27 = K      10    PIC3
   //   reel 2 offset 23 → positions 23,24,25 = K      WILD  PIC2
@@ -219,6 +231,91 @@ test('a real WINNING spin, hand-worked from Appendix B', () => {
     ],
     win: 300_000,
   });
+});
+
+/**
+ * THE SAME SPIN ON THE REAL MACHINE — all fifty paylines, 940,000.
+ *
+ * Added by the maintenance pass after step 14, which found 340,000 (the test
+ * above) being quoted as what this spin pays. It is not; it is the subtotal
+ * over the three straight rows. The machine has fifty paylines and the two
+ * wilds sitting on reels 2 and 3 of the middle row light seven more.
+ *
+ * The grid, at stops [25,23,26,19,18]:
+ *
+ *     row 0   K     K      K      K   K
+ *     row 1   10    WILD   WILD   A   Q
+ *     row 2   PIC3  PIC2   PIC1   9   PIC3
+ *
+ * The nine winning lines at bet 20,000, each `mult x totalBet` (§8.5):
+ *
+ *     line  1  [1,1,1,1,1]  10   WILD WILD A    Q      run 3  mult  2   40,000
+ *     line  2  [0,0,0,0,0]  K    K    K    K    K      run 5  mult 15  300,000
+ *     line  8  [0,0,1,2,2]  K    K    WILD 9    PIC3   run 3  mult  2   40,000
+ *     line 12  [0,1,1,1,0]  K    WILD WILD A    K      run 3  mult  2   40,000
+ *     line 13  [2,1,1,1,2]  PIC3 WILD WILD A    PIC3   run 3  mult  5  100,000
+ *     line 14  [0,1,0,2,1]  K    WILD K    9    Q      run 3  mult  2   40,000
+ *     line 34  [0,1,0,1,2]  K    WILD K    A    PIC3   run 3  mult  2   40,000
+ *     line 38  [0,0,1,1,2]  K    K    WILD A    PIC3   run 3  mult  2   40,000
+ *     line 49  [0,0,1,0,0]  K    K    WILD K    K      run 5  mult 15  300,000
+ *                                                          TOTAL      940,000
+ *
+ * **Line 49 is the one that makes the point.** `K K WILD K K` is a
+ * wild-assisted five-of-a-kind on a line that is not a straight row — exactly
+ * the kind of win a three-payline fixture cannot structurally contain, and the
+ * reason the two totals differ by more than a rounding of attention.
+ *
+ * The last assertion is the important one: it re-derives 340,000 from THIS
+ * result by keeping only lines 1-3, so the relationship between the two numbers
+ * is asserted in code rather than explained in a comment. If either ever moves,
+ * this fails.
+ */
+test('the SAME spin over all fifty real paylines pays 940,000', () => {
+  const out = evaluateSpin({
+    strips: STRIPS,
+    stops: [25, 23, 26, 19, 18],
+    rows: GRID.rows,
+    paylines: PAYLINES,
+    paytable: REAL_PAYTABLE,
+    totalBet: BET,
+    wild: WILD,
+  });
+
+  assert.equal(out.totalWin, 940_000);
+  assert.equal(out.events.length, 9);
+
+  // line, symbol, count, mult, win — in PAYLINE ORDER (§12.2), line 1 first.
+  assert.deepEqual(
+    out.events.map((e) => [e.line, e.symbol, e.count, e.mult, e.win]),
+    [
+      [1, '10', 3, 2, 40_000],
+      [2, 'K', 5, 15, 300_000],
+      [8, 'K', 3, 2, 40_000],
+      [12, 'K', 3, 2, 40_000],
+      [13, 'PIC3', 3, 5, 100_000],
+      [14, 'K', 3, 2, 40_000],
+      [34, 'K', 3, 2, 40_000],
+      [38, 'K', 3, 2, 40_000],
+      [49, 'K', 5, 15, 300_000],
+    ],
+  );
+
+  // Line 49 by hand: [0,0,1,0,0] reads K K WILD K K — a wild standing in for
+  // the fifth K, on a line no straight-row fixture covers.
+  const l49 = out.events.find((e) => e.line === 49);
+  assert.ok(l49 !== undefined);
+  assert.deepEqual(PAYLINES[48], [0, 0, 1, 0, 0]);
+  assert.deepEqual(
+    PAYLINES[48].map((row, reel) => out.grid[reel][row]),
+    ['K', 'K', 'WILD', 'K', 'K'],
+  );
+
+  // AND WHERE 340,000 COMES FROM: it is this same result restricted to lines
+  // 1, 2 and 3 — the three straight rows the test above passes as its fixture.
+  const straightsOnly = out.events
+    .filter((e) => e.line <= 3)
+    .reduce((n, e) => n + e.win, 0);
+  assert.equal(straightsOnly, 340_000);
 });
 
 test('the same spin over all FIFTY real paylines sums to its lines', () => {
