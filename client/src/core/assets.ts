@@ -6,8 +6,10 @@
 // step 06 — the shell's (`/assets/manifest.json`) and a game's
 // (`/games/<id>/assets/manifest.json`) — through one parser, because two
 // parsers for one file format is how two readings of `basePath` come to exist.
-// Later: step 13 replaces this with the real loader — critical vs deferred
-// lanes (§12.5), preloading and a progress bar. None of that is here.
+// Later: the real loader — critical vs deferred lanes (§12.5), preloading and a
+// progress bar. None of that is here, and step 13 did NOT bring it: that
+// prediction named the wrong step. What step 13 needed was one more atlas
+// through the same parser, which is one argument, not a new loader.
 //
 // It is kernel and renderer-agnostic ON PURPOSE. It returns frame rectangles,
 // not CSS: the DOM view turns those into background-position (ui/domAssets.ts),
@@ -217,22 +219,36 @@ export async function loadShellAssets(): Promise<Assets> {
 }
 
 /**
- * Load ONE GAME's asset pack, by game id. Added at step 06.
+ * Load ONE GAME's asset pack, by game id. Added at step 06, given an atlas at
+ * step 13.
  *
- * NO ATLAS IS LOADED, and that is a decision rather than an omission. The
- * game's pack declares two — `symbols` and `symbols-blur` — and both are
- * step 13's: the 3 × 5 grid, the sprite pool and the masked container are what
- * make a symbol atlas worth downloading, and none of them exists yet. The game
- * SHELL draws two standalone files, `game.bg` and `game.frame`, so downloading
- * a 2048px symbol sheet to render a background would be step 13's cost paid
- * seven steps early for no picture.
+ * ONE ATLAS, `symbols`, AND STEP 06's PREDICTION WAS ONE STEP OPTIMISTIC.
+ * This comment used to read "the game's pack declares two — `symbols` and
+ * `symbols-blur` — and BOTH ARE STEP 13's". Half of that held. `symbols` is
+ * this step's: the 3 × 5 grid, the sprite pool and the masked container are
+ * what make a symbol atlas worth downloading, and all three now exist.
+ * **`symbols-blur` is NOT**, and the reason is in §11.4's own sentence: "for
+ * motion blur, pre-render blurred symbol variants into the atlas". NOTHING
+ * MOVES UNTIL STEP 16. A blur sheet loaded now is a second 2048px texture
+ * downloaded, decoded and uploaded to the GPU so that nothing can draw it —
+ * which is exactly the cost step 06 declined to pay early, one atlas over.
  *
- * The consequence is deliberate and loud: `frameFor('symbol.pic1')` throws, and
- * says which atlas it would have been in. An atlas asset that silently returned
+ * Same shape of correction as step 05's, which recorded that
+ * `eslint.config.js`'s predicted exception did not arrive when predicted. A
+ * prediction that was measured is worth correcting out loud rather than quietly.
+ *
+ * The consequence is deliberate and loud, and it is now the SECOND asset to
+ * exercise it: `frameFor('symbol.blur.pic1')` throws and names `symbols-blur`
+ * as the atlas it would have been in. An atlas asset that silently returned
  * nothing would be the failure mode this whole file is written against.
+ *
+ * WHY `loadPack` STILL TAKES ONE ATLAS AND NOT A LIST. Two would be a guess
+ * about what varies until something genuinely needs both, and step 16 is where
+ * that happens. When it does, the change is this parameter and the loop below,
+ * and `frameFor`'s two-answer error stays exactly as it is.
  */
 export async function loadGamePack(gameId: string): Promise<Assets> {
-  return loadPack(gamePackUrl(gameId), null);
+  return loadPack(gamePackUrl(gameId), 'symbols');
 }
 
 /**
@@ -277,10 +293,31 @@ async function loadPack(manifestUrl: string, atlasKey: string | null): Promise<A
 
   for (const asset of manifest.assets) {
     if (asset.frame !== undefined) {
-      if (atlas === null) {
-        // Declared in the manifest, deliberately not loaded. Remembered rather
-        // than dropped, so `frameFor` can say WHY it does not have it — "not in
-        // the manifest" would be a lie, and the wrong thing to go looking for.
+      // NOT LOADED, FOR EITHER OF TWO REASONS, AND THE SECOND ONE IS A BUG FIX.
+      //
+      // `atlas === null` — this pack was asked for no atlas at all — was the
+      // only case until step 13, because step 06 loaded none and every atlas
+      // asset therefore took this branch.
+      //
+      // **`asset.atlas !== atlasKey` IS THE ONE THAT WAS MISSING**, and loading
+      // a single atlas is what exposed it. Dragon Run declares two atlases whose
+      // FRAME NAMES ARE IDENTICAL — `symbols` and `symbols-blur` both contain
+      // `PIC1`, `WILD` and the rest, because they are the same ten pictures
+      // sharp and blurred. Without this test, every `symbol.blur.*` id looked
+      // its frame name up in whichever atlas happened to be loaded and RESOLVED
+      // — so `frameFor('symbol.blur.pic1')` returned the SHARP PIC1, from
+      // `symbols@2x.png`, with no error anywhere.
+      //
+      // That is the exact failure this file exists to prevent: not a crash, a
+      // confident wrong answer. It would have surfaced at step 16 as "the motion
+      // blur does not look blurred", which points at the animation and not at
+      // the loader. Found by step 13's own acceptance test, which required
+      // `symbol.blur.pic1` to keep throwing once `symbols` was loaded.
+      //
+      // Remembered rather than dropped, so `frameFor` can say WHY it does not
+      // have it — "not in the manifest" would be a lie, and the wrong thing to
+      // go looking for.
+      if (atlas === null || asset.atlas !== atlasKey) {
         unloaded.set(asset.id, asset.atlas ?? '(unnamed atlas)');
         continue;
       }
@@ -361,9 +398,10 @@ async function loadPack(manifestUrl: string, atlasKey: string | null): Promise<A
         throw new Error(
           packedIn !== undefined
             ? `assets: '${id}' is packed in the '${packedIn}' atlas, which this pack ` +
-              'did not load. Atlas frames are loaded by whichever step needs them ' +
-              '(the symbol atlases arrive at step 13); the game shell loads only the ' +
-              "pack's standalone files."
+              `did not load (it loaded ${atlasKey === null ? 'none' : `'${atlasKey}'`}). ` +
+              'Atlas frames are loaded by whichever step needs them — `symbols` at step ' +
+              '13, and `symbols-blur` at step 16, because pre-rendered blur variants ' +
+              'are for MOTION (§11.4) and nothing moves until then.'
             : `assets: unknown id '${id}'. It is not in ${manifestUrl}. ` +
               `Known ids: ${[...frames.keys()].sort().join(', ')}`,
         );

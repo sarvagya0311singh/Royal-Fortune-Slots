@@ -8,6 +8,14 @@
 // state machine; every one of those is another thing started in `mount` and
 // revoked in `teardown`, and the router never learns about any of them.
 //
+// STEP 13 ADDED NO LOAD AND NO LIFETIME. The symbols atlas rides along inside
+// the asset pack this screen already fetched (`core/assets.ts`'s `loadGamePack`
+// now asks for one atlas instead of none), and the reels are owned by
+// `GameScene`, which this screen already destroys. What it DID add is the wiring
+// between the two halves of §12.3's line: this file holds the model AND the
+// scene, so it is the one place that can turn five hand-typed offsets into a
+// rectangle of symbol ids and hand them over.
+//
 // STEP 12 ADDED A THIRD PARALLEL LOAD AND A SECOND THING TO DESTROY. The header
 // above used to predict "step 12 fetches the slot config alongside the pack",
 // and that is what happened — `Promise.all` grew a third entry rather than a
@@ -47,9 +55,10 @@
 // two methods plus the four intents, no renderer anywhere near it. The screen
 // never sees the view it caused to exist.
 //
-// EXPLICITLY NOT HERE, all of it somebody else's step: no symbols, grid, mask
-// or sprite pool (13) — the model HOLDS a reelset and nothing draws from it; no
-// buttons and no state machine (15, 17, 18), no money formatting (21). Scale-to-fit and the
+// EXPLICITLY NOT HERE, all of it somebody else's step: no buttons and no state
+// machine (15, 17, 18), no money formatting (21), and NOTHING THAT MOVES — the
+// offsets below are typed by a human and the grid changes only when they are
+// (14 rolls them, 16 animates the change). Scale-to-fit and the
 // letterbox ARE done as of step 07 and are NOT here either: they are one transform on `#stage-root`, installed once
 // per page by main.ts, and this screen is simply inside it (§6.0).
 import type { SessionOpenResponse } from '@rfs/contracts';
@@ -70,6 +79,12 @@ import { gameRegions } from './gameRegions';
 import { fetchSlotConfig, slotConfigFetchCount } from './slotConfig';
 import { SlotModel, slotModelStats } from './SlotModel';
 import type { SlotModelStats } from './SlotModel';
+// TYPE ONLY — `REEL_PAD_ROWS` would be a value import and `ReelView.ts` names
+// Pixi, so importing it for real here would put the renderer back in the lobby's
+// bundle with every test still green. The pad is therefore stated below rather
+// than imported, and `ReelView.setGrid` rejects a window of the wrong depth,
+// which is what keeps the two in step.
+import type { CellReading } from './ReelView';
 
 declare global {
   interface Window {
@@ -88,6 +103,27 @@ declare global {
      * survives" is measured with.
      */
     slot: SlotModel | null;
+    /**
+     * TEMPORARY DEBUG HANDLE — the reels, or null when no game screen is up.
+     *
+     * `window.reels.setOffsets([5, 4, 7, 6, 2])` is step 13's whole user
+     * interface, and it returns what actually landed on screen, READ BACK OFF
+     * THE DISPLAY OBJECTS rather than recomputed — see `ReelView.readCells`.
+     * Step 14 rolls the offsets on the server and step 15 gives them a button;
+     * both delete this.
+     */
+    reels: {
+      /** Type five stops. Returns the visible 3 × 5 grid, read off the screen. */
+      setOffsets: (offsets: readonly number[]) => string[][];
+      /** The five stops currently showing. */
+      offsets: () => number[];
+      /** All thirty-five pool sprites, with what each is really drawing. */
+      cells: () => readonly CellReading[];
+      /** The visible 3 × 5 grid as `[row][reel]`, for eyeballing. */
+      grid: () => string[][];
+      /** Turn the five masks off, and the pool's four buffer rows appear. */
+      setMasked: (masked: boolean) => void;
+    } | null;
     /**
      * The accounting behind "nothing survives". See `SlotModel.ts`.
      *
@@ -114,6 +150,43 @@ window.slotStats = () => ({ ...slotModelStats(), fetches: slotConfigFetchCount()
 // for a missing asset pack. Found by the ten-lap harness, which read it before
 // the first entry.
 window.slot = null;
+window.reels = null;
+
+/**
+ * The five stops the screen opens on, until something rolls them.
+ *
+ * TYPED BY A HUMAN, AND THAT IS THE STEP. §13 row 13's done-when is "typing
+ * `[5,4,7,6,2]` puts exactly the symbols you can trace by hand in the strips";
+ * step 14 is the RNG and step 15 is the button that asks for one, and neither
+ * exists. Until then the machine has to show SOMETHING, and a constant is the
+ * honest way to do it — an offset picked at random here would be an RNG in the
+ * client, which is the one place §8.6 says a number may never be rolled.
+ *
+ * THESE FIVE IN PARTICULAR because they are the project's canonical spin: §8.2
+ * uses them, step 10 hand-traced them off Appendix B, step 11's test D replayed
+ * them off real HTTP bytes, and `tools/assetgen/mock.py` composed
+ * `docs/reference/mock-game.png` from them months earlier. So the screen this
+ * step produces can be held up against the mockup and compared symbol for
+ * symbol, which is a cheaper check than any of the ones in the step doc and the
+ * first one worth doing.
+ *
+ * It is NOT in `core/layout.ts`: that file holds positions, and this is neither
+ * a position nor a size. It is scaffolding with a deletion date.
+ */
+const INITIAL_OFFSETS: readonly number[] = [5, 4, 7, 6, 2];
+
+/**
+ * How many buffer rows the reel view's pool holds above and below the visible
+ * three — §11.4's "3 visible, 2 buffer rows above, 2 below".
+ *
+ * STATED HERE RATHER THAN IMPORTED FROM `ReelView.ts`, and that is the bundle
+ * rule rather than a preference: a value import of that module would pull Pixi
+ * into the lobby's bundle, because this file is statically imported by
+ * `main.ts`. The two cannot silently disagree — `ReelView.setGrid` refuses a
+ * window whose depth is not `1 + 2 × PAD_ROWS` and names both numbers — so the
+ * duplication is checked at runtime rather than trusted.
+ */
+const REEL_PAD_ROWS = 2;
 
 export class GameScreen implements Screen {
   readonly #gameId: string;
@@ -349,7 +422,20 @@ export class GameScreen implements Screen {
         });
       }
 
-      const scene = await module.createGameScene(host, this.#shell, pack, this.#topBar);
+      // §12.3's LINE, CROSSED IN EXACTLY ONE PLACE, AND IT IS THIS ONE.
+      //
+      // The model turns five offsets into symbol IDS; the scene is handed the
+      // ids. Seven rows deep rather than three, because §11.4's pool is seven
+      // sprites — three visible and two buffered above and below — and a buffer
+      // holding nothing is a buffer nobody has tested.
+      //
+      // `symbols` is §12.1's flat list of ids and is NOT maths: it is the field
+      // that exists so a renderer knows which textures to prepare, which is
+      // exactly what it is used for.
+      const scene = await module.createGameScene(host, this.#shell, pack, this.#topBar, {
+        symbols: config.symbols,
+        grid: slot.gridAt(INITIAL_OFFSETS, REEL_PAD_ROWS),
+      });
       if (this.#host !== host) {
         // LEFT WHILE THE RENDERER WAS BOOTING. Not a return: a renderer exists
         // now, holding a WebGL context and a canvas, and nothing else has a
@@ -361,6 +447,38 @@ export class GameScreen implements Screen {
         return;
       }
       this.#scene = scene;
+
+      // TEMPORARY DEBUG HANDLE — and at this step it is the DELIVERABLE, because
+      // §13 row 13's done-when is "typing [5,4,7,6,2] puts exactly the symbols
+      // you can trace by hand in the strips" and this is what is typed into.
+      //
+      // IT LIVES HERE BECAUSE THIS IS THE ONLY OBJECT THAT HOLDS BOTH HALVES.
+      // The model can turn offsets into ids and cannot draw; the scene can draw
+      // ids and must never see a reelset. The conversion is one line and it
+      // belongs to the wiring, the way `main.ts` owns the wiring for the page.
+      //
+      // `window.reels` joins `window.game`, `window.slot`, `window.topBar` and
+      // `window.stageFit`, and like all of them it is nulled by `teardown`, so a
+      // read after leaving is `null` rather than a handle onto a dead screen.
+      // Step 14 replaces the typing with an RNG on the server, and step 15
+      // replaces the handle with a real spin button; both delete this block.
+      let offsets: readonly number[] = INITIAL_OFFSETS;
+      window.reels = {
+        setOffsets: (next: readonly number[]) => {
+          // The model validates — reel count, and each stop against its OWN
+          // strip's length (§8.2). A bad number throws by name and says which
+          // reel, which is why the check is not repeated here.
+          scene.setGrid(slot.gridAt(next, REEL_PAD_ROWS));
+          offsets = [...next];
+          return this.#readGrid(scene.reels().readCells());
+        },
+        offsets: () => [...offsets],
+        cells: () => scene.reels().readCells(),
+        grid: () => this.#readGrid(scene.reels().readCells()),
+        setMasked: (masked: boolean) => {
+          scene.reels().setMasked(masked);
+        },
+      };
       // TEMPORARY DEBUG HANDLE, assigned where the scene is actually made — the
       // same placement and the same reasoning as `window.lobby` in main.ts. It
       // points at the CURRENT scene, and `teardown` nulls it, so a read after
@@ -409,6 +527,31 @@ export class GameScreen implements Screen {
    * line as the good one — `host.remove()` — which is why the ten-lap test can
    * be run against a bad id unchanged.
    */
+  /**
+   * The thirty-five pool sprites, reduced to the fifteen that are visible, as
+   * `[row][reel]`.
+   *
+   * ROW-MAJOR, AND IT IS THE ONLY TRANSPOSITION IN THE PROJECT. Everything
+   * else — `@rfs/math-engine`'s `Grid`, `SlotModel.gridAt`, `ReelView` — is
+   * `[reel][row]`, because that is the order a reel spins in and the order the
+   * pool is laid out in. This one function turns it round for a HUMAN, because
+   * a grid is read across and step 10's hand-trace, §12.1's examples and
+   * `mock-game.png` are all written as three rows of five. It is here, in the
+   * debug handle, and not in either of the two files that would then have had
+   * two conventions.
+   */
+  #readGrid(cells: readonly CellReading[]): string[][] {
+    const visible = cells.filter((c) => c.row !== null);
+    const rows = Math.max(...visible.map((c) => c.row ?? 0)) + 1;
+    const reels = Math.max(...visible.map((c) => c.reel)) + 1;
+    return Array.from({ length: rows }, (_, row) =>
+      Array.from(
+        { length: reels },
+        (_, reel) => visible.find((c) => c.row === row && c.reel === reel)?.symbol ?? '?',
+      ),
+    );
+  }
+
   #fail(host: HTMLDivElement, error: unknown): void {
     // THE CONSOLE LINE CARRIES THE ADDRESSES; the box on screen does not. Both
     // of them used to be in the box, which was right while an asset pack was
@@ -511,6 +654,7 @@ export class GameScreen implements Screen {
     this.#slot?.destroy();
     this.#slot = null;
     window.slot = null;
+    window.reels = null;
     // The element this screen made, held in a local before the guard was
     // cleared — never `getElementById`. A global lookup by id would find
     // whatever currently carries that id, which after a fast lobby → game →

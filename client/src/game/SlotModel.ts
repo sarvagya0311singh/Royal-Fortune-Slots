@@ -51,7 +51,38 @@
 // deleting every paytable import from the presentation folder breaks nothing,
 // and the way that stays true is that the only thing this class does with the
 // numbers is hand them to whoever asks.
+//
+// ---------------------------------------------------------------------------
+// STEP 13 GAVE IT ONE METHOD, `gridAt`, AND THAT IS WHERE §12.3's LINE FALLS.
+// ---------------------------------------------------------------------------
+//
+// §12.3 is absolute: *"The presentation layer never opens the paytable, the
+// strips or the payline table. It renders the payload."* But a GRID is in no
+// payload — §12.2 sends `reelStops`, five integers — so something on the client
+// has to turn five numbers plus a reelset into fifteen symbol ids, and the only
+// question is which side of the line it sits on.
+//
+// **THE MODEL COMPUTES THE GRID. THE PRESENTATION RENDERS IDS IT IS HANDED.**
+// This class already holds the reelset (step 12 put it here), so the strips
+// never have to travel any further in. `ReelView` receives a rectangle of
+// STRINGS and draws them; it never sees a strip, a paytable or a payline, and
+// deleting every maths import from `client/src/game/ReelView.ts` would break
+// nothing — which is step 19's acceptance test arriving six steps early and
+// passing.
+//
+// The alternative — handing the view the reelset and letting it index — would
+// have put `strip[(offset + row) % n]` inside the presentation folder, which is
+// §8.2 (maths) living where §12.3 says maths may not live. It would also have
+// made step 19's test unpassable by construction.
+//
+// EVALUATING IS STILL NOT DONE ANYWHERE ON THE CLIENT. `window()` says what is
+// VISIBLE; `evaluateSpin()` says what it is WORTH, and only the second one is
+// money. The first is the geometry of a reel and the client cannot draw without
+// it. The bundle is grepped for the second in step 13's doc.
 import type { SlotConfig } from '@rfs/contracts';
+// §8.2's window, from the package that owns it. NOT reimplemented here — see
+// `gridAt` below, and the dependency's note in `client/package.json`.
+import { window as windowOf } from '@rfs/math-engine';
 
 // ---------------------------------------------------------------------------
 // THE ACCOUNTING — the operational definition of "nothing survives".
@@ -273,6 +304,116 @@ export class SlotModel {
     // because every record is frozen-by-convention plain data.
     const at = LOG.findIndex((r) => r.serial === this.#serial);
     if (at !== -1) LOG[at] = this.#record();
+  }
+
+  /**
+   * Five reel stops → the symbols they put on screen. §8.2.
+   *
+   * RETURNS `[reel][row]`, which is `@rfs/math-engine`'s own `Grid` convention
+   * and step 10's, and step 11's test D read it off the wire in that shape. One
+   * orientation everywhere means nothing in this project ever transposes, and a
+   * transposition is the kind of bug that looks like a rendering problem.
+   *
+   * `pad` EXTENDS THE WINDOW ABOVE AND BELOW, and it exists for §11.4: the reel
+   * view holds a pool of SEVEN sprites per reel — three visible, two buffered
+   * above, two below — so that the mask never reveals an empty cell once step 16
+   * makes them move. Those four extra sprites need real symbols, and a symbol
+   * can only come from a strip, so it comes from here. `pad = 0` is the visible
+   * grid and is what §12.2 means by a spin's result; `pad = 2` is what the view
+   * asks for.
+   *
+   * Row `pad` of the returned array is the TOP VISIBLE row. Rows before it hang
+   * above the mask, rows after the visible three hang below.
+   *
+   * IT CALLS `@rfs/math-engine`'s `window()` AND DOES NOT REIMPLEMENT §8.2.
+   * That function is tested with two strips of different lengths in one call
+   * precisely to prove it uses `% n` per reel rather than a shared constant, and
+   * it refuses an offset that is not a position on the strip it was handed. A
+   * second copy here would be a second thing that can drift — and this project
+   * has argued that at every previous fork.
+   */
+  gridAt(offsets: readonly number[], pad = 0): readonly (readonly string[])[] {
+    const config = this.config; // throws by name if this model was destroyed
+    const { reels, rows } = config.grid;
+
+    if (offsets.length !== reels) {
+      throw new Error(
+        `SlotModel.gridAt: this machine has ${String(reels)} reels and was given ` +
+          `${String(offsets.length)} offsets. §8.2: "reelStops: five offsets, one per reel — ` +
+          'this array is the entire spin."',
+      );
+    }
+    if (!Number.isInteger(pad) || pad < 0) {
+      throw new Error(`SlotModel.gridAt: pad must be a whole number of rows, got ${String(pad)}.`);
+    }
+
+    const strips = this.#reelsetStrips();
+    if (strips.length !== reels) {
+      throw new Error(
+        `SlotModel.gridAt: the reelset has ${String(strips.length)} strips but the grid ` +
+          `declares ${String(reels)} reels. config.json and reelStrips.json disagree, and the ` +
+          "slot service served both — this is not something the client can paper over.",
+      );
+    }
+
+    return strips.map((strip, reel) => {
+      const n = strip.length;
+      const offset = offsets[reel];
+      if (!Number.isInteger(offset) || offset < 0 || offset >= n) {
+        // Checked HERE as well as inside `window()`, because the engine's
+        // message cannot name the reel — it is handed one strip and one number
+        // and has no idea it is the fourth of five. A debug handle the owner
+        // types five numbers into deserves to be told WHICH one was wrong.
+        throw new Error(
+          `SlotModel.gridAt: reel ${String(reel + 1)} was given stop ${String(offset)}, but ` +
+            `its strip holds ${String(n)} symbols, so its stops are 0..${String(n - 1)}. ` +
+            '§8.2: an offset is only meaningful next to its own reel.',
+        );
+      }
+      // START `pad` ROWS EARLIER, WRAPPING. `((x % n) + n) % n` rather than
+      // `x % n`, because JavaScript's `%` keeps the sign of the dividend and
+      // `(0 - 2) % 30` is -2, which `window()` would rightly refuse. The wrap is
+      // the strip's own, so it is computed against this strip's `n`.
+      const from = ((offset - pad) % n + n) % n;
+      return windowOf(strip, from, rows + 2 * pad);
+    });
+  }
+
+  /**
+   * The strips this machine spins on.
+   *
+   * IT NAMES NO REELSET, and refusing to is the decision. §8.1 keys
+   * `reelStrips.json` by set name so that a free-spins reelset later is a new
+   * key rather than a new file, and §12.2's `SpinResult` carries `reelStops`
+   * and NO set name — so today the machine has exactly one set and there is
+   * nothing to choose between. Writing `reelset.base` here would put one
+   * reelset's name in the client and quietly pick the first of two the day a
+   * second arrives, which is the silent-wrong-answer shape this project keeps
+   * designing against.
+   *
+   * So it takes the only one, and THROWS the moment there are two — with a
+   * message saying what the payload would have to gain. The ambiguity becomes
+   * real exactly when a second set exists, and that is when a person should be
+   * looking at it.
+   */
+  #reelsetStrips(): readonly (readonly string[])[] {
+    const names = Object.keys(this.config.reelset);
+    if (names.length === 0) {
+      throw new Error(
+        `SlotModel: '${this.#gameId}' arrived with no reelset at all. §8.1: a reelset is the ` +
+          'five strips for one game mode, and a machine with none cannot show anything.',
+      );
+    }
+    if (names.length > 1) {
+      throw new Error(
+        `SlotModel: '${this.#gameId}' has ${String(names.length)} reelsets (${names.join(', ')}) ` +
+          'and nothing says which one a spin used. §12.2\u2019s SpinResult carries `reelStops` and ' +
+          'no set name, so the payload must name the set before a second one can be drawn. ' +
+          'This is deliberately a refusal rather than a guess: picking the first would render ' +
+          'the wrong machine and look perfectly fine.',
+      );
+    }
+    return this.config.reelset[names[0]];
   }
 
   #record(): SlotModelRecord {

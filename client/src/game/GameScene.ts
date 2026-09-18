@@ -2,10 +2,18 @@
 //
 // Today: boots one Application, draws four things — background, reel frame,
 // bottom bar, win box — and the one line of text inside the box. AS OF STEP 08
-// it also builds the game screen's TOP BAR and attaches it to the controller
-// that already owns the lobby's. Later: the same class grows the 3 × 5 grid
-// (13), the payline overlay (19) and the win presentation (20), and every one of
-// them is another display object added in `create` and destroyed in `destroy`.
+// it also builds the game screen's TOP BAR, and AS OF STEP 13 the 3 × 5 GRID OF
+// SYMBOLS. Later: the payline overlay (19) and the win presentation (20), each
+// another display object added in `create` and destroyed in `destroy`.
+//
+// STEP 13 ADDED ONE PARAMETER AND ONE SIBLING. The parameter is the symbol list
+// and the first window to draw — IDS, never strips (§12.3; the arithmetic is
+// `SlotModel.gridAt`'s, on the other side of that line). The sibling is
+// `ReelView`, which is a sibling of `root` for the same reason the top bar is:
+// it owns textures shared by more than one sprite, and `root.destroy({ texture:
+// true })` destroys each child's texture — with ten textures shared thirty-five
+// ways that is each of them destroyed up to seven times. Anything that owns
+// shared things owns its own `destroy`.
 //
 // STEP 08 MOVED TWO HELPERS OUT OF THIS FILE AND CHANGED NEITHER. `sprite()` and
 // `frameTexture()` are now `pixiSprite()` and `frameTexture()` in
@@ -57,6 +65,8 @@ import { bitmapFontFamily, pixiSprite } from '../ui/pixiAssets';
 import { createTopBarPixiView } from '../ui/topbar/TopBarPixiView';
 import type { TopBarPixiView } from '../ui/topbar/TopBarPixiView';
 import type { TopBarViewHost } from '../ui/topbar/TopBarView';
+import { createReelView } from './ReelView';
+import type { ReelView } from './ReelView';
 
 /**
  * The message the win box carries before anything has been spun.
@@ -82,7 +92,36 @@ const IDLE_MESSAGE = 'PRESS SPIN TO PLAY';
  */
 const IDLE_MESSAGE_SIZE = 20;
 
+/**
+ * What the reels need in order to exist, handed in by `GameScreen`.
+ *
+ * TWO FIELDS AND NEITHER IS MATHS. `symbols` is §12.1's flat list of ids — the
+ * field that exists so a renderer knows which textures to prepare — and `grid`
+ * is a rectangle of those ids. No strip, no offset, no paytable, no payline
+ * reaches this file or the one below it; the model did §8.2's arithmetic and
+ * handed over the answer (§12.3).
+ */
+export interface ReelSetup {
+  /** Every symbol this machine can show. One texture is prepared per entry. */
+  readonly symbols: readonly string[];
+  /** The first window to draw, `[reel][row]`, seven rows deep. See `ReelView`. */
+  readonly grid: readonly (readonly string[])[];
+}
+
 export interface GameScene {
+  /**
+   * Show a different window. `[reel][row]`, seven rows deep.
+   *
+   * THE ONLY WAY ANYTHING ON THIS SCREEN CHANGES, as of step 13, and it takes
+   * ids rather than offsets on purpose: a scene that took five numbers would
+   * need a reelset to turn them into pictures, and that is the import §12.3
+   * forbids. `GameScreen` holds the model, converts, and calls this.
+   */
+  setGrid(grid: readonly (readonly string[])[]): void;
+
+  /** TEMPORARY DEBUG: the reel view, for the mask toggle and the cell read-back. */
+  reels(): ReelView;
+
   /**
    * Release everything this scene created, and NOTHING IT DID NOT.
    *
@@ -153,6 +192,7 @@ export async function createGameScene(
   shell: Assets,
   pack: Assets,
   topBarHost: TopBarViewHost,
+  setup: ReelSetup,
 ): Promise<GameScene> {
   const booted: BootedApp = await createApp(host);
   const { app } = booted;
@@ -188,6 +228,14 @@ export async function createGameScene(
   // Textures, `PixiAssets.get<Texture>` cannot answer for them, and a row that
   // could only ever throw is worse than an honest gap.
   borrow(shell, 'topbar.bg');
+  // STEP 13's SIXTH SOURCE — the symbols sheet. It is one file for all ten
+  // symbols, so one entry covers the whole grid, and it is BORROWED exactly like
+  // the other five: `ReelView` owns the ten Texture rectangles it cuts out of it
+  // and destroys those, and never touches the decoded sheet underneath. The
+  // ten-lap test watches this row's `uid` stay constant and its `destroyed` stay
+  // false across entries, which is the over-destroy check applied to an atlas
+  // rather than to a loose image.
+  borrow(pack, 'symbol.pic1');
 
   // The four sprites, in paint order: background, frame, bar, win box. Each one
   // is (manifest id, pack, position from core/layout.ts) and nothing else —
@@ -220,7 +268,33 @@ export async function createGameScene(
   const bar: TopBarPixiView = await createTopBarPixiView(app.stage, shell, topBarHost);
   topBarHost.attach(bar);
 
+  // ---------------------------------------------------------------------
+  // THE REELS (§11.4). A SIBLING OF `root`, FOR ONE REASON: OWNERSHIP.
+  //
+  // `root` is destroyed with `{ children: true, texture: true }`, which is
+  // right for the five sprites it holds — each has a Texture of its own, made
+  // by `frameTexture`. The reels are not that: thirty-five sprites share ten
+  // textures, because sharing is what makes a texture SWAP possible, and the
+  // sweep would destroy each of the ten up to seven times. So `ReelView` owns
+  // them and has its own `destroy`, exactly as the top bar does.
+  //
+  // INSERTED AT INDEX 1, between `root` and the bar. Above the game shell so
+  // the mask's behaviour is visible rather than hidden behind the reel frame —
+  // which matters for the mask-off test — and below the top bar, which paints
+  // over everything (§6.3).
+  const reels = await createReelView(pack, setup.symbols);
+  app.stage.addChildAt(reels.container, 1);
+  reels.setGrid(setup.grid);
+
   return {
+    setGrid(grid): void {
+      reels.setGrid(grid);
+    },
+
+    reels(): ReelView {
+      return reels;
+    },
+
     measure() {
       // IT WALKS `app.stage` AND NOT `root` AS OF STEP 08, and the change is the
       // point rather than a side effect. The bar's sixteen display objects are a
@@ -309,6 +383,12 @@ export async function createGameScene(
       // on the way back to the lobby.
       topBarHost.detach(bar);
       bar.destroy();
+
+      // THE REELS, BEFORE `root`, and by their own method rather than by the
+      // sweep below. Thirty-five sprites, five masks and ten Textures go; the
+      // decoded 2048px sheet they were cut from does not, because it is the
+      // asset cache's and the next entry expects it.
+      reels.destroy();
 
       // ---------------------------------------------------------------
       // THE ONE LINE THE STEP IS ABOUT.

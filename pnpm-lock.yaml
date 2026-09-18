@@ -23,6 +23,9 @@ importers:
       '@rfs/contracts':
         specifier: workspace:*
         version: link:../packages/contracts
+      '@rfs/math-engine':
+        specifier: workspace:*
+        version: link:../packages/math-engine
       pixi.js:
         specifier: ^8.20.1
         version: 8.20.1

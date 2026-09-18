@@ -9,8 +9,10 @@
     "build": "tsc -p tsconfig.json && vite build",
     "preview": "vite preview"
   },
+  "//@rfs/math-engine": "ADDED AT STEP 13, and it replaces a REIMPLEMENTATION rather than a library. The client has to turn five reel stops into fifteen symbol ids (\u00a78.2), and the alternative was fifteen lines of `strip[(offset + row) % n]` written a second time in client/src. That second copy is the thing this dependency removes: \u00a78.2's `% n` is per-reel and never a shared constant, the engine enforces that and is tested for it, and two implementations of one rule are two things that can drift. It is a WORKSPACE package (Tier 2), not a third-party one, so it adds nothing to node_modules and the dependency arrow points inward (client/src \u2192 packages/). What the client must NOT gain is `evaluateSpin` \u2014 measured in docs/steps/13-static-reels.md, which greps the built bundle for it.",
   "dependencies": {
     "@rfs/contracts": "workspace:*",
+    "@rfs/math-engine": "workspace:*",
     "pixi.js": "^8.20.1"
   },
   "devDependencies": {
