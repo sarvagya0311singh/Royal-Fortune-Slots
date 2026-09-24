@@ -1,9 +1,19 @@
 // client/src/core/http.ts — Tier 1, kernel. Talking to the platform service.
 //
 // Today: the base URL, and one `requestJson` that fails in sentences. Later:
-// step 15's `HttpSpinSource` calls through here, and step 25 replaces the
-// transport with a socket — at which point this file is what gets a sibling,
-// not what gets rewritten, because nothing above it knows it is HTTP.
+// step 25 replaces the transport with a socket — at which point this file is
+// what gets a sibling, not what gets rewritten, because nothing above it knows
+// it is HTTP.
+//
+// STEP 15 ADDED ONE OPTIONAL PARAMETER: `body`. `POST /slot/:id/spin` is the
+// first request in the client that carries one. It is `unknown` and is
+// `JSON.stringify`d here, with `Content-Type: application/json` set only when
+// there is something to send — a GET that announced a content type would be
+// describing a body it does not have, and it would turn two currently-simple
+// requests into preflighted ones for nothing. (The spin POST preflights either
+// way, because `X-Session-Id` is not safelisted; that cost was measured at step
+// 12 and is paid once per entry, not once per spin, because the browser caches
+// the preflight.)
 //
 // STEP 12 ADDED ONE OPTIONAL PARAMETER: `headers`. `GET /slot/:id/config` is
 // the first request in the client that has to say WHO is asking — it returns a
@@ -67,12 +77,25 @@ export async function requestJson<T>(
   path: string,
   method: 'GET' | 'POST' = 'GET',
   headers?: Readonly<Record<string, string>>,
+  body?: unknown,
 ): Promise<T> {
   const url = `${PLATFORM_URL}${path}`;
 
+  // THE CONTENT TYPE IS SET ONLY WHEN THERE IS A BODY, and the two are built
+  // together so they cannot disagree. A request that declares JSON and sends
+  // nothing is a request the platform's body reader waits on.
+  const init: RequestInit =
+    body === undefined
+      ? { method, headers }
+      : {
+          method,
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        };
+
   let response: Response;
   try {
-    response = await fetch(url, { method, headers });
+    response = await fetch(url, init);
   } catch (cause) {
     throw new Error(
       `platform: could not reach ${url}. Is the platform service running?\n` +

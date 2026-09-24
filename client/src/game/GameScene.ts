@@ -123,6 +123,22 @@ export interface GameScene {
   reels(): ReelView;
 
   /**
+   * Enable or disable the spin button. **ONE BOOLEAN, AND IT IS A STOPGAP.**
+   *
+   * §10.3 is "every button's enabled state derives from the machine", and the
+   * machine is step 17. This is not that and must not grow into it: there is no
+   * state here, only "a request is in flight, or it is not". `GameScreen` owns
+   * the flag; this method is how the flag reaches a sprite.
+   *
+   * It exists at step 15 rather than waiting for step 17 because of debt item
+   * 12 (was 17): two concurrent spins from one session with DIFFERENT
+   * `clientRoundId`s can race the wallet on the server. A hammerable button
+   * makes that reachable in one click, and a temporary button that can lose
+   * money is not a temporary problem.
+   */
+  setSpinEnabled(enabled: boolean): void;
+
+  /**
    * Release everything this scene created, and NOTHING IT DID NOT.
    *
    * That second half is the whole subject of step 06 and it has a name: the
@@ -193,6 +209,17 @@ export async function createGameScene(
   pack: Assets,
   topBarHost: TopBarViewHost,
   setup: ReelSetup,
+  /**
+   * What to do when the spin button is pressed. **A CALLBACK, NOT A SOURCE.**
+   *
+   * The scene is handed a function and knows nothing about what it does — not
+   * that there is a `SpinSource`, not that there is a network, not that a
+   * result will come back. That is the same narrowing `topBarHost` gets: this
+   * file draws and reports presses, and every decision about what a press MEANS
+   * belongs to `GameScreen`, which is the only object holding both the model
+   * and the scene.
+   */
+  onSpin: () => void,
 ): Promise<GameScene> {
   const booted: BootedApp = await createApp(host);
   const { app } = booted;
@@ -249,6 +276,48 @@ export async function createGameScene(
   root.addChild(await idleMessage(shell, winBox));
 
   // ---------------------------------------------------------------------
+  // THE TEMPORARY SPIN BUTTON (§13 row 15). REAL ART, NOT A DEBUG RECTANGLE.
+  //
+  // `bar.spin.idle` is in the shell atlas at 180 × 64, anchored [0.5, 0.5], and
+  // its position is `core/layout.ts`'s `game.spinButton`. CLAUDE.md: "nothing
+  // an artist will draw is ever a `Graphics` call" — the artist has drawn this
+  // one, so drawing a placeholder over the top of it would be the rule inverted.
+  //
+  // **ONE FRAME, DELIBERATELY.** `bar.spin.stop`, `bar.spin.auto` and
+  // `bar.spin.holdFill` are in the same atlas and are NOT touched: the label
+  // switching `SPIN → STOP → AUTO` and the hold-to-autoplay fill are step 18's
+  // three intents, and loading their art here would be building the affordance
+  // for a behaviour that does not exist. `idle` is the only frame a button that
+  // can only be pressed once at a time needs.
+  //
+  // A CHILD OF `root`, unlike the reels and the top bar. The ownership rule is
+  // the one this file keeps repeating: `root.destroy({children, texture})` is
+  // correct for a sprite holding a Texture of its own, which this is (it comes
+  // from `frameTexture` like the other four). The reels are siblings because
+  // thirty-five sprites SHARE ten textures; nothing is shared here.
+  const spinButton = await pixiSprite(shell, 'bar.spin.idle', game.spinButton);
+  spinButton.label = 'bar.spinButton';
+  // `static` rather than `dynamic`: the button does not need hit-testing on
+  // every frame, only when a pointer event happens. `dynamic` is for things
+  // that move under a stationary cursor, and nothing here moves.
+  spinButton.eventMode = 'static';
+  spinButton.cursor = 'pointer';
+  // `pointertap` and NOT `pointerdown`: tap fires only if the press and the
+  // release land on the same object, which is what makes dragging off the
+  // button cancel it. It is also the one event that behaves the same for mouse,
+  // pen and touch, which is why step 18's intents will build on it rather than
+  // on three separate listeners.
+  spinButton.on('pointertap', onSpin);
+  root.addChild(spinButton);
+  // The sheet this button draws from is the shell atlas, which `bar.winBox`
+  // already recorded — `borrow` de-duplicates by URL, so this adds no row to
+  // `stats().sharedSources` and the table stays at six. It is called anyway
+  // because the list means "every sheet this scene draws from", and a scene
+  // that drew from a sheet its own list did not name would be the exact gap
+  // step 08 added `topbar.bg` to close.
+  borrow(shell, 'bar.spin.idle');
+
+  // ---------------------------------------------------------------------
   // THE TOP BAR (§6.3). A SIBLING OF `root`, NOT A CHILD, and that is the one
   // structural decision in this block.
   //
@@ -293,6 +362,17 @@ export async function createGameScene(
 
     reels(): ReelView {
       return reels;
+    },
+
+    setSpinEnabled(enabled): void {
+      // TWO PROPERTIES AND NO STATE. `eventMode` is what actually stops a
+      // press — an `alpha` change alone would be a button that looks dead and
+      // still fires — and the alpha is what stops it being a button that IS
+      // dead and looks alive. Both matter: step 17 replaces the decision, not
+      // the pair of properties.
+      spinButton.eventMode = enabled ? 'static' : 'none';
+      spinButton.cursor = enabled ? 'pointer' : 'default';
+      spinButton.alpha = enabled ? 1 : 0.45;
     },
 
     measure() {

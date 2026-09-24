@@ -61,7 +61,7 @@
 // (14 rolls them, 16 animates the change). Scale-to-fit and the
 // letterbox ARE done as of step 07 and are NOT here either: they are one transform on `#stage-root`, installed once
 // per page by main.ts, and this screen is simply inside it (§6.0).
-import type { SessionOpenResponse } from '@rfs/contracts';
+import type { SpinResult } from '@rfs/contracts';
 import { loadGamePack, gamePackUrl } from '../core/assets';
 import type { Assets } from '../core/assets';
 import { stage, topBar } from '../core/layout';
@@ -76,7 +76,9 @@ import { gameRegions } from './gameRegions';
 // them dynamic would have been worse in the way that matters: the config fetch
 // has to START with the chunk and the pack, and a fetch you cannot reach until
 // a chunk lands is a fetch that waits for that chunk. See `SlotModel.ts`.
-import { fetchSlotConfig, slotConfigFetchCount } from './slotConfig';
+import type { SpinSource } from '../core/SpinSource';
+import { newClientRoundId } from '../core/SpinSource';
+import { spinSourceStats } from '../core/net/HttpSpinSource';
 import { SlotModel, slotModelStats } from './SlotModel';
 import type { SlotModelStats } from './SlotModel';
 // TYPE ONLY — `REEL_PAD_ROWS` would be a value import and `ReelView.ts` names
@@ -133,7 +135,29 @@ declare global {
      * GAP between them is the measurement: fetches minus models is how many
      * entries were abandoned mid-load.
      */
-    slotStats: () => SlotModelStats & { readonly fetches: number };
+    slotStats: () => SlotModelStats & { readonly configs: number; readonly spins: number };
+    /**
+     * TEMPORARY DEBUG HANDLE — the last spin, or null.
+     *
+     * The button is the step's user interface and this is how its RESULT is
+     * read: `window.spin.last()` prints the payload that produced what is on
+     * screen, so "the grid matches the payload" can be checked by hand against
+     * `window.reels.grid()`. It is also where the nine `lineWin` events for
+     * `[25,23,26,19,18]` are read, because nothing draws them until step 19.
+     *
+     * Step 19 gives the win a rendering and step 17 gives the button a machine;
+     * both shrink this.
+     */
+    spin: {
+      /** The last `SpinResult` received, or null if none has been. */
+      last: () => SpinResult | null;
+      /** The last failure's message, or null. */
+      error: () => string | null;
+      /** Is a request in flight right now? The one boolean, readable. */
+      busy: () => boolean;
+      /** Press the button from the console, bypassing the sprite but not the guard. */
+      press: () => void;
+    } | null;
   }
 }
 
@@ -141,7 +165,7 @@ declare global {
 // are a page-load total), so a handle that only existed while a game was up
 // could not answer the one question that matters — "is anything left after I
 // leave?". `window.slot` itself is per-screen and nulled by `teardown`.
-window.slotStats = () => ({ ...slotModelStats(), fetches: slotConfigFetchCount() });
+window.slotStats = () => ({ ...slotModelStats(), ...spinSourceStats() });
 
 // `null` FROM THE START, not `undefined`. The handle's whole job is to answer
 // "is there a model right now?", and `undefined` would make "no game has ever
@@ -151,6 +175,18 @@ window.slotStats = () => ({ ...slotModelStats(), fetches: slotConfigFetchCount()
 // the first entry.
 window.slot = null;
 window.reels = null;
+window.spin = null;
+// `window.game` JOINED THEM AT STEP 15, and its absence was a real gap rather
+// than a tidiness one. Step 12 recorded the rule when it fixed `slot` and
+// `reels` — "`undefined` would make 'no game has ever been entered' and 'the
+// handle is spelled wrong' the same reading" — and `game`, which step 06
+// introduced and only ever assigned inside `#boot`, was missed. It read
+// `undefined` on every page load until a game had been entered, so
+// `window.game !== null` answered TRUE with no game on screen. Found by step
+// 15's own failure-path test, which asked exactly that question while the
+// platform was down and got a stale-looking answer from a handle that had
+// simply never been initialised.
+window.game = null;
 
 /**
  * The five stops the screen opens on, until something rolls them.
@@ -226,26 +262,22 @@ export class GameScreen implements Screen {
   #slot: SlotModel | null = null;
 
   /**
-   * THE PLAYER'S SESSION, HANDED IN AS A PROMISE. Step 12's one new parameter.
+   * THE SESSION FIELD WAS REMOVED AT STEP 15, and its absence is the seam
+   * working rather than a deletion.
    *
-   * The config is per-player — it carries a balance — so the request has to
-   * name a session, and there is exactly ONE session per page load
-   * (`core/session.ts`). What this screen cannot assume is that it has ARRIVED:
-   * `main.ts` deliberately does not await it before building the page, so a
-   * hard refresh straight onto `/dragon-run` mounts this screen while
-   * `POST /session/open` is still in flight.
+   * Step 12 added it, as a promise, because the config request is per-player
+   * and had to name a session — and because a hard refresh mounts this screen
+   * before `POST /session/open` has answered. All of that is still true; it is
+   * just no longer THIS file's problem. `SpinSource.join(gameId)` takes no
+   * session id, because a session is a property of the CONNECTION rather than
+   * of the call: `HttpSpinSource` holds the promise and awaits it per request,
+   * and at step 25 the socket has already identified itself and there is no id
+   * to pass anywhere.
    *
-   * A promise rather than a string is what makes both orders work. On a lobby →
-   * game navigation it is already resolved and the `await` costs a microtask;
-   * on a hard refresh the config fetch starts the moment the session lands,
-   * which is the earliest it legally could.
-   *
-   * IT IS THE WHOLE RESPONSE AND NOT `Promise<string>`, so that main.ts hands
-   * over the promise it already has rather than deriving a second one. A
-   * derived promise would be a second place a session failure could go
-   * unhandled if no game screen were ever mounted.
+   * So moving one fetch behind the interface REMOVED A CONSTRUCTOR PARAMETER
+   * from the screen. That is the seam paying for itself at the step that built
+   * it, rather than at step 25 where it was promised.
    */
-  readonly #session: Promise<SessionOpenResponse>;
 
   /**
    * Where a server's balance goes. §7.5, and one line in `main.ts`.
@@ -258,18 +290,70 @@ export class GameScreen implements Screen {
    */
   readonly #onServerBalance: (coins: number) => void;
 
+  /**
+   * Where configs and spins come from — §7.1's seam.
+   *
+   * TYPED AS THE INTERFACE, never as `HttpSpinSource`. That is the whole test:
+   * this file cannot name a URL, a method or a transport, so step 25 swapping
+   * the implementation underneath it is invisible here. It is handed in by
+   * `main.ts`, which is the one file that chooses which implementation the site
+   * runs on — the same posture as the top bar's controller.
+   */
+  readonly #spins: SpinSource;
+
+  /**
+   * True from the moment a spin is requested until its result (or its failure)
+   * has been handled. **ONE BOOLEAN, AND IT IS A STOPGAP FOR DEBT ITEM 12.**
+   *
+   * IT IS NOT A STATE MACHINE and must not become one. §10 gives the spin FSM
+   * seven states and step 17 builds it; this is the single fact that step's
+   * `IDLE`/`SPINNING` distinction will subsume, and §10.3's "every button's
+   * enabled state derives from the machine" replaces the two `setSpinEnabled`
+   * calls below with one derivation.
+   *
+   * **WHY IT CANNOT WAIT FOR STEP 17.** Step 14 recorded debt item 12 (then
+   * numbered 17): two concurrent spins from one session with DIFFERENT
+   * `clientRoundId`s can race the wallet on the server, because the balance
+   * check and the debit are two calls. Step 14's idempotency does NOT cover it
+   * — that protects a repeated id, and these are two different ids. A button
+   * that can be pressed twice before the first answer arrives makes a
+   * server-side money bug reachable in one click, and a temporary button that
+   * can lose money is not a temporary problem.
+   *
+   * **WHAT IT DOES NOT COVER, stated plainly.** It is per-SCREEN and
+   * per-client: two browser tabs on the same session, or a `curl` beside the
+   * page, still race. The real fix is server-side (per-session serialisation,
+   * or a check-and-debit in one repository call) and it is still debt item 12.
+   * This closes the hole the button opens, not the hole underneath it.
+   */
+  #spinInFlight = false;
+
+  /**
+   * The last `SpinResult` this screen received, for the debug handle.
+   *
+   * NOT STATE THE SCREEN RENDERS FROM — the grid was set from it at the moment
+   * it arrived and nothing re-reads it. It is held so that
+   * `window.spin.last()` can print the payload that produced what is on
+   * screen, which is how "the grid matches the payload" is checked by hand
+   * (§13 row 15) and how this step's 940,000 is read without a win overlay.
+   */
+  #lastResult: SpinResult | null = null;
+
+  /** The last spin failure's message, for the debug handle. See `#spin`'s catch. */
+  #lastError: string | null = null;
+
   constructor(
     gameId: string,
     shell: Assets,
     topBar: TopBarViewHost,
-    session: Promise<SessionOpenResponse>,
     onServerBalance: (coins: number) => void,
+    spins: SpinSource,
   ) {
     this.#gameId = gameId;
     this.#shell = shell;
     this.#topBar = topBar;
-    this.#session = session;
     this.#onServerBalance = onServerBalance;
+    this.#spins = spins;
   }
 
   /**
@@ -355,7 +439,12 @@ export class GameScreen implements Screen {
         // bet ladder AND the balance, assembled by the platform (§5's B → P → S)
         // and fetched fresh on every entry. Nothing caches it — see
         // `slotConfig.ts`, and the re-fetch check in step 12's doc.
-        this.#session.then((session) => fetchSlotConfig(this.#gameId, session.sessionId)),
+        // §7.1's `join`, which IS step 12's config fetch — moved behind the
+        // seam rather than duplicated beside it. This line used to read
+        // `this.#session.then((s) => fetchSlotConfig(this.#gameId, s.sessionId))`;
+        // the session is now the SOURCE's business, because a session is a
+        // property of the connection and at step 25 there is no id to pass.
+        this.#spins.join(this.#gameId),
       ]);
       if (this.#host !== host) return;
 
@@ -432,10 +521,22 @@ export class GameScreen implements Screen {
       // `symbols` is §12.1's flat list of ids and is NOT maths: it is the field
       // that exists so a renderer knows which textures to prepare, which is
       // exactly what it is used for.
-      const scene = await module.createGameScene(host, this.#shell, pack, this.#topBar, {
-        symbols: config.symbols,
-        grid: slot.gridAt(INITIAL_OFFSETS, REEL_PAD_ROWS),
-      });
+      const scene = await module.createGameScene(
+        host,
+        this.#shell,
+        pack,
+        this.#topBar,
+        {
+          symbols: config.symbols,
+          grid: slot.gridAt(INITIAL_OFFSETS, REEL_PAD_ROWS),
+        },
+        // THE PRESS. The scene reports it; this file decides what it means.
+        // `void` because a DOM event handler cannot await, and the promise is
+        // fully handled inside `#spin` — there is no rejection to escape here.
+        () => {
+          void this.#spin(host, slot, scene, config.defaultLevel);
+        },
+      );
       if (this.#host !== host) {
         // LEFT WHILE THE RENDERER WAS BOOTING. Not a return: a renderer exists
         // now, holding a WebGL context and a canvas, and nothing else has a
@@ -479,6 +580,23 @@ export class GameScreen implements Screen {
           scene.reels().setMasked(masked);
         },
       };
+      // TEMPORARY DEBUG HANDLE — the spin's half of the pair above. `window
+      // .reels` says what is on screen; this says what asked for it, and the
+      // step's headline check is that the two agree.
+      //
+      // `press()` goes through `#spin`, NOT around it, so a console press is
+      // subject to the same in-flight guard as a real one. A debug affordance
+      // that could do something the button cannot would be measuring a
+      // different program.
+      window.spin = {
+        last: () => this.#lastResult,
+        error: () => this.#lastError,
+        busy: () => this.#spinInFlight,
+        press: () => {
+          void this.#spin(host, slot, scene, config.defaultLevel);
+        },
+      };
+
       // TEMPORARY DEBUG HANDLE, assigned where the scene is actually made — the
       // same placement and the same reasoning as `window.lobby` in main.ts. It
       // points at the CURRENT scene, and `teardown` nulls it, so a read after
@@ -488,6 +606,112 @@ export class GameScreen implements Screen {
     } catch (error) {
       if (this.#host !== host) return;
       this.#fail(host, error);
+    }
+  }
+
+  /**
+   * ONE PRESS OF THE SPIN BUTTON.
+   *
+   * **THE WHOLE OF §13 ROW 15's DONE-WHEN IS THE TWO LINES IN THE MIDDLE:** ask
+   * the seam for a spin, hand the payload's `reelStops` to the model, hand the
+   * model's grid to the scene. *"The grid on screen always matches the payload
+   * that produced it"* — because the grid is computed FROM the payload and from
+   * nothing else, on the same line.
+   *
+   * **THE REELS JUMP.** `setGrid` is called once, with the final window, and
+   * there is no tween, no ticker callback, no easing, no stagger and no blur
+   * sheet. §13 row 15 is "reels jump instantly to the offsets. No animation";
+   * row 16 is where motion arrives and it arrives by changing how this one call
+   * is made, not by changing what it is called with.
+   *
+   * **§12.3's LINE DOES NOT MOVE.** The model still computes the grid from the
+   * strips it holds; the presentation still renders ids it is handed. What
+   * changed at this step is only where the five offsets come from — a payload
+   * instead of a human typing into `window.reels` — and neither side knows the
+   * difference.
+   */
+  async #spin(
+    host: HTMLDivElement,
+    slot: SlotModel,
+    scene: GameScene,
+    betLevel: number,
+  ): Promise<void> {
+    // THE GUARD, AND IT IS CHECKED BEFORE THE FLAG IS SET, with no `await`
+    // between the two. Same shape as the platform's reservation (step 14): the
+    // read and the write are in one uninterruptible turn, so a second press
+    // cannot slip between them. `pointertap` is already serialised by the event
+    // loop, so this is belt and braces — but the version that is obviously
+    // correct costs nothing over the version that needs an argument.
+    if (this.#spinInFlight) return;
+    this.#spinInFlight = true;
+    scene.setSpinEnabled(false);
+
+    try {
+      // MINTED HERE, ONE PER PRESS. `newClientRoundId` lives beside the
+      // interface and is deliberately not called by the implementation: the
+      // decision "this is a new round rather than a retry" is the caller's, and
+      // §7.1 makes the id a PARAMETER of `requestSpin` for exactly that reason.
+      // Step 23 re-sends the SAME id after a failure, which is what makes a
+      // retry safe (step 14: one debit, one roll, one record); a source that
+      // minted its own would make every retry a new round.
+      const clientRoundId = newClientRoundId();
+
+      // `betLevel` IS AN INDEX, and it is the config's `defaultLevel` because
+      // there is no bet stepper — that is step 22, and the ladder is already in
+      // the payload waiting for it. Step 14's ruling: a client that names a
+      // COIN AMOUNT is a client telling the server what to charge it.
+      const result = await this.#spins.requestSpin(betLevel, clientRoundId);
+
+      // LEFT WHILE THE SPIN WAS IN FLIGHT. The same guard every continuation in
+      // this file checks. The round is settled on the server regardless (§7.4),
+      // so there is nothing to undo — only a screen that is no longer there to
+      // draw on.
+      if (this.#host !== host) return;
+
+      // THE TWO LINES. Payload → model → presentation, and nothing in between.
+      scene.setGrid(slot.gridAt(result.reelStops, REEL_PAD_ROWS));
+      this.#lastResult = result;
+
+      // §7.5's OVERWRITING MESSAGE, the third in the project after
+      // `/session/open` and the config. The number in the top bar is a
+      // PREDICTION and every server message replaces it wholesale; this is one.
+      //
+      // **`result.balance` AND NOT `result.balanceAfterBet`.** §12.2 has the
+      // client snap to `balanceAfterBet` and then ROLL UP to `balance` during
+      // Stage A — and the rollup is step 21, while the optimistic debit it
+      // reconciles against is step 22. With neither built, snapping to the
+      // mid-round number and stopping there would show a balance that is
+      // missing the win. So the field ARRIVES AND IS NOT READ, which this
+      // project normally argues against; §12.2 argues for carrying it early in
+      // so many words — *"adding a field to a contract that already has live
+      // consumers is the miserable kind of change"* — and step 21 is the
+      // reader. The step doc argues it out rather than leaving it looking like
+      // an oversight.
+      this.#onServerBalance(result.balance);
+
+      // THE EVENTS ARRIVE AND ARE IGNORED, on purpose. `result.events` is one
+      // `lineWin` per winning line with the cells already worked out (§12.2),
+      // and drawing them is step 19. They are kept on `#lastResult` so the
+      // debug handle can print them, which is how this step's 940,000 is
+      // checked without anything being rendered.
+    } catch (error) {
+      if (this.#host !== host) return;
+      // NO RETRY, NO ROLLBACK, NO REVERTED BALANCE. §7.5: the client cannot
+      // tell a lost request from a lost reply, so it must ASK rather than
+      // guess — and asking is `GET /round?clientRoundId=`, which step 14 built
+      // and step 23 calls. Until then a failed spin is reported and the screen
+      // is left exactly as it was, which is honest: the grid still shows the
+      // last payload that actually arrived.
+      console.error('[game] spin failed:', error);
+      this.#lastError = error instanceof Error ? error.message : String(error);
+    } finally {
+      // RESTORED EVEN ON FAILURE, and that is why it is a `finally`. A guard
+      // that only lifted on success would turn one failed spin into a dead
+      // button, which is a worse bug than the one it is guarding against.
+      if (this.#host === host) {
+        this.#spinInFlight = false;
+        scene.setSpinEnabled(true);
+      }
     }
   }
 
@@ -643,6 +867,26 @@ export class GameScreen implements Screen {
   teardown(): void {
     const host = this.#host;
     this.#host = null;
+    // §7.1's third verb, AND OVER HTTP IT DOES NOTHING. It is called anyway,
+    // and this call site is the entire reason `leave` exists — see
+    // `core/SpinSource.ts`. Part 2's `SocketSpinSource` needs somewhere to
+    // close its subscription, and §7.1's claim is that the swap touches ONE
+    // file; a `leave` introduced at step 25 would mean swapping the
+    // implementation AND finding this function AND adding a line to it.
+    //
+    // FIRST, before the scene and the model go, and NOT awaited. Teardown is
+    // synchronous (`router/Screen.ts`'s contract) and a screen that waited on
+    // the network to disappear would be a screen the router cannot unmount.
+    // The HTTP implementation resolves immediately; a socket one will fire and
+    // forget, which is correct for a goodbye.
+    void this.#spins.leave(this.#gameId);
+    // The in-flight spin, if any, is ABANDONED rather than cancelled. Its
+    // continuation checks `this.#host !== host` and returns, exactly as every
+    // other continuation in this file does — and the round it started is
+    // already settled on the server whatever this client does (§7.4), which is
+    // why abandoning it cannot cost anything. Step 23 is what comes back and
+    // asks about it.
+    this.#spinInFlight = false;
     this.#scene?.destroy();
     this.#scene = null;
     window.game = null;
@@ -655,6 +899,7 @@ export class GameScreen implements Screen {
     this.#slot = null;
     window.slot = null;
     window.reels = null;
+    window.spin = null;
     // The element this screen made, held in a local before the guard was
     // cleared — never `getElementById`. A global lookup by id would find
     // whatever currently carries that id, which after a fast lobby → game →

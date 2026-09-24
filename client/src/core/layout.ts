@@ -668,6 +668,46 @@ export const game = {
     y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2,
   },
 
+  /**
+   * The spin button, `bar.spin.idle` — design brief §1.5 item 5.
+   *
+   * ARRIVED AT STEP 15, which is the step that first puts a pressable thing on
+   * this screen. The file's header says §1.5's controls arrive "when the step
+   * that builds them arrives"; this is one of them arriving, and the other four
+   * (the info button, the bet stepper's three pieces, the turbo toggle) still
+   * have not.
+   *
+   * Y IS DERIVED AND IS THE WIN BOX'S OWN: both sit on the bar's centre line,
+   * so writing it twice would be two numbers that can drift. X IS A DESIGN
+   * NUMBER and its provenance is `tools/assetgen/mock.py`, which blits
+   * `bar.spin.idle` centred at (1030, 761) — the same structural authority the
+   * win box's centring and the lobby's 86-vs-78 question were settled with.
+   * Design brief §1.5 gives the button's SHAPE (a pill, height 56) and not its
+   * x, so the mockup is the only place the horizontal position exists.
+   *
+   * LIKE EVERY POSITION IN THIS FILE THIS IS THE ASSET'S OWN ANCHOR POINT, and
+   * `bar.spin.idle` is anchored [0.5, 0.5] in the manifest — so this is the
+   * button's CENTRE and its 180 × 64 does not appear here. A reader who wants
+   * to check it can: 1030 + 90 = 1120, which leaves 60px to the stage's right
+   * edge. Writing a top-left instead would have required holding a copy of an
+   * art size here to subtract half of, which is the thing step 02 decided this
+   * file must never do — and the mistake step 07 actually made with the win box
+   * before catching it on screen.
+   *
+   * IT IS DELIBERATELY NOT IN `gameRegions.ts`, so the game screen still
+   * declares TWENTY-ONE regions rather than twenty-two. That list is the
+   * RESERVED-space audit — rectangles held open so that filling them later
+   * moves nothing — and this one is now filled rather than reserved. A region
+   * for it would also be built by `rectFromArt`, which that file calls "the
+   * tautology machine": a rectangle made out of the art's size can never
+   * disagree with the art's size, so it would add a row to the table and no
+   * check at all.
+   */
+  spinButton: {
+    x: 1030,
+    y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2,
+  },
+
   // -------------------------------------------------------------------------
   // EVERYTHING BELOW ARRIVED AT STEP 07, AND NOTHING DRAWS ANY OF IT.
   //

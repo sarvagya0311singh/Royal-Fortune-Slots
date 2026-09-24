@@ -72,6 +72,7 @@ import { installFonts } from './ui/domAssets';
 import { openSession, sessionOpenCount } from './core/session';
 import { LobbyScreen } from './lobby/LobbyScreen';
 import { GameScreen } from './game/GameScreen';
+import { HttpSpinSource } from './core/net/HttpSpinSource';
 import { gameIdFromPath, LOBBY_PATH, Router } from './router/Router';
 import type { ResolveScreen } from './router/Router';
 import { TopBarModel } from './ui/topbar/TopBarModel';
@@ -159,6 +160,38 @@ const model = new TopBarModel();
 // calls and says so loudly if there is ever a second.
 const session = openSession();
 
+// THE SEAM, CONSTRUCTED ONCE FOR THE PAGE — §7.1, step 15.
+//
+// **THIS IS THE ONE LINE STEP 25 CHANGES.** `new SocketSpinSource(session)`
+// goes here and nothing else in the client moves, because everything above the
+// seam is typed against `SpinSource` and this is the only file that names an
+// implementation. That is the claim §7.1 makes and this line is where it is
+// either true or false.
+//
+// It is built HERE rather than inside `GameScreen` for the same reason the top
+// bar is: choosing which implementation the site runs on is a page-load fact,
+// and a screen that constructed its own transport would be a screen that had to
+// be edited to change transports. It outlives every screen — one source, many
+// entries — which is also what lets its `configs` and `spins` counters be a
+// page-load total the ten-lap table can read.
+//
+// It takes the session PROMISE, not a session: a hard refresh onto `/dragon-run`
+// mounts the game screen before `POST /session/open` has answered, and the
+// source awaits it inside each call, which is the earliest legal moment.
+const spinSource = new HttpSpinSource(session);
+
+// DEV ONLY — §8.7's forced offsets, reachable from the console.
+//
+// `import.meta.env.DEV` is substituted with `false` in a production build and
+// Rollup drops the branch, exactly as the debug outlines are dropped. It is
+// installed HERE because this is the one file that holds the CONCRETE source;
+// `debugForceOffsets` is deliberately not on `SpinSource`, so nothing above the
+// seam can reach it. The SERVER's gate is what actually decides — step 14 put it
+// on the slot service and made it refuse loudly — so this only asks.
+if (import.meta.env.DEV) {
+  (window as unknown as { spinSource: HttpSpinSource }).spinSource = spinSource;
+}
+
 const resolve: ResolveScreen = (path, navigate) => {
   const gameId = gameIdFromPath(path);
   if (gameId === null) {
@@ -207,9 +240,17 @@ const resolve: ResolveScreen = (path, navigate) => {
   // arrives is a prediction, and every server message overwrites it. This is
   // the SECOND such message in the project; the first is at the bottom of this
   // file, and they write the same field on purpose.
-  return new GameScreen(gameId, assets, controller, session, (coins) => {
-    model.balance = coins;
-  });
+  return new GameScreen(
+    gameId,
+    assets,
+    controller,
+    (coins) => {
+      model.balance = coins;
+    },
+    // The seam, handed in. `GameScreen` is typed against `SpinSource` and
+    // cannot name a URL — see `core/SpinSource.ts`.
+    spinSource,
+  );
 };
 
 // The router is CONSTRUCTED here but not started: constructing it only attaches
