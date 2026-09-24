@@ -87,6 +87,23 @@ import type { SlotModelStats } from './SlotModel';
 // than imported, and `ReelView.setGrid` rejects a window of the wrong depth,
 // which is what keeps the two in step.
 import type { CellReading } from './ReelView';
+// TYPE ONLY, for the same bundle reason as `CellReading` above — `ReelSpin.ts`
+// names Pixi, and a value import here would put the renderer in the lobby's
+// bundle with every test still green. The handle below is assigned from the
+// scene, which lives on the other side of the dynamic import.
+import type { ReelLanding, ReelSample } from './ReelSpin';
+// STATIC, AND PIXI-FREE. `core/fsm/` imports nothing at all — `SpinFsm` imports
+// `transitions`, and `transitions` imports nothing — so naming them here costs
+// the lobby's bundle about sixty lines and no library. The same reasoning as
+// `core/SpinSource.ts` above, and test I measures which chunk they land in.
+//
+// It is NOT dynamic, and that is the point of the machine being kernel: the
+// round's legal moves must be knowable without the renderer. `ui/FsmOverlay.ts`
+// IS dynamic, because it is DEV-only and draws.
+import { SpinFsm } from '../core/fsm/SpinFsm';
+import type { SpinTransition } from '../core/fsm/SpinFsm';
+import { SPIN_EVENTS, SPIN_STATES, TRANSITION_COUNT, transitions } from '../core/fsm/transitions';
+import type { SpinEvent, SpinState } from '../core/fsm/transitions';
 
 declare global {
   interface Window {
@@ -155,8 +172,82 @@ declare global {
       error: () => string | null;
       /** Is a request in flight right now? The one boolean, readable. */
       busy: () => boolean;
-      /** Press the button from the console, bypassing the sprite but not the guard. */
+      /** Press the button from the console, bypassing the sprite but not the table. */
       press: () => void;
+    } | null;
+    /**
+     * TEMPORARY DEBUG HANDLE — §10's spin FSM, or null when no game is up.
+     * Step 17.
+     *
+     * **IT IS THE INSTRUMENT THE STEP IS MEASURED WITH.** The headline test
+     * walks all seven states against all eleven events — 77 attempts, of which
+     * exactly `transitionCount` must be accepted — and it can only do that by
+     * forcing the machine into each state and trying everything. `detached()`
+     * is what makes that possible without firing a spin per attempt.
+     *
+     * It is also the ONLY way to reach `RECOVER` and `RECOVERING`'s two rows,
+     * because step 17 deliberately fires neither — see `#onEnterState`'s
+     * `ERROR` case.
+     *
+     * Goes away when there is something better; §10.6's overlay is the picture
+     * half of it and ships behind `?debug=fsm`.
+     */
+    fsm: {
+      /** Read-only. Assigning to it does nothing — that is the point. */
+      readonly state: SpinState;
+      /** Returns whether the event was accepted. Illegal events are ignored. */
+      send: (event: SpinEvent) => boolean;
+      /** The last ten TRANSITIONS, oldest first. Ignored events are not in it. */
+      history: () => readonly SpinTransition[];
+      ignoredSinceChange: () => number;
+      ignoredTotal: () => number;
+      /** How many `onChange` subscribers are attached. Counted, not asserted. */
+      listeners: () => number;
+      /** §10.3's expression, for any state, with no spin running. */
+      enablementFor: (state: SpinState) => { spin: boolean; bet: boolean };
+      states: readonly SpinState[];
+      events: readonly SpinEvent[];
+      transitionCount: number;
+      table: typeof transitions;
+      /** A fresh machine with no game wired to it. For driving by hand. */
+      detached: () => SpinFsm;
+    } | null;
+    /**
+     * TEMPORARY DEBUG HANDLE — the motion, or null when no game screen is up.
+     * Step 16.
+     *
+     * **IT IS THE MEASURING APPARATUS, AND THAT IS WHY IT IS AS BIG AS IT IS.**
+     * Everything step 16 claims is invisible in a screenshot: that the same
+     * elapsed time chopped into sixty pieces and into six lands the reels in
+     * the same place; that reel 3 lands 1,000 ms after reel 1; that the reel
+     * crosses its stop and comes back; that the sprites are already holding the
+     * landed symbols while it does. None of that can be checked by looking, and
+     * a claim that cannot be checked is a claim this project does not make.
+     *
+     * `manual` and `step` are the load-bearing pair: they take the clock away
+     * from the browser, which is the only way to ask what a given sequence of
+     * deltas does. `timeScale` is turbo as a NUMBER — step 18 owns the button,
+     * and this step deliberately has none.
+     *
+     * Goes away with the real debug overlay (§10.6, step 17).
+     */
+    motion: {
+      /** Get, or set, the one multiplier. 1.0 normal, 0.71 turbo (§11.3). */
+      timeScale: (next?: number) => number;
+      /** The spin clock, the wall clock, and the scale between them. */
+      clock: () => { t: number | null; wall: number; timeScale: number };
+      /** Take the ticker off Pixi (`true`) or give it back (`false`). */
+      manual: (on: boolean) => boolean;
+      /** Advance exactly this many ms and render. `manual(true)` first. */
+      step: (deltaMs: number) => void;
+      /** Where all five reels are, right now. */
+      sample: () => readonly ReelSample[];
+      /** The last completed spin's five landings, scheduled and observed. */
+      landings: () => readonly ReelLanding[];
+      /** The profile's constants, including the three that are derived. */
+      profile: () => Record<string, number>;
+      /** Is a spin in motion? `#t !== null`, spelled out. */
+      spinning: () => boolean;
     } | null;
   }
 }
@@ -176,6 +267,8 @@ window.slotStats = () => ({ ...slotModelStats(), ...spinSourceStats() });
 window.slot = null;
 window.reels = null;
 window.spin = null;
+window.motion = null;
+window.fsm = null;
 // `window.game` JOINED THEM AT STEP 15, and its absence was a real gap rather
 // than a tidiness one. Step 12 recorded the rule when it fixed `slot` and
 // `reels` — "`undefined` would make 'no game has ever been entered' and 'the
@@ -211,18 +304,18 @@ window.game = null;
  */
 const INITIAL_OFFSETS: readonly number[] = [5, 4, 7, 6, 2];
 
-/**
- * How many buffer rows the reel view's pool holds above and below the visible
- * three — §11.4's "3 visible, 2 buffer rows above, 2 below".
- *
- * STATED HERE RATHER THAN IMPORTED FROM `ReelView.ts`, and that is the bundle
- * rule rather than a preference: a value import of that module would pull Pixi
- * into the lobby's bundle, because this file is statically imported by
- * `main.ts`. The two cannot silently disagree — `ReelView.setGrid` refuses a
- * window whose depth is not `1 + 2 × PAD_ROWS` and names both numbers — so the
- * duplication is checked at runtime rather than trusted.
- */
-const REEL_PAD_ROWS = 2;
+// THE `REEL_PAD_ROWS` CONSTANT THAT SAT HERE IS GONE, AND ITS ABSENCE IS THE
+// POINT. Step 13 had to restate §11.4's two buffer rows in this file, because
+// this file built the seven-row rectangle and a value import of `ReelView.ts`
+// would have pulled Pixi into the lobby's bundle. It came with a note that the
+// duplication was "checked at runtime rather than trusted".
+//
+// Step 16 removed the need for it entirely: this file no longer builds a
+// rectangle at all. It hands over `symbolAt`, and `ReelSpin` — which lives on
+// the renderer's side of the dynamic import and may import `ReelView` for real
+// — asks `ReelView` itself how deep the pool is. The number is now stated once,
+// derived from `core/layout.ts`'s row count, and there is nothing left to check
+// against it.
 
 export class GameScreen implements Screen {
   readonly #gameId: string;
@@ -302,31 +395,39 @@ export class GameScreen implements Screen {
   readonly #spins: SpinSource;
 
   /**
-   * True from the moment a spin is requested until its result (or its failure)
-   * has been handled. **ONE BOOLEAN, AND IT IS A STOPGAP FOR DEBT ITEM 12.**
+   * THE ROUND'S STATE. §10's spin FSM, one per entry to the game.
    *
-   * IT IS NOT A STATE MACHINE and must not become one. §10 gives the spin FSM
-   * seven states and step 17 builds it; this is the single fact that step's
-   * `IDLE`/`SPINNING` distinction will subsume, and §10.3's "every button's
-   * enabled state derives from the machine" replaces the two `setSpinEnabled`
-   * calls below with one derivation.
+   * **IT REPLACED `#spinInFlight`, WHICH IS DELETED AND NOT KEPT AS A SAFETY
+   * NET.** Steps 15 and 16 both declared that boolean a stopgap for debt item
+   * 12 — two concurrent spins with different `clientRoundId`s racing the wallet
+   * — and both wrote that step 17 would subsume it. Keeping it alongside the
+   * machine would mean two guards, of which only the first one reached ever
+   * runs; the second would be untested from the day it was written, and the
+   * one that actually held would be whichever came first in the file. A grep
+   * for `spinInFlight` across the repository now finds only this paragraph and
+   * steps 15 and 16's own record of having had one; step 17's test B is that
+   * grep, and it is pasted in the step doc unedited rather than filtered until
+   * it looks clean.
    *
-   * **WHY IT CANNOT WAIT FOR STEP 17.** Step 14 recorded debt item 12 (then
-   * numbered 17): two concurrent spins from one session with DIFFERENT
-   * `clientRoundId`s can race the wallet on the server, because the balance
-   * check and the debit are two calls. Step 14's idempotency does NOT cover it
-   * — that protects a repeated id, and these are two different ids. A button
-   * that can be pressed twice before the first answer arrives makes a
-   * server-side money bug reachable in one click, and a temporary button that
-   * can lose money is not a temporary problem.
+   * **IT IS PER-SCREEN, AND THAT IS THE ESCAPE HATCH FROM `ERROR`.** A fresh
+   * machine at `IDLE` is built on entry and dropped on teardown, so leaving the
+   * game and coming back is a way out of a state this step deliberately cannot
+   * leave on its own — see the `ERROR` case in `#onEnterState`.
    *
-   * **WHAT IT DOES NOT COVER, stated plainly.** It is per-SCREEN and
-   * per-client: two browser tabs on the same session, or a `curl` beside the
-   * page, still race. The real fix is server-side (per-session serialisation,
-   * or a check-and-debit in one repository call) and it is still debt item 12.
-   * This closes the hole the button opens, not the hole underneath it.
+   * **WHAT IT STILL DOES NOT COVER, unchanged from step 15's wording.** It is
+   * per-screen and per-client: two browser tabs on the same session, or a
+   * `curl` beside the page, still race. The real fix is server-side
+   * (per-session serialisation, or a check-and-debit in one repository call)
+   * and it is still debt item 12. The machine closes the hole the button opens,
+   * not the hole underneath it.
    */
-  #spinInFlight = false;
+  #fsm: SpinFsm | null = null;
+
+  /** `onChange`'s remover, held so teardown can call it exactly once. */
+  #unsubscribeFsm: (() => void) | null = null;
+
+  /** §10.6's overlay, or null when `?debug=fsm` is absent. DEV only. */
+  #fsmOverlay: { destroy(): void } | null = null;
 
   /**
    * The last `SpinResult` this screen received, for the debug handle.
@@ -521,6 +622,17 @@ export class GameScreen implements Screen {
       // `symbols` is §12.1's flat list of ids and is NOT maths: it is the field
       // that exists so a renderer knows which textures to prepare, which is
       // exactly what it is used for.
+      // ─────────────────────────────────────────────────────────────────
+      // THE MACHINE. §10, and one per entry to the game.
+      //
+      // Built BEFORE the scene because the scene's press callback closes over
+      // it, and because a machine is cheap and cannot fail — the alternative,
+      // wiring the press to something that might not exist yet, is the shape
+      // of bug that only appears when the renderer is slow.
+      // ─────────────────────────────────────────────────────────────────
+      const fsm = new SpinFsm();
+      this.#fsm = fsm;
+
       const scene = await module.createGameScene(
         host,
         this.#shell,
@@ -528,13 +640,34 @@ export class GameScreen implements Screen {
         this.#topBar,
         {
           symbols: config.symbols,
-          grid: slot.gridAt(INITIAL_OFFSETS, REEL_PAD_ROWS),
+          stops: INITIAL_OFFSETS,
+          // ONE SYMBOL AT A TIME, AND IT IS A FUNCTION BECAUSE THE REELS MOVE
+          // NOW. Step 13 handed over a rectangle from `gridAt`; a spinning reel
+          // needs a new rectangle every frame and §11.4 forbids allocating one,
+          // so the scene is given the ability to ASK instead. The model still
+          // does every piece of arithmetic — the `% n` that wraps a row onto a
+          // strip is `SlotModel.symbolAt`'s and nothing above this line has one.
+          //
+          // Bound to `slot` rather than passed as a method reference so the
+          // model's own `this` cannot be lost; and it closes over the model this
+          // screen destroys at teardown, so a call after leaving throws by name
+          // rather than reading a config that belongs to a game the player left.
+          symbolAt: (reel: number, row: number) => slot.symbolAt(reel, row),
         },
-        // THE PRESS. The scene reports it; this file decides what it means.
-        // `void` because a DOM event handler cannot await, and the promise is
-        // fully handled inside `#spin` — there is no rejection to escape here.
+        // THE PRESS. The scene reports it; this file decides what it means —
+        // and as of step 17 what it means is ONE EVENT, sent to the machine.
+        //
+        // **THE PRESS NO LONGER KNOWS WHETHER IT WILL DO ANYTHING**, which is
+        // §10.2's whole point. In `IDLE` and `PRESENTING` the table turns it
+        // into a spin; in `SPINNING`, `STOPPING`, `EVALUATING`, `ERROR` and
+        // `RECOVERING` there is no row for it and it is ignored with a line in
+        // the console. The guard that used to live in `#spin` is gone because
+        // the table is the guard.
+        //
+        // Not `void`-ing a promise any more: `send` is synchronous and returns
+        // a boolean nothing here branches on.
         () => {
-          void this.#spin(host, slot, scene, config.defaultLevel);
+          fsm.send('SPIN_PRESSED');
         },
       );
       if (this.#host !== host) {
@@ -548,6 +681,74 @@ export class GameScreen implements Screen {
         return;
       }
       this.#scene = scene;
+
+      // ─────────────────────────────────────────────────────────────────
+      // §10.3 — EVERY BUTTON'S ENABLED STATE DERIVES FROM THE MACHINE
+      //
+      //   fsm.onChange((to) => {
+      //     ui.setEnabled({
+      //       spin: to === 'IDLE' || to === 'SPINNING' || to === 'PRESENTING',
+      //       bet:  to === 'IDLE' || to === 'PRESENTING',
+      //     })
+      //   })
+      //
+      // Copied out because it is a specification, not a suggestion. It is a
+      // PURE FUNCTION OF THE STATE — no boolean, no "is a promise pending", no
+      // second source — and step 17's test D tabulates all seven states against
+      // it with no spin running at all, which is the only way to tell a
+      // derivation from a coincidence.
+      //
+      // **`spin` IS ENABLED IN `SPINNING`, AND AT THIS STEP THE BUTTON DOES
+      // NOTHING THERE. THAT IS CORRECT AND IS NOT A DEFECT.** §10.3 enables it
+      // because §10.4's step-18 intent turns a tap in `SPINNING` into
+      // `STOP_PRESSED`, which `transitions.ts` already has a row for. There are
+      // no intents yet, so the tap sends `SPIN_PRESSED`, `SPINNING` has no row
+      // for it, and it is ignored with a console line. Disabling it here would
+      // contradict §10.3 and step 18 would have to undo it. On the debt list as
+      // "expected until 18", not as a bug.
+      //
+      // **`bet` IS COMPUTED AND NOT APPLIED**, because there is no bet stepper
+      // — that is step 22, and §12.1's ladder is already in the payload waiting
+      // for it. It is computed anyway so that the expression in this file is
+      // §10.3's expression rather than half of it, and so test D can tabulate
+      // both columns. The debug handle exposes it; nothing else reads it.
+      // ─────────────────────────────────────────────────────────────────
+      const enablementFor = (state: SpinState): { spin: boolean; bet: boolean } => ({
+        spin: state === 'IDLE' || state === 'SPINNING' || state === 'PRESENTING',
+        bet: state === 'IDLE' || state === 'PRESENTING',
+      });
+      const applyEnablement = (state: SpinState): void => {
+        scene.setSpinEnabled(enablementFor(state).spin);
+      };
+
+      // Applied once for the state the machine is already in. `onChange` is
+      // called `onChange` and does not fire on subscribe — see `SpinFsm` — so
+      // the initial application is explicit, using the SAME function, which is
+      // what stops "the state on entry" and "the state after a transition"
+      // being two pieces of code that can disagree.
+      applyEnablement(fsm.state);
+
+      this.#unsubscribeFsm = fsm.onChange((to) => {
+        applyEnablement(to);
+        // §10.2: entering a state STARTS the work; the work reports back with
+        // an event. The machine never polls, and this is the only place any
+        // work is started.
+        void this.#onEnterState(to, host, scene, fsm, config.defaultLevel);
+      });
+
+      // §10.6's overlay. DEV only, dynamic import, same posture as the layout
+      // outlines above: Vite substitutes `false` in a production build, Rollup
+      // drops the branch, and `ui/FsmOverlay.ts` never enters the graph.
+      if (import.meta.env.DEV) {
+        void import('../ui/FsmOverlay').then(({ installFsmOverlay }) => {
+          // The import resolves a microtask later, by which time the player may
+          // already have left. The same guard every continuation here checks —
+          // and `this.#fsm !== fsm` catches a re-entry, which `#host` alone
+          // would not.
+          if (this.#host !== host || this.#fsm !== fsm) return;
+          this.#fsmOverlay = installFsmOverlay(host, fsm);
+        });
+      }
 
       // TEMPORARY DEBUG HANDLE — and at this step it is the DELIVERABLE, because
       // §13 row 13's done-when is "typing [5,4,7,6,2] puts exactly the symbols
@@ -563,17 +764,22 @@ export class GameScreen implements Screen {
       // read after leaving is `null` rather than a handle onto a dead screen.
       // Step 14 replaces the typing with an RNG on the server, and step 15
       // replaces the handle with a real spin button; both delete this block.
-      let offsets: readonly number[] = INITIAL_OFFSETS;
+      //
+      // STEP 16 MOVED ITS `offsets` BOOKKEEPING INTO `ReelSpin`. There used to
+      // be a local `offsets` here, updated beside every `setGrid`. There cannot
+      // be two of those now: the motion decides where the reels come to rest,
+      // so if this file also remembered it, a landing and a console poke would
+      // be two writers of one fact and they would drift the first time a spin
+      // failed. `window.reels.offsets()` now reads the one copy.
       window.reels = {
         setOffsets: (next: readonly number[]) => {
-          // The model validates — reel count, and each stop against its OWN
-          // strip's length (§8.2). A bad number throws by name and says which
-          // reel, which is why the check is not repeated here.
-          scene.setGrid(slot.gridAt(next, REEL_PAD_ROWS));
-          offsets = [...next];
+          // The motion validates the reel COUNT and the model validates each
+          // stop against its OWN strip's length (§8.2) on the first symbol it
+          // is asked for. A bad number throws by name and says which reel.
+          scene.motion().placeAt(next);
           return this.#readGrid(scene.reels().readCells());
         },
-        offsets: () => [...offsets],
+        offsets: () => [...scene.motion().stops()],
         cells: () => scene.reels().readCells(),
         grid: () => this.#readGrid(scene.reels().readCells()),
         setMasked: (masked: boolean) => {
@@ -584,17 +790,71 @@ export class GameScreen implements Screen {
       // .reels` says what is on screen; this says what asked for it, and the
       // step's headline check is that the two agree.
       //
-      // `press()` goes through `#spin`, NOT around it, so a console press is
-      // subject to the same in-flight guard as a real one. A debug affordance
-      // that could do something the button cannot would be measuring a
-      // different program.
+      // `press()` SENDS THE SAME EVENT THE SPRITE SENDS, so a console press is
+      // subject to the same table as a real one. A debug affordance that could
+      // do something the button cannot would be measuring a different program.
       window.spin = {
         last: () => this.#lastResult,
         error: () => this.#lastError,
-        busy: () => this.#spinInFlight,
+        // DERIVED FROM THE MACHINE, not from a flag — the flag is gone. "Busy"
+        // means a round is in flight: it has been asked for and has not
+        // finished arriving on screen. `PRESENTING` is deliberately NOT busy —
+        // the round is over and the player may spin again (`PRESENTING` has a
+        // `SPIN_PRESSED` row) — and neither is `ERROR`, where the round has
+        // ended badly and the machine is waiting for step 23.
+        busy: () =>
+          fsm.state === 'SPINNING' || fsm.state === 'STOPPING' || fsm.state === 'EVALUATING',
         press: () => {
-          void this.#spin(host, slot, scene, config.defaultLevel);
+          fsm.send('SPIN_PRESSED');
         },
+      };
+      // TEMPORARY DEBUG HANDLE — the machine. §10.6's overlay is the picture;
+      // this is the instrument. It is how the 7 x 11 legality matrix is taken,
+      // and it is the ONLY way to reach `RECOVER` and `RECOVERING`'s two rows
+      // at this step, because nothing fires them (see `#onEnterState`).
+      window.fsm = {
+        // A GETTER, NOT A METHOD, so that `window.fsm.state` reads like the
+        // machine's own property — and so that `window.fsm.state = 'IDLE'`
+        // typed into the console does NOTHING, which is §10.2's first
+        // discipline demonstrated rather than asserted. A getter with no setter
+        // silently discards the write in the console's sloppy mode; the
+        // machine's `#state` is a private field and was never reachable.
+        get state(): SpinState {
+          return fsm.state;
+        },
+        send: (event: SpinEvent) => fsm.send(event),
+        history: () => fsm.history(),
+        ignoredSinceChange: () => fsm.ignoredSinceChange(),
+        ignoredTotal: () => fsm.ignoredTotal(),
+        listeners: () => fsm.listenerCount(),
+        // §10.3's expression, exposed so it can be tabulated for all seven
+        // states WITHOUT a spin running. A derivation that can only be observed
+        // during a real spin is indistinguishable from a coincidence.
+        enablementFor,
+        // The table and its derived lists, so a test walks the real seven and
+        // the real eleven rather than a list somebody typed twice.
+        states: SPIN_STATES,
+        events: SPIN_EVENTS,
+        transitionCount: TRANSITION_COUNT,
+        table: transitions,
+        // A machine with no game attached, for driving the states by hand
+        // without firing any of `#onEnterState`'s effects.
+        detached: () => new SpinFsm(),
+      };
+      // TEMPORARY DEBUG HANDLE — the motion. It forwards to `ReelSpin` and adds
+      // nothing, so there is no second implementation of anything here: a
+      // console measurement and the running game read the same object.
+      window.motion = {
+        timeScale: (next?: number) => scene.motion().timeScale(next),
+        clock: () => scene.motion().clock(),
+        manual: (on: boolean) => scene.motion().manual(on),
+        step: (deltaMs: number) => {
+          scene.motion().step(deltaMs);
+        },
+        sample: () => scene.motion().sample(),
+        landings: () => scene.motion().landings(),
+        profile: () => scene.motion().profile(),
+        spinning: () => scene.motion().spinning(),
       };
 
       // TEMPORARY DEBUG HANDLE, assigned where the scene is actually made — the
@@ -610,108 +870,222 @@ export class GameScreen implements Screen {
   }
 
   /**
-   * ONE PRESS OF THE SPIN BUTTON.
+   * §10.2's SECOND DISCIPLINE: ENTERING A STATE STARTS THE WORK; THE WORK
+   * REPORTS BACK WITH AN EVENT. THE MACHINE NEVER POLLS.
    *
-   * **THE WHOLE OF §13 ROW 15's DONE-WHEN IS THE TWO LINES IN THE MIDDLE:** ask
-   * the seam for a spin, hand the payload's `reelStops` to the model, hand the
-   * model's grid to the scene. *"The grid on screen always matches the payload
-   * that produced it"* — because the grid is computed FROM the payload and from
-   * nothing else, on the same line.
+   * **THIS METHOD REPLACED `#spin`, WHICH IS DELETED.** Step 16's `#spin` was
+   * one linear method — guard, flag, start, await, land, balance, finally — and
+   * its own doc called the guard a stopgap. What that shape could not express
+   * is that the same work has to be startable from more than one predecessor:
+   * `STOPPING` is entered from `SPINNING` when the result arrives AND from
+   * `RECOVERING` when a recovered round is found (§7.6, step 23), and a linear
+   * method would need the second path bolted on beside the first. Here it is
+   * one `case` that does not care how it was reached.
    *
-   * **THE REELS JUMP.** `setGrid` is called once, with the final window, and
-   * there is no tween, no ticker callback, no easing, no stagger and no blur
-   * sheet. §13 row 15 is "reels jump instantly to the offsets. No animation";
-   * row 16 is where motion arrives and it arrives by changing how this one call
-   * is made, not by changing what it is called with.
+   * **NOTHING IN HERE DECIDES WHAT IS LEGAL.** Every branch either does its
+   * work and sends an event, or does nothing. The table decides; this reacts.
+   * That is the split §10.2 is describing when it says double spins and
+   * stop-during-evaluate "die here rather than in five scattered guard
+   * clauses".
    *
-   * **§12.3's LINE DOES NOT MOVE.** The model still computes the grid from the
-   * strips it holds; the presentation still renders ids it is handed. What
-   * changed at this step is only where the five offsets come from — a payload
-   * instead of a human typing into `window.reels` — and neither side knows the
-   * difference.
+   * THE TWO GUARDS EVERY CONTINUATION CHECKS, and why there are two. `#host
+   * !== host` catches the player leaving. `#fsm !== fsm` catches them leaving
+   * AND COMING BACK — a new screen with a new machine, where `#host` has been
+   * reassigned to a live element and would let a dead round's continuation
+   * drive the live one. Step 12 established the first; the second is new here
+   * because this is the first step where a continuation outlives a whole round.
    */
-  async #spin(
+  async #onEnterState(
+    state: SpinState,
     host: HTMLDivElement,
-    slot: SlotModel,
     scene: GameScene,
+    fsm: SpinFsm,
     betLevel: number,
   ): Promise<void> {
-    // THE GUARD, AND IT IS CHECKED BEFORE THE FLAG IS SET, with no `await`
-    // between the two. Same shape as the platform's reservation (step 14): the
-    // read and the write are in one uninterruptible turn, so a second press
-    // cannot slip between them. `pointertap` is already serialised by the event
-    // loop, so this is belt and braces — but the version that is obviously
-    // correct costs nothing over the version that needs an argument.
-    if (this.#spinInFlight) return;
-    this.#spinInFlight = true;
-    scene.setSpinEnabled(false);
+    const mine = (): boolean => this.#host === host && this.#fsm === fsm;
 
-    try {
-      // MINTED HERE, ONE PER PRESS. `newClientRoundId` lives beside the
-      // interface and is deliberately not called by the implementation: the
-      // decision "this is a new round rather than a retry" is the caller's, and
-      // §7.1 makes the id a PARAMETER of `requestSpin` for exactly that reason.
-      // Step 23 re-sends the SAME id after a failure, which is what makes a
-      // retry safe (step 14: one debit, one roll, one record); a source that
-      // minted its own would make every retry a new round.
-      const clientRoundId = newClientRoundId();
+    switch (state) {
+      case 'SPINNING': {
+        // ───────────────────────────────────────────────────────────────
+        // THE REELS START HERE, BEFORE THE REQUEST. §10.1.1.
+        //
+        // "The reels start turning the instant the button is pressed and spin
+        // indefinitely. The result does not start the spin — it only decides
+        // where the reels stop." Unchanged from step 16, and it is why
+        // `SPIN_REQUESTED` is not a state.
+        // ───────────────────────────────────────────────────────────────
+        scene.motion().start();
 
-      // `betLevel` IS AN INDEX, and it is the config's `defaultLevel` because
-      // there is no bet stepper — that is step 22, and the ladder is already in
-      // the payload waiting for it. Step 14's ruling: a client that names a
-      // COIN AMOUNT is a client telling the server what to charge it.
-      const result = await this.#spins.requestSpin(betLevel, clientRoundId);
+        // MINTED HERE, ONE PER ENTRY TO `SPINNING`. `newClientRoundId` lives
+        // beside the interface and is deliberately not called by the
+        // implementation: the decision "this is a new round rather than a
+        // retry" is the caller's, and §7.1 makes the id a PARAMETER of
+        // `requestSpin` for exactly that reason. Step 23 re-sends the SAME id
+        // after a failure, which is what makes a retry safe (step 14: one
+        // debit, one roll, one record).
+        const clientRoundId = newClientRoundId();
 
-      // LEFT WHILE THE SPIN WAS IN FLIGHT. The same guard every continuation in
-      // this file checks. The round is settled on the server regardless (§7.4),
-      // so there is nothing to undo — only a screen that is no longer there to
-      // draw on.
-      if (this.#host !== host) return;
+        try {
+          // `betLevel` IS AN INDEX, and it is the config's `defaultLevel`
+          // because there is no bet stepper — step 22, and the ladder is
+          // already in the payload waiting for it.
+          const result = await this.#spins.requestSpin(betLevel, clientRoundId);
+          if (!mine()) return;
 
-      // THE TWO LINES. Payload → model → presentation, and nothing in between.
-      scene.setGrid(slot.gridAt(result.reelStops, REEL_PAD_ROWS));
-      this.#lastResult = result;
+          // RECORDED BEFORE THE REELS LAND, deliberately: the headline test
+          // logs `result.reelStops` here and reads the grid off the display
+          // objects after the animation finishes, so the two sides of the
+          // comparison are separated by three and a half seconds of motion.
+          this.#lastResult = result;
 
-      // §7.5's OVERWRITING MESSAGE, the third in the project after
-      // `/session/open` and the config. The number in the top bar is a
-      // PREDICTION and every server message replaces it wholesale; this is one.
-      //
-      // **`result.balance` AND NOT `result.balanceAfterBet`.** §12.2 has the
-      // client snap to `balanceAfterBet` and then ROLL UP to `balance` during
-      // Stage A — and the rollup is step 21, while the optimistic debit it
-      // reconciles against is step 22. With neither built, snapping to the
-      // mid-round number and stopping there would show a balance that is
-      // missing the win. So the field ARRIVES AND IS NOT READ, which this
-      // project normally argues against; §12.2 argues for carrying it early in
-      // so many words — *"adding a field to a contract that already has live
-      // consumers is the miserable kind of change"* — and step 21 is the
-      // reader. The step doc argues it out rather than leaving it looking like
-      // an oversight.
-      this.#onServerBalance(result.balance);
-
-      // THE EVENTS ARRIVE AND ARE IGNORED, on purpose. `result.events` is one
-      // `lineWin` per winning line with the cells already worked out (§12.2),
-      // and drawing them is step 19. They are kept on `#lastResult` so the
-      // debug handle can print them, which is how this step's 940,000 is
-      // checked without anything being rendered.
-    } catch (error) {
-      if (this.#host !== host) return;
-      // NO RETRY, NO ROLLBACK, NO REVERTED BALANCE. §7.5: the client cannot
-      // tell a lost request from a lost reply, so it must ASK rather than
-      // guess — and asking is `GET /round?clientRoundId=`, which step 14 built
-      // and step 23 calls. Until then a failed spin is reported and the screen
-      // is left exactly as it was, which is honest: the grid still shows the
-      // last payload that actually arrived.
-      console.error('[game] spin failed:', error);
-      this.#lastError = error instanceof Error ? error.message : String(error);
-    } finally {
-      // RESTORED EVEN ON FAILURE, and that is why it is a `finally`. A guard
-      // that only lifted on success would turn one failed spin into a dead
-      // button, which is a worse bug than the one it is guarding against.
-      if (this.#host === host) {
-        this.#spinInFlight = false;
-        scene.setSpinEnabled(true);
+          // ─────────────────────────────────────────────────────────────
+          // `READY_TO_STOP` — AND IT FIRES ON ARRIVAL, NOT ON BOTH CONDITIONS
+          //
+          // §10.1.1 says it "fires when two conditions are both true — the
+          // minimum spin time has elapsed AND the result has arrived. Whichever
+          // happens second fires it." **Both conditions are real; only one of
+          // them is an event, and that is the owner's ruling.**
+          //
+          // The minimum spin time stays where the arithmetic that makes it true
+          // already lives: `ReelSpin.landOn`'s
+          // `max(timing.minSpin, answered + stopEase + POOL_FILL_MS)`.
+          //
+          // **THE REASON IT CANNOT MOVE INTO THE MACHINE.** `minSpin` is 1,400
+          // ms and it is when reel 1 LANDS — the ease has to END there, not
+          // begin there. A machine-side threshold would therefore have to fire
+          // at 1,050 ms, which is `minSpin - stopEase`: a number §11.3 does not
+          // contain, that appears in no document, and that nobody reading
+          // `transitions.ts` in a year could explain. Worse, it would be a
+          // SECOND place the network budget is expressed, and the two would
+          // drift the first time `stopEase` changed.
+          //
+          // A reader of `transitions.ts` cannot see any of this, which is
+          // exactly why it is an errata line as well as a comment — see
+          // ERRATA-design-brief.md.
+          // ─────────────────────────────────────────────────────────────
+          fsm.send('READY_TO_STOP');
+        } catch (error) {
+          if (!mine()) return;
+          // NO RETRY, NO ROLLBACK, NO REVERTED BALANCE. §7.5: the client cannot
+          // tell a lost request from a lost reply, so it must ASK rather than
+          // guess — and asking is `GET /round?clientRoundId=`, which step 14
+          // built and step 23 calls.
+          console.error('[game] spin failed:', error);
+          this.#lastError = error instanceof Error ? error.message : String(error);
+          fsm.send('REQUEST_FAILED');
+        }
+        return;
       }
+
+      case 'STOPPING': {
+        const result = this.#lastResult;
+        if (result === null) {
+          // ONLY REACHABLE BY HAND at this step: `RECOVERING → STOPPING` is
+          // `RESULT_FOUND`, and the thing that would find a result — the
+          // round-state query — is step 23's. Rather than invent a landing,
+          // this says so and leaves the machine where it is. It is a refusal,
+          // not a fallback: landing the reels on stops nobody fetched would be
+          // the client deciding an outcome.
+          console.warn(
+            '[fsm] STOPPING was entered with no result to land on. RESULT_FOUND was sent ' +
+              'by hand; the round-state query that would actually find one is step 23. ' +
+              'The reels are left turning.',
+          );
+          return;
+        }
+        // Unchanged from step 16, including the `Math.max` inside it — see
+        // `READY_TO_STOP` above for why the budget lives there.
+        await scene.motion().landOn(result.reelStops);
+        if (!mine()) return;
+        fsm.send('REELS_LANDED');
+        return;
+      }
+
+      case 'EVALUATING': {
+        const result = this.#lastResult;
+        if (result === null) {
+          console.warn('[fsm] EVALUATING was entered with no result. Sending NO_WINS.');
+          fsm.send('NO_WINS');
+          return;
+        }
+
+        // §7.5's OVERWRITING MESSAGE. **STEP 16 PUT THIS AFTER THE REELS LAND
+        // AND THAT BEHAVIOUR IS KEPT BYTE FOR BYTE** — it is simply expressed
+        // as "on entering EVALUATING" now instead of "after the await". The
+        // reason is unchanged and still load-bearing: the top bar counting the
+        // win up to three seconds before the reels showed it would tell the
+        // player the outcome ahead of the animation whose whole job is to
+        // reveal it.
+        //
+        // `result.balance` AND NOT `result.balanceAfterBet`. §12.2 has the
+        // client snap to `balanceAfterBet` and then ROLL UP to `balance` during
+        // Stage A — the rollup is step 21 and the optimistic debit it
+        // reconciles against is step 22. With neither built, snapping to the
+        // mid-round number and stopping there would show a balance missing the
+        // win. The field arrives and is not read; step 21 is the reader.
+        this.#onServerBalance(result.balance);
+
+        // THE ONE DECISION THIS STATE MAKES, AND IT IS READ OFF THE PAYLOAD.
+        // §12.2: `events` is "an ordered list of things that happened", one
+        // `lineWin` per winning line. No paytable, no payline table, no
+        // threshold, no arithmetic on money — §12.3's line holds here as it
+        // does everywhere else in the presentation.
+        fsm.send(result.events.length > 0 ? 'WINS_FOUND' : 'NO_WINS');
+        return;
+      }
+
+      case 'ERROR': {
+        // THE REELS COME BACK DOWN. Step 16's behaviour, unchanged: they
+        // started on the press and a failure produced no stops, so the only
+        // grid a failure can honestly show is the one that was there before.
+        await scene.motion().abort();
+
+        // ─────────────────────────────────────────────────────────────────
+        // AND THEN NOTHING. `ERROR` IS TERMINAL AT STEP 17.
+        //
+        // Its only row is `RECOVER: 'RECOVERING'`, and what `RECOVERING` does —
+        // `GET /round?clientRoundId=`, the ask-don't-revert balance rule, the
+        // 8 s timeout that would have got us here in the first place — is step
+        // 23's entire subject.
+        //
+        // **`RECOVER` IS NOT FIRED AUTOMATICALLY, AND `NO_ROUND` IS NOT SENT
+        // AFTER IT.** `NO_ROUND` asserts a fact — *the server says there is no
+        // round* — and sending it without having asked the server would be an
+        // event that cannot be wrong. This project has now caught seven checks
+        // that could not fail; an event that asserts something nobody
+        // established is the same animal wearing a different hat, and it would
+        // quietly make step 23's recovery look finished.
+        //
+        // The escape hatch is real and honest: leaving the game and coming back
+        // builds a fresh machine at `IDLE` (`#fsm` is per-screen). By hand,
+        // `window.fsm.send('RECOVER')` and then either row of `RECOVERING` can
+        // be driven from the console. Debt item.
+        // ─────────────────────────────────────────────────────────────────
+        return;
+      }
+
+      case 'IDLE':
+      case 'PRESENTING':
+      case 'RECOVERING':
+        // ─────────────────────────────────────────────────────────────────
+        // THREE STATES WITH NO ENTRY WORK, AND EACH IS EMPTY FOR ITS OWN
+        // REASON. They are listed rather than swept into a `default:` so that
+        // adding a state to the table without deciding what entering it does is
+        // a compile error, not a silent no-op.
+        //
+        //  - `IDLE` — waiting for a press. There is nothing to start.
+        //  - `PRESENTING` — §11.2's two stages are steps 19 and 20. **It is
+        //    ENTERED AND IT STAYS.** §10.1.1: "the payline cycle loops until
+        //    the player spins again, so `PRESENTING` no longer ends by itself
+        //    in manual play." `PRESENTATION_DONE` has no firer at this step —
+        //    step 20's autoplay variant is the firer — exactly as
+        //    `timing.slamSettle` exists with no reader. A timer here that fired
+        //    it would be inventing the presentation's length before the
+        //    presentation exists. The player leaves `PRESENTING` by pressing
+        //    spin, which the table allows.
+        //  - `RECOVERING` — step 23, as above.
+        // ─────────────────────────────────────────────────────────────────
+        return;
     }
   }
 
@@ -881,12 +1255,31 @@ export class GameScreen implements Screen {
     // forget, which is correct for a goodbye.
     void this.#spins.leave(this.#gameId);
     // The in-flight spin, if any, is ABANDONED rather than cancelled. Its
-    // continuation checks `this.#host !== host` and returns, exactly as every
-    // other continuation in this file does — and the round it started is
-    // already settled on the server whatever this client does (§7.4), which is
-    // why abandoning it cannot cost anything. Step 23 is what comes back and
-    // asks about it.
-    this.#spinInFlight = false;
+    // continuation checks `this.#host !== host` AND `this.#fsm !== fsm` and
+    // returns, exactly as every other continuation in this file does — and the
+    // round it started is already settled on the server whatever this client
+    // does (§7.4), which is why abandoning it cannot cost anything. Step 23 is
+    // what comes back and asks about it.
+    //
+    // ─────────────────────────────────────────────────────────────────────
+    // THE MACHINE GOES FIRST, AND IN THIS ORDER, FOR A REASON.
+    //
+    // The overlay is destroyed before the subscription is removed and both
+    // before `#fsm` is nulled, because the overlay's `destroy` is the thing
+    // that unsubscribes IT — two subscribers, two removals, and the ten-lap
+    // test counts them rather than trusting this comment. `#fsm = null` last,
+    // so any continuation that wakes up between these lines still sees a
+    // machine it can compare against and takes its early return.
+    //
+    // Nulling `#fsm` is also what makes leaving the game the escape hatch from
+    // `ERROR`: re-entering builds a new machine at `IDLE`.
+    // ─────────────────────────────────────────────────────────────────────
+    this.#fsmOverlay?.destroy();
+    this.#fsmOverlay = null;
+    this.#unsubscribeFsm?.();
+    this.#unsubscribeFsm = null;
+    this.#fsm = null;
+
     this.#scene?.destroy();
     this.#scene = null;
     window.game = null;
@@ -900,6 +1293,8 @@ export class GameScreen implements Screen {
     window.slot = null;
     window.reels = null;
     window.spin = null;
+    window.motion = null;
+    window.fsm = null;
     // The element this screen made, held in a local before the guard was
     // cleared — never `getElementById`. A global lookup by id would find
     // whatever currently carries that id, which after a fast lobby → game →

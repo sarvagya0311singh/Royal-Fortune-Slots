@@ -289,6 +289,25 @@ land.
 
 Spin is enabled in `PRESENTING` as well as `IDLE` and `SPINNING`.
 
+**BOTH OF `READY_TO_STOP`'s CONDITIONS ARE REAL; ONLY ONE OF THEM IS AN EVENT — added at step 17,
+when the table was built.** `ARCHITECTURE.md` §10.1.1 reads as though the machine waits for the
+minimum spin time and the result and fires on whichever is second. It does not, and it should not.
+`READY_TO_STOP` is sent the moment the result arrives, in `SPINNING`; the minimum spin time is
+enforced one layer down, by `ReelSpin.landOn`'s `max(timing.minSpin, answered + stopEase +
+POOL_FILL_MS)`, which is what entering `STOPPING` calls. The player-visible behaviour is exactly
+what §10.1.1 describes — a fast answer and a slow one produce an identical spin, and the budget is
+still 1,400 ms — but the budget is arithmetic, not a transition.
+
+**Why it cannot be a transition.** `minSpin` is when reel 1 *lands*, and the ease has to END there
+rather than begin there. A machine-side threshold would therefore have to fire at 1,050 ms —
+`minSpin − stopEase` — a number no document contains and nobody could later explain, and a second
+place the network budget is expressed, which would drift the first time `stopEase` changed. The
+budget belongs where the arithmetic that makes 1,400 true already lives.
+
+This entry exists because **a reader of `core/fsm/transitions.ts` cannot see any of it.** The table
+shows one event where the specification describes two conditions, and this is where they find out
+why.
+
 ---
 
 ### §5.6 · Display — no abbreviation, and the counters get numbers

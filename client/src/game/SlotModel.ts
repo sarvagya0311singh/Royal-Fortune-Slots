@@ -229,6 +229,16 @@ export class SlotModel {
    */
   #config: SlotConfig | null;
 
+  /**
+   * The one reelset's five strips, resolved once. See `#reelsetStrips`.
+   *
+   * `null` means "not resolved yet", and after `destroy` it means "and never
+   * will be" — `#reelsetStrips` goes on to read `this.config`, which throws by
+   * name for a destroyed model. So clearing this is not merely tidying: it is
+   * what stops a destroyed model from still answering `symbolAt` out of a cache.
+   */
+  #strips: readonly (readonly string[])[] | null = null;
+
   #destroyedAt: number | null = null;
 
   constructor(config: SlotConfig, source: string) {
@@ -296,6 +306,8 @@ export class SlotModel {
   destroy(): void {
     if (this.#config === null) return;
     this.#config = null;
+    this.#strips = null; // see the field — a cache that outlived the config
+                         // would let a destroyed model keep answering.
     this.#destroyedAt = Math.round(performance.now());
     destroyedCount += 1;
 
@@ -304,6 +316,55 @@ export class SlotModel {
     // because every record is frozen-by-convention plain data.
     const at = LOG.findIndex((r) => r.serial === this.#serial);
     if (at !== -1) LOG[at] = this.#record();
+  }
+
+  /**
+   * ONE symbol, at one row of one reel's strip. Step 16.
+   *
+   * WHY THIS EXISTS WHEN `gridAt` ALREADY DOES, and why it is the smaller
+   * question rather than a second answer to the same one.
+   *
+   * `gridAt` answers "what does this SPIN RESULT show?" — five stops in, a
+   * rectangle out, allocated fresh, called once a spin. A spinning reel asks a
+   * different question sixty times a second: "what is at row 47 of reel 3?",
+   * where 47 is not a stop, is not part of any result, and may be negative
+   * because the reel has wound backwards past the start of the strip. Answering
+   * that with `gridAt` would mean allocating a 5 × 7 rectangle per frame and
+   * throwing 34/35 of it away, in the one code path §11.4 says must allocate
+   * nothing.
+   *
+   * **THE `% n` IS HERE AND NOWHERE ELSE.** §8.2's rule is that an offset is
+   * only meaningful next to its own reel, so the wrap is per strip and never a
+   * shared constant. Keeping it in this file is what lets `ReelSpin` count rows
+   * as plain integers, going up and down without bound, and never learn how
+   * long a strip is. It is also why `ReelSpin` can hold no strip: it holds a
+   * FUNCTION that answers about one, which is §12.3's line drawn exactly where
+   * step 13 drew it.
+   *
+   * IT DOES NOT CALL `@rfs/math-engine`'s `window()` — that function returns a
+   * run of symbols and allocates one; this wants one symbol and allocates
+   * nothing. `gridAt` above still calls it and still must, because a rectangle
+   * built by hand here would be the reimplementation of §8.2 the client
+   * dependency exists to prevent. One symbol is not §8.2; it is an array index.
+   *
+   * @param row any integer, positive or negative. Wraps.
+   */
+  symbolAt(reel: number, row: number): string {
+    const strips = this.#reelsetStrips();
+    const strip = strips[reel];
+    if (strip === undefined) {
+      throw new Error(
+        `SlotModel.symbolAt: asked for reel ${String(reel)}, but this machine's reelset has ` +
+          `${String(strips.length)} strips (reels 0..${String(strips.length - 1)}).`,
+      );
+    }
+    const n = strip.length;
+    // `((row % n) + n) % n` and not `row % n`: JavaScript's remainder keeps the
+    // sign of the left operand, so `-1 % 30` is -1 and would index off the end
+    // of the strip as `undefined`. A reel winds BACKWARDS through its strip as
+    // it spins (the symbols travel down the screen, so the row index falls), so
+    // negative rows are the normal case here and not an edge one.
+    return strip[((row % n) + n) % n];
   }
 
   /**
@@ -397,6 +458,15 @@ export class SlotModel {
    * looking at it.
    */
   #reelsetStrips(): readonly (readonly string[])[] {
+    // MEMOISED AT STEP 16, AND THE REASON IS A MEASUREMENT AND NOT A HABIT.
+    // `Object.keys` allocates an array every call. Until step 16 this was
+    // called once per `gridAt`, which is once per spin — a rounding error.
+    // Motion asks `symbolAt` thirty-five times a frame, sixty times a second,
+    // which is 2,100 discarded arrays a second in the one code path §11.4 says
+    // must allocate nothing while spinning. The cache is cleared by `destroy`
+    // below, so a destroyed model still refuses to answer.
+    if (this.#strips !== null) return this.#strips;
+
     const names = Object.keys(this.config.reelset);
     if (names.length === 0) {
       throw new Error(
@@ -413,7 +483,8 @@ export class SlotModel {
           'the wrong machine and look perfectly fine.',
       );
     }
-    return this.config.reelset[names[0]];
+    this.#strips = this.config.reelset[names[0]];
+    return this.#strips;
   }
 
   #record(): SlotModelRecord {

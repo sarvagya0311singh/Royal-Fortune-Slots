@@ -65,6 +65,7 @@ import { bitmapFontFamily, pixiSprite } from '../ui/pixiAssets';
 import { createTopBarPixiView } from '../ui/topbar/TopBarPixiView';
 import type { TopBarPixiView } from '../ui/topbar/TopBarPixiView';
 import type { TopBarViewHost } from '../ui/topbar/TopBarView';
+import { ReelSpin } from './ReelSpin';
 import { createReelView } from './ReelView';
 import type { ReelView } from './ReelView';
 
@@ -102,22 +103,44 @@ const IDLE_MESSAGE_SIZE = 20;
  * handed over the answer (§12.3).
  */
 export interface ReelSetup {
-  /** Every symbol this machine can show. One texture is prepared per entry. */
+  /** Every symbol this machine can show. TWO textures are prepared per entry. */
   readonly symbols: readonly string[];
-  /** The first window to draw, `[reel][row]`, seven rows deep. See `ReelView`. */
-  readonly grid: readonly (readonly string[])[];
+  /** The five stops the reels start at rest on. §8.2's offsets. */
+  readonly stops: readonly number[];
+  /**
+   * One symbol, at one row of one reel. `SlotModel.symbolAt`. Step 16.
+   *
+   * **THE `grid` FIELD THIS REPLACED WAS A RECTANGLE; THIS IS A FUNCTION, AND
+   * THE CHANGE IS FORCED BY MOTION RATHER THAN CHOSEN.** A still reel needs one
+   * rectangle. A spinning reel needs a different rectangle every frame, and
+   * §11.4 says nothing may be allocated while spinning — so the scene cannot be
+   * handed rectangles sixty times a second, and the only allocation-free way to
+   * supply symbols is to be able to ask for them one at a time.
+   *
+   * §12.3's line has not moved: this is a FUNCTION the model supplies, so no
+   * reelset, no offset arithmetic and no `%` reaches this file or `ReelView` or
+   * `ReelSpin`. `GameScreen` holds the model and passes `symbolAt`, exactly as
+   * it held the model and passed `gridAt`'s answer before.
+   */
+  readonly symbolAt: (reel: number, row: number) => string;
 }
 
 export interface GameScene {
   /**
-   * Show a different window. `[reel][row]`, seven rows deep.
+   * The reels in motion — start, land, abort, and where they are resting.
    *
-   * THE ONLY WAY ANYTHING ON THIS SCREEN CHANGES, as of step 13, and it takes
-   * ids rather than offsets on purpose: a scene that took five numbers would
-   * need a reelset to turn them into pictures, and that is the import §12.3
-   * forbids. `GameScreen` holds the model, converts, and calls this.
+   * REPLACED `setGrid` AT STEP 16. Until now the only way anything on this
+   * screen changed was a rectangle of symbol ids handed in from above. That
+   * could not survive motion: a moving reel needs a new rectangle every frame,
+   * and pushing one in from `GameScreen` sixty times a second would put the
+   * spin's clock in the screen's lifecycle object. So the scene owns the motion
+   * and is given the two things it needs — a symbol lookup and a ticker — and
+   * `GameScreen` says only *start*, *land on these five*, or *that failed*.
+   *
+   * §12.3 IS UNMOVED. `ReelSpin` holds a function, not a reelset; see
+   * `ReelSetup.symbolAt`.
    */
-  setGrid(grid: readonly (readonly string[])[]): void;
+  motion(): ReelSpin;
 
   /** TEMPORARY DEBUG: the reel view, for the mask toggle and the cell read-back. */
   reels(): ReelView;
@@ -170,10 +193,12 @@ export interface GameScene {
    * about the page, and a page that asks the app whether the app leaked is not
    * a test.
    *
-   * `sharedSources` is expected to read `destroyed: false` for all FIVE (four
-   * until step 08 added the top bar's background) even AFTER this scene is gone. A source that went to `true` on teardown would
-   * mean the scene destroyed something it only borrowed — which is the failure
-   * step 06 is looking for, not the success.
+   * `sharedSources` is expected to read `destroyed: false` for all SEVEN even
+   * AFTER this scene is gone. It was four at step 06, five when step 08 added
+   * the top bar's background, six when step 13 added the symbols sheet, and
+   * seven now that step 16 has opened the blurred one. A source that went to
+   * `true` on teardown would mean the scene destroyed something it only
+   * borrowed — which is the failure step 06 is looking for, not the success.
    */
   stats(): {
     tickerListeners: number;
@@ -263,6 +288,15 @@ export async function createGameScene(
   // false across entries, which is the over-destroy check applied to an atlas
   // rather than to a loose image.
   borrow(pack, 'symbol.pic1');
+  // STEP 16's SEVENTH SOURCE — the BLURRED symbols sheet. A second 2048px file,
+  // borrowed on exactly the same terms as the sharp one, and in this list for
+  // exactly the same reason: the over-destroy check is only as good as the list
+  // it walks. `ReelView` now cuts TWENTY Texture rectangles out of two sheets
+  // and destroys all twenty; if it ever destroyed a SOURCE instead, this row
+  // would flip to `destroyed: true` while the game still looked fine — until
+  // the next entry drew nothing. One line here is what makes the ten-lap table
+  // able to say that did not happen.
+  borrow(pack, 'symbol.blur.pic1');
 
   // The four sprites, in paint order: background, frame, bar, win box. Each one
   // is (manifest id, pack, position from core/layout.ts) and nothing else —
@@ -353,11 +387,21 @@ export async function createGameScene(
   // over everything (§6.3).
   const reels = await createReelView(pack, setup.symbols);
   app.stage.addChildAt(reels.container, 1);
-  reels.setGrid(setup.grid);
+
+  // THE MOTION, AND IT DRAWS THE FIRST GRID AS A SIDE EFFECT OF EXISTING.
+  // `ReelSpin`'s constructor places the reels at rest on `setup.stops`, so
+  // there is no separate first `setGrid` call to keep in step with it — which
+  // is the same reason `ReelView` has one `slotY` rather than a formula for
+  // construction and another for motion.
+  //
+  // It takes the whole `app` because it needs two things from it: the ticker to
+  // add its one listener to, and the renderer for the manual-stepping debug
+  // handle the acceptance tests drive.
+  const motion = new ReelSpin(app, reels, setup.symbolAt, setup.stops, setup.symbols);
 
   return {
-    setGrid(grid): void {
-      reels.setGrid(grid);
+    motion(): ReelSpin {
+      return motion;
     },
 
     reels(): ReelView {
@@ -468,6 +512,13 @@ export async function createGameScene(
       // sweep below. Thirty-five sprites, five masks and ten Textures go; the
       // decoded 2048px sheet they were cut from does not, because it is the
       // asset cache's and the next entry expects it.
+      // THE TICKER LISTENER FIRST, AND BEFORE THE VIEW IT DRAWS INTO. `ReelSpin`
+      // holds the scene's one non-Pixi ticker listener and a promise that a
+      // caller may be awaiting; destroying it removes the listener and settles
+      // the promise. Doing it after `reels.destroy()` would leave one frame in
+      // which the listener could run against destroyed textures.
+      motion.destroy();
+
       reels.destroy();
 
       // ---------------------------------------------------------------
