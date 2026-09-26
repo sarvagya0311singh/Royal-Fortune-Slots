@@ -1054,7 +1054,8 @@ export const transitions = {
   SPINNING:   { STOP_PRESSED:   'SPINNING',       // legal here, but changes no state
                 READY_TO_STOP:  'STOPPING',
                 REQUEST_FAILED: 'ERROR' },
-  STOPPING:   { REELS_LANDED: 'EVALUATING' },
+  STOPPING:   { STOP_PRESSED: 'STOPPING',          // legal here, but changes no state
+                REELS_LANDED: 'EVALUATING' },
   EVALUATING: { WINS_FOUND: 'PRESENTING', NO_WINS: 'IDLE' },
   PRESENTING: { SPIN_PRESSED: 'SPINNING', PRESENTATION_DONE: 'IDLE' },
   ERROR:      { RECOVER: 'RECOVERING' },
@@ -1131,7 +1132,7 @@ an event.** The machine never polls.
 ```ts
 fsm.onChange((to) => {
   ui.setEnabled({
-    spin: to === 'IDLE' || to === 'SPINNING' || to === 'PRESENTING',
+    spin: to === 'IDLE' || to === 'SPINNING' || to === 'STOPPING' || to === 'PRESENTING',
     bet:  to === 'IDLE' || to === 'PRESENTING',
   })
 })
@@ -1144,8 +1145,8 @@ And in part 2, gated additionally on the connection machine being `READY`.
 | Gesture | Intent |
 |---|---|
 | tap in `IDLE` or `PRESENTING` | `SPIN_PRESSED` — reels start immediately |
-| tap in `SPINNING` | `STOP_PRESSED` — button goes disabled, reels stop as soon as the result lands |
-| tap in `SPINNING` again | ignored; the button is already disabled |
+| tap in `SPINNING` or `STOPPING` | `STOP_PRESSED` — button goes disabled, reels stop as soon as the result lands |
+| tap in `SPINNING` or `STOPPING` again | ignored; the button is already disabled |
 | hold 600 ms in `IDLE` | autoplay on |
 | tap during autoplay | autoplay stops after the current spin |
 

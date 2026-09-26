@@ -104,6 +104,17 @@ import { SpinFsm } from '../core/fsm/SpinFsm';
 import type { SpinTransition } from '../core/fsm/SpinFsm';
 import { SPIN_EVENTS, SPIN_STATES, TRANSITION_COUNT, transitions } from '../core/fsm/transitions';
 import type { SpinEvent, SpinState } from '../core/fsm/transitions';
+import { timing } from '../core/timing';
+// TYPE ONLY for `SpinFace` — `GameScene.ts` names Pixi. The two step-18 modules
+// below are VALUE imports and Pixi-free by construction: `Autoplay.ts` imports
+// only `SpinFsm`, and `SpinButtonIntents.ts` imports Pixi as TYPES only (a
+// `Container` it is handed and never constructs), so neither drags the renderer
+// into the lobby's bundle. Test J measures that rather than trusting it.
+import type { SpinFace } from './GameScene';
+import { createAutoplay } from './Autoplay';
+import type { Autoplay } from './Autoplay';
+import { attachSpinButton, intentFor, SPIN_BUTTON_INTENTS } from './SpinButtonIntents';
+import type { Gesture, Intent, SpinButtonRecogniser } from './SpinButtonIntents';
 
 declare global {
   interface Window {
@@ -203,14 +214,59 @@ declare global {
       ignoredTotal: () => number;
       /** How many `onChange` subscribers are attached. Counted, not asserted. */
       listeners: () => number;
-      /** §10.3's expression, for any state, with no spin running. */
-      enablementFor: (state: SpinState) => { spin: boolean; bet: boolean };
+      /**
+       * §10.3's expression ANDed with §10.1.1's `wantsStop`, for any state and
+       * either flag, with no spin running. Two inputs as of step 18.
+       */
+      enablementFor: (state: SpinState, wantsStop: boolean) => {
+        spin: boolean;
+        bet: boolean;
+      };
       states: readonly SpinState[];
       events: readonly SpinEvent[];
       transitionCount: number;
       table: typeof transitions;
       /** A fresh machine with no game wired to it. For driving by hand. */
       detached: () => SpinFsm;
+    } | null;
+    /**
+     * TEMPORARY DEBUG HANDLE — §10.4's intents, §10.5's turbo flag and the
+     * slam. Step 18, and null when no game screen is up.
+     *
+     * It is the instrument the gesture matrix, the slam arithmetic and the
+     * enablement table are measured with: all three are questions about pure
+     * functions that a pointer cannot ask cleanly. `gesture()` is the one that
+     * is NOT pure — it drives the real tables and the real machine, so a
+     * console gesture and a finger do the same thing.
+     */
+    controls: {
+      /** Drive a real gesture through §10.4's table and the machine. */
+      gesture: (gesture: Gesture) => {
+        intent: Intent;
+        from: SpinState;
+        to: SpinState;
+        face: SpinFace;
+      };
+      /** §10.4's table, for any (gesture, state), without driving anything. */
+      intentFor: (gesture: Gesture, state: SpinState) => Intent;
+      table: typeof SPIN_BUTTON_INTENTS;
+      /** §10.3 AND NOT wantsStop, for any (state, wantsStop). */
+      enablementFor: (state: SpinState, wantsStop: boolean) => { spin: boolean; bet: boolean };
+      /** Which baked label the pill would show in that state. */
+      faceFor: (state: SpinState) => SpinFace;
+      turbo: () => boolean;
+      setTurbo: (on: boolean) => boolean;
+      autoplay: () => boolean;
+      wantsStop: () => boolean;
+      /** `timing.holdToAutoplay`, so a test does not restate 600. */
+      holdMs: number;
+      pressing: () => boolean;
+      pointerListeners: () => number;
+      /**
+       * Schedule a slam by the RULING'S LITERAL FORMULA and return the guard's
+       * message. Proves the guard still bites. See `ReelSpin.debugSlamByRuling`.
+       */
+      slamByRuling: () => string | null;
     } | null;
     /**
      * TEMPORARY DEBUG HANDLE — the motion, or null when no game screen is up.
@@ -248,6 +304,9 @@ declare global {
       profile: () => Record<string, number>;
       /** Is a spin in motion? `#t !== null`, spelled out. */
       spinning: () => boolean;
+      /** §10.1.1's STOP, straight at the motion. Step 18. */
+      requestStop: () => boolean;
+      wantsStop: () => boolean;
     } | null;
   }
 }
@@ -269,6 +328,7 @@ window.reels = null;
 window.spin = null;
 window.motion = null;
 window.fsm = null;
+window.controls = null;
 // `window.game` JOINED THEM AT STEP 15, and its absence was a real gap rather
 // than a tidiness one. Step 12 recorded the rule when it fixed `slot` and
 // `reels` — "`undefined` would make 'no game has ever been entered' and 'the
@@ -428,6 +488,20 @@ export class GameScreen implements Screen {
 
   /** §10.6's overlay, or null when `?debug=fsm` is absent. DEV only. */
   #fsmOverlay: { destroy(): void } | null = null;
+
+  /**
+   * §10.4's gesture recogniser — four pointer listeners, one `contextmenu`
+   * listener and a 600 ms timer. Step 18.
+   *
+   * Held so that teardown can remove all six. **The timer is the one that
+   * matters**: a hold still armed after the screen is gone fires into a
+   * destroyed scene, and the least bad thing it could do is quietly turn
+   * autoplay on for a game the player has left.
+   */
+  #intents: SpinButtonRecogniser | null = null;
+
+  /** §10.4's autoplay controller, or null. One `onChange` subscription. */
+  #autoplay: Autoplay | null = null;
 
   /**
    * The last `SpinResult` this screen received, for the debug handle.
@@ -633,6 +707,29 @@ export class GameScreen implements Screen {
       const fsm = new SpinFsm();
       this.#fsm = fsm;
 
+      /**
+       * §10.5's flag. Declared before the scene because the toggle's callback
+       * closes over it; `let` because it is the one mutable thing on this
+       * screen and a boolean is exactly what §10.5 says turbo is.
+       */
+      let turbo = false;
+
+      /**
+       * §10.4's controller. Declared here and assigned below, because
+       * `faceFor` closes over it and is defined before the controller can be
+       * built — the controller needs nothing from the scene, but the scene's
+       * enablement needs to be able to ask whether autoplay is running.
+       */
+      let autoplay: Autoplay | null = null;
+
+      /**
+       * The recogniser, declared here for the same reason as `autoplay`:
+       * `applyEnablement` below has to CANCEL its gesture when the button goes
+       * dark (2026-09-25; see `SpinButtonIntents.ts`), and `applyEnablement`
+       * runs once before the recogniser is attached.
+       */
+      let intents: SpinButtonRecogniser | null = null;
+
       const scene = await module.createGameScene(
         host,
         this.#shell,
@@ -654,20 +751,34 @@ export class GameScreen implements Screen {
           // rather than reading a config that belongs to a game the player left.
           symbolAt: (reel: number, row: number) => slot.symbolAt(reel, row),
         },
-        // THE PRESS. The scene reports it; this file decides what it means —
-        // and as of step 17 what it means is ONE EVENT, sent to the machine.
+        // ─────────────────────────────────────────────────────────────
+        // THE TURBO TOGGLE. §10.5: TURBO IS NEVER A STATE.
         //
-        // **THE PRESS NO LONGER KNOWS WHETHER IT WILL DO ANYTHING**, which is
-        // §10.2's whole point. In `IDLE` and `PRESENTING` the table turns it
-        // into a spin; in `SPINNING`, `STOPPING`, `EVALUATING`, `ERROR` and
-        // `RECOVERING` there is no row for it and it is ignored with a line in
-        // the console. The guard that used to live in `#spin` is gone because
-        // the table is the guard.
+        // It is ONE BOOLEAN on this screen and the only thing it does is choose
+        // between `timing.timeScale.normal` and `.turbo` and push that into the
+        // motion. There is no `TurboController`, no event, and no row in
+        // `transitions.ts` — §10.5 lists turbo under "never states — flags or
+        // context" beside anticipation, sound and big-win banners.
         //
-        // Not `void`-ing a promise any more: `send` is synchronous and returns
-        // a boolean nothing here branches on.
+        // **IT LIVES ON THE SCREEN RATHER THAN INSIDE `ReelSpin` BECAUSE TWO
+        // MORE STEPS READ THE SAME BOOLEAN.** §11.3: "Turbo must shorten
+        // `PRESENTING` and the counters too, or fast spins still feel slow."
+        // Step 20's presentation and step 21's rollups are neither of them the
+        // reels' business, and a flag owned by the reels would have to be
+        // asked for by both.
+        //
+        // **IT IS PER-SCREEN AND DOES NOT PERSIST ACROSS GAME ENTRIES.** Every
+        // entry starts on normal. Remembering a player's preference is a
+        // PROFILE concern — it belongs with the balance, the level and the
+        // avatar, none of which survive a page load either (§9.4), and step 29
+        // is where a profile arrives. Stated rather than implied, because
+        // "turbo forgot itself" reads like a bug until you know it is a
+        // decision.
+        // ─────────────────────────────────────────────────────────────
         () => {
-          fsm.send('SPIN_PRESSED');
+          turbo = !turbo;
+          scene.setTurbo(turbo);
+          scene.motion().timeScale(turbo ? timing.timeScale.turbo : timing.timeScale.normal);
         },
       );
       if (this.#host !== host) {
@@ -687,10 +798,14 @@ export class GameScreen implements Screen {
       //
       //   fsm.onChange((to) => {
       //     ui.setEnabled({
-      //       spin: to === 'IDLE' || to === 'SPINNING' || to === 'PRESENTING',
+      //       spin: to === 'IDLE' || to === 'SPINNING' || to === 'STOPPING'
+      //                           || to === 'PRESENTING',
       //       bet:  to === 'IDLE' || to === 'PRESENTING',
       //     })
       //   })
+      //
+      // (`|| to === 'STOPPING'` was added to §10.3 by the 2026-09-25 amendment.
+      // Before it, the expression read `IDLE || SPINNING || PRESENTING`.)
       //
       // Copied out because it is a specification, not a suggestion. It is a
       // PURE FUNCTION OF THE STATE — no boolean, no "is a promise pending", no
@@ -698,14 +813,16 @@ export class GameScreen implements Screen {
       // it with no spin running at all, which is the only way to tell a
       // derivation from a coincidence.
       //
-      // **`spin` IS ENABLED IN `SPINNING`, AND AT THIS STEP THE BUTTON DOES
-      // NOTHING THERE. THAT IS CORRECT AND IS NOT A DEFECT.** §10.3 enables it
-      // because §10.4's step-18 intent turns a tap in `SPINNING` into
-      // `STOP_PRESSED`, which `transitions.ts` already has a row for. There are
-      // no intents yet, so the tap sends `SPIN_PRESSED`, `SPINNING` has no row
-      // for it, and it is ignored with a console line. Disabling it here would
-      // contradict §10.3 and step 18 would have to undo it. On the debt list as
-      // "expected until 18", not as a bug.
+      // **`spin` IS ENABLED FOR THE WHOLE OF THE REEL MOTION**, which after the
+      // 2026-09-25 amendment means `SPINNING` AND `STOPPING` — about three and
+      // a half seconds rather than about twenty milliseconds. A tap in either
+      // is `STOP_PRESSED`, and the `!wantsStop` conjunction below darkens the
+      // button the instant it is used, so §10.4's "tap again → ignored; the
+      // button is already disabled" still holds in both states.
+      //
+      // Step 17 recorded this as debt item 22 ("enabled in `SPINNING` and does
+      // nothing"); step 18 closed it by giving the tap a meaning; the amendment
+      // closed debt item 27 by making that meaning reachable.
       //
       // **`bet` IS COMPUTED AND NOT APPLIED**, because there is no bet stepper
       // — that is step 22, and §12.1's ladder is already in the payload waiting
@@ -713,12 +830,163 @@ export class GameScreen implements Screen {
       // §10.3's expression rather than half of it, and so test D can tabulate
       // both columns. The debug handle exposes it; nothing else reads it.
       // ─────────────────────────────────────────────────────────────────
-      const enablementFor = (state: SpinState): { spin: boolean; bet: boolean } => ({
-        spin: state === 'IDLE' || state === 'SPINNING' || state === 'PRESENTING',
-        bet: state === 'IDLE' || state === 'PRESENTING',
+      // ─────────────────────────────────────────────────────────────────
+      // STEP 18: ENABLEMENT HAS TWO INPUTS NOW, AND IT IS ONE FUNCTION.
+      //
+      // §10.3 gives the first: spin is enabled in `IDLE`, `SPINNING` and
+      // `PRESENTING`. §10.1.1 gives the second, about `STOP_PRESSED`: it
+      // "immediately puts the button into a disabled/pressed visual state" —
+      // and it does that WHILE STILL IN `SPINNING`, because `STOP_PRESSED` is a
+      // self-transition that changes no state. So:
+      //
+      //     enabled = §10.3's function of the state   AND NOT wantsStop
+      //
+      // **THE SECOND INPUT IS NOT APPLIED BY REACHING INTO THE VIEW FROM THE
+      // PRESS HANDLER.** That would be the scattered guard clause step 17
+      // deleted, in a new place: two writers of one property, of which the
+      // intent layer's would be invisible from here. Instead the press sets
+      // `wantsStop` on the motion and then calls this, so there is exactly one
+      // expression that decides whether the button is live and both callers go
+      // through it.
+      //
+      // §10.1.1's reasoning for disabling at the press rather than at the
+      // landing is worth keeping visible: "The disabled button is the feedback
+      // that says *your press registered, we are waiting on something*, which
+      // beats a live-looking button that does nothing."
+      //
+      // **THIS CLOSES STEP 17's DEBT ITEM 22.** That item was "the spin button
+      // is enabled in `SPINNING` and does nothing", recorded as expected until
+      // step 18 because §10.3 requires it enabled and §10.4's intent had not
+      // arrived. It has: a tap in `SPINNING` is now `STOP_PRESSED`, and the
+      // button disables itself the moment it is used.
+      // ─────────────────────────────────────────────────────────────────
+      const enablementFor = (
+        state: SpinState,
+        wantsStop: boolean,
+      ): { spin: boolean; bet: boolean } => ({
+        spin:
+          (state === 'IDLE' ||
+            state === 'SPINNING' ||
+            // AMENDED 2026-09-25, AND THIS CLAUSE IS THE WHOLE AMENDMENT.
+            //
+            // `transitions.ts` gained `STOPPING: { STOP_PRESSED: 'STOPPING' }`
+            // on the same ruling. **Without this line that row would have been
+            // legal and UNSENDABLE**: the button is what sends the event, the
+            // button is dark wherever `spin` is false, and nothing else in the
+            // client can reach it. Every test would still have passed and the
+            // amendment would have done nothing at all — which is this
+            // project's most-repeated failure shape. The row and this clause
+            // move together or neither moves.
+            state === 'STOPPING' ||
+            state === 'PRESENTING') &&
+          !wantsStop,
+        // `bet` IS UNCHANGED. §10.3 enables it in `IDLE` and `PRESENTING` only,
+        // and the amendment did not touch that half — a bet stepper live while
+        // the reels are landing would be a bet changed after the money was
+        // spent. Step 22 builds the stepper; this stays as §10.3 writes it.
+        bet: (state === 'IDLE' || state === 'PRESENTING') && !wantsStop,
       });
+
+      /**
+       * Which of §1.5 item 5's three baked labels the pill shows.
+       *
+       * A PURE FUNCTION OF THE STATE PLUS AUTOPLAY, computed wherever either
+       * changes rather than pushed from the place that changed it — the same
+       * discipline as the enablement above, and for the same reason.
+       *
+       * ---------------------------------------------------------------------
+       * IT ASKS §10.4's TABLE. IT DOES NOT KEEP ITS OWN LIST OF STATES.
+       * ---------------------------------------------------------------------
+       *
+       * The label answers exactly one question — *what does a tap mean right
+       * now?* — and `intentFor` already answers it. So the face is READ OFF
+       * the tap's intent:
+       *
+       *     the tap turns autoplay off     → 'auto'
+       *     the tap is STOP_PRESSED        → 'stop'
+       *     otherwise                      → 'idle'
+       *
+       * **FIXED 2026-09-25, AND THE DEFECT WAS A SECOND SOURCE OF TRUTH, NOT A
+       * MISSING STATE.** Until then this read `if (state === 'SPINNING') return
+       * 'stop'` — a third hand-written answer to the question `transitions.ts`'s
+       * row and §10.4's table cell already answered. The STOP amendment moved
+       * the row and the enablement clause together, and its note — "the row and
+       * this clause move together or neither moves" — was TRUE AND INCOMPLETE:
+       * there was a third copy and it did not move. So for the ~3.4 s of
+       * `STOPPING` the pill said SPIN, in green, while a tap meant STOP; and the
+       * tap then darkened it to `alpha 0.45` over that same green, which the
+       * owner reported as "it just makes the spin button a different colour".
+       *
+       * Adding `|| state === 'STOPPING'` would have fixed the symptom and left
+       * a list to forget the next time a state learns to take a STOP. Asking
+       * the table means the label CANNOT disagree with what the button does,
+       * because one table answers both.
+       *
+       * `AUTO` still outranks `STOP`, and the reason still holds: while
+       * autoplay runs, the button's job is to say "this is autoplay". It now
+       * falls out of the table too — during autoplay EVERY tap names
+       * `autoplay: false`, whatever else it also names — so the precedence is
+       * `intentFor`'s, stated once, and not restated here.
+       *
+       * `wantsStop` is deliberately NOT an input. After a STOP the button is
+       * dark and keeps showing STOP until the reels are down — the pressed
+       * state §10.1.1 asks for — and the dimming is the enablement's job.
+       */
+      const faceFor = (state: SpinState): SpinFace => {
+        const tap = intentFor('tap', state, { autoplay: autoplay?.running() ?? false });
+        if (tap.autoplay === false) return 'auto';
+        if (tap.event === 'STOP_PRESSED') return 'stop';
+        return 'idle';
+      };
+
       const applyEnablement = (state: SpinState): void => {
-        scene.setSpinEnabled(enablementFor(state).spin);
+        const { spin } = enablementFor(state, scene.motion().wantsStop());
+        // A DARK BUTTON ENDS THE GESTURE ON IT (2026-09-25). Pixi delivers
+        // neither `pointerup` nor `pointerupoutside` to a sprite whose
+        // `eventMode` is `'none'`, so without this a press that is in flight
+        // when the button goes dark is never released, and the recogniser
+        // refuses every press after it. Here, beside the one expression that
+        // decides enablement, rather than inside `setSpinEnabled`, because the
+        // scene does not own the recogniser and should not learn about it.
+        if (!spin) intents?.cancel();
+        scene.setSpinEnabled(spin);
+        scene.setSpinFace(faceFor(state));
+      };
+
+      /**
+       * DO WHAT AN INTENT NAMES. The only place a gesture becomes an action —
+       * the finger and `window.controls.gesture` both come through here, so
+       * the console cannot do something the button does not.
+       *
+       * Written once on 2026-09-25 because an intent can now name TWO things
+       * (see `Intent`), and step 18 had the same three branches written out in
+       * two places; teaching both copies the new case would have been a second
+       * copy of the fix.
+       *
+       * AUTOPLAY FIRST, THEN THE EVENT. Turning autoplay off before the STOP
+       * means that nothing the event sets off can find autoplay still armed.
+       * No transition the STOP causes reaches `IDLE` synchronously today, so the
+       * order is not load-bearing yet; it is the order that stays right if one
+       * ever does.
+       */
+      const perform = (intent: Intent): void => {
+        if (intent.autoplay === true) autoplay?.start();
+        if (intent.autoplay === false) autoplay?.stop();
+        if (intent.event === 'STOP_PRESSED') {
+          // §10.1.1's two halves, in the only order they can happen in: the
+          // motion takes `wantsStop`, and THEN the event goes to the machine
+          // as a self-transition so the overlay records that the player
+          // pressed. The enablement below reads the flag the first line set,
+          // which is what disables the button at the press rather than at
+          // the landing.
+          scene.motion().requestStop();
+          fsm.send('STOP_PRESSED');
+        } else if (intent.event !== null) {
+          fsm.send(intent.event);
+        }
+        // The face changes even when the state does not — autoplay going off
+        // is not a transition, and `STOP_PRESSED` is a self-transition.
+        applyEnablement(fsm.state);
       };
 
       // Applied once for the state the machine is already in. `onChange` is
@@ -728,8 +996,60 @@ export class GameScreen implements Screen {
       // being two pieces of code that can disagree.
       applyEnablement(fsm.state);
 
-      this.#unsubscribeFsm = fsm.onChange((to) => {
+      // ─────────────────────────────────────────────────────────────────
+      // §10.4's AUTOPLAY CONTROLLER, AND THE INTENT LAYER THAT TURNS IT ON.
+      //
+      // Built in this order because each needs the one before it: autoplay
+      // watches the machine, the recogniser reads autoplay's boolean, and the
+      // enablement above reads both. All three are torn down in `teardown`.
+      // ─────────────────────────────────────────────────────────────────
+      autoplay = createAutoplay(fsm);
+      this.#autoplay = autoplay;
+
+      const recogniser = attachSpinButton({
+        ...scene.spinButtonHost(),
+        onGesture: (gesture) => {
+          // §10.4's table, indexed by the machine's CURRENT state — read, never
+          // assigned. See `SpinButtonIntents.ts`.
+          perform(intentFor(gesture, fsm.state, { autoplay: autoplay?.running() ?? false }));
+        },
+        onHoldProgress: (progress) => {
+          scene.setHoldProgress(progress);
+        },
+      });
+      intents = recogniser;
+      this.#intents = recogniser;
+
+      this.#unsubscribeFsm = fsm.onChange((to, from) => {
+        // The face and the enablement are recomputed on EVERY accepted event,
+        // self-transitions included — `STOP_PRESSED` changes no state and must
+        // still disable the button.
         applyEnablement(to);
+
+        // ─────────────────────────────────────────────────────────────────
+        // A SELF-TRANSITION DOES NOT *ENTER* ANYTHING, AND THIS LINE IS A BUG
+        // FIX THAT STEP 18's GESTURE MATRIX CAUGHT.
+        //
+        // §10.2 is "entering a state starts the work". §10.1's table has
+        // exactly one self-transition — `SPINNING: { STOP_PRESSED: 'SPINNING' }`,
+        // annotated in the architecture itself as "legal here, but changes no
+        // state" — and until step 18 nothing could send it, so this subscriber
+        // had never been called with `to === from`.
+        //
+        // **WITHOUT THIS RETURN, EVERY STOP PRESS STARTED A SECOND PAID
+        // ROUND.** `#onEnterState('SPINNING')` calls `motion().start()` and
+        // `requestSpin(...)`, so a tap in `SPINNING` debited the player again
+        // and left an unresolved round on the server — and it did it silently,
+        // because the reels were already turning and the second payload simply
+        // overwrote the first. Measured: the matrix's "tap in SPINNING" row
+        // read `requests: 1` where it had to read `requests: 0`.
+        //
+        // It is the mirror of step 17's nested-send fix: there, a listener was
+        // told about a state the machine had already left; here, a listener was
+        // told to enter a state it had never left.
+        // ─────────────────────────────────────────────────────────────────
+        if (to === from) return;
+
         // §10.2: entering a state STARTS the work; the work reports back with
         // an event. The machine never polls, and this is the only place any
         // work is started.
@@ -841,6 +1161,39 @@ export class GameScreen implements Screen {
         // without firing any of `#onEnterState`'s effects.
         detached: () => new SpinFsm(),
       };
+      // TEMPORARY DEBUG HANDLE — step 18's three controls, so the gesture
+      // matrix, the slam arithmetic and the turbo toggle can be measured
+      // without a pointer. `gesture()` goes through `intentFor` and `send`, NOT
+      // around them, so a console gesture is subject to exactly the tables a
+      // real one is.
+      window.controls = {
+        gesture: (g: Gesture) => {
+          const intent = intentFor(g, fsm.state, { autoplay: autoplay?.running() ?? false });
+          const before = fsm.state;
+          perform(intent);
+          return { intent, from: before, to: fsm.state, face: faceFor(fsm.state) };
+        },
+        intentFor: (g: Gesture, state: SpinState) =>
+          intentFor(g, state, { autoplay: autoplay?.running() ?? false }),
+        table: SPIN_BUTTON_INTENTS,
+        enablementFor,
+        faceFor,
+        turbo: () => turbo,
+        setTurbo: (on: boolean) => {
+          if (turbo !== on) {
+            turbo = on;
+            scene.setTurbo(turbo);
+            scene.motion().timeScale(turbo ? timing.timeScale.turbo : timing.timeScale.normal);
+          }
+          return turbo;
+        },
+        autoplay: () => autoplay?.running() ?? false,
+        wantsStop: () => scene.motion().wantsStop(),
+        holdMs: timing.holdToAutoplay,
+        pressing: () => recogniser.pressing(),
+        pointerListeners: () => recogniser.listenerCount(),
+        slamByRuling: () => scene.motion().debugSlamByRuling(),
+      };
       // TEMPORARY DEBUG HANDLE — the motion. It forwards to `ReelSpin` and adds
       // nothing, so there is no second implementation of anything here: a
       // console measurement and the running game read the same object.
@@ -855,6 +1208,12 @@ export class GameScreen implements Screen {
         landings: () => scene.motion().landings(),
         profile: () => scene.motion().profile(),
         spinning: () => scene.motion().spinning(),
+        // Step 18. The motion's STOP, reachable without a gesture — because at
+        // normal latency the gesture cannot reach it at all (see the step doc's
+        // finding on `SPINNING`'s width). The arithmetic is measured here; the
+        // end-to-end path is measured through the button against a slow server.
+        requestStop: () => scene.motion().requestStop(),
+        wantsStop: () => scene.motion().wantsStop(),
       };
 
       // TEMPORARY DEBUG HANDLE, assigned where the scene is actually made — the
@@ -1276,6 +1635,15 @@ export class GameScreen implements Screen {
     // ─────────────────────────────────────────────────────────────────────
     this.#fsmOverlay?.destroy();
     this.#fsmOverlay = null;
+    // STEP 18's TWO, AND THE ORDER IS THE SAME ARGUMENT AS THE OVERLAY'S: the
+    // recogniser first, because it is the thing that can still FIRE — its
+    // 600 ms timer outlives the sprite it was attached to, and an autoplay
+    // controller that was destroyed first would be a `null` for it to call
+    // into. `destroy` clears the timer before it removes the listeners.
+    this.#intents?.destroy();
+    this.#intents = null;
+    this.#autoplay?.destroy();
+    this.#autoplay = null;
     this.#unsubscribeFsm?.();
     this.#unsubscribeFsm = null;
     this.#fsm = null;
@@ -1295,6 +1663,7 @@ export class GameScreen implements Screen {
     window.spin = null;
     window.motion = null;
     window.fsm = null;
+    window.controls = null;
     // The element this screen made, held in a local before the guard was
     // cleared — never `getElementById`. A global lookup by id would find
     // whatever currently carries that id, which after a fast lobby → game →

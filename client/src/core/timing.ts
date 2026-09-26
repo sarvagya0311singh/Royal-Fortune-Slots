@@ -132,6 +132,28 @@ export const timing = {
    */
   spinTimeout: 8000,
 
+  /**
+   * §10.4's hold: "hold 600 ms in `IDLE` → autoplay on". Step 18.
+   *
+   * **IT IS THE ARCHITECTURE'S NUMBER BUT NOT §11.3's**, which is why it sits
+   * between the two blocks rather than in either. §11.3's object is the
+   * PRESENTATION's timing; this is an INPUT timing — how long a finger has to
+   * stay down before a tap becomes a hold — and §10.4 states it explicitly, so
+   * it is neither copied from §11.3 nor invented here.
+   *
+   * It is in this file anyway because §11.3's rule is that every timing number
+   * lives in ONE place and gets tuned by playing. A 600 buried in the gesture
+   * recogniser would be the scattering that rule exists to prevent, and it is
+   * exactly the kind of number that gets tuned — too short and a tap becomes an
+   * accidental autoplay, too long and the hold feels broken.
+   *
+   * **TURBO DOES NOT SCALE IT.** §11.3 says turbo must shorten `PRESENTING` and
+   * the counters; a gesture is not presentation. A hold that got shorter in
+   * turbo would mean the same finger movement meant different things depending
+   * on a setting the player cannot see while holding.
+   */
+  holdToAutoplay: 600,
+
   // -------------------------------------------------------------------------
   // NOT §11.3's. THREE NUMBERS THE ARCHITECTURE DOES NOT STATE.
   //

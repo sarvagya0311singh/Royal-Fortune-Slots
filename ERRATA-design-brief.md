@@ -254,7 +254,9 @@ that does nothing.
 
 **Brief:** six states, with `IDLE → SPIN_REQUESTED → (result arrives) → SPINNING`.
 
-**Now:**
+**Now** — *as this read until 2026-09-25. The table below is the PRE-AMENDMENT form and is kept
+verbatim (CLAUDE.md rule 4); `STOPPING` has since gained a `STOP_PRESSED` self-transition, and the
+entry at the end of this section records it.*
 
 ```ts
 IDLE:       { SPIN_PRESSED: 'SPINNING' },
@@ -288,6 +290,49 @@ rather than `→ SPINNING`, because a recovered round already happened and its r
 land.
 
 Spin is enabled in `PRESENTING` as well as `IDLE` and `SPINNING`.
+
+**`STOPPING` GAINED A SECOND SELF-TRANSITION — 2026-09-25, AND THIS IS THE FIRST TIME
+`ARCHITECTURE.md` HAS BEEN AMENDED RATHER THAN CLARIFIED.**
+
+Every other entry in this document records a place where the architecture SUPERSEDES the design
+brief, or where a measurement corrected something that was wrong. This one records the owner
+changing what the architecture says the product should do. **The old text stays** (CLAUDE.md rule
+4), and it is above: the `STOPPING` row read
+
+```ts
+STOPPING:   { REELS_LANDED: 'EVALUATING' },
+```
+
+and §10.3's enablement read `spin: to === 'IDLE' || to === 'SPINNING' || to === 'PRESENTING'`.
+It now reads
+
+```ts
+STOPPING:   { STOP_PRESSED: 'STOPPING',          // legal here, but changes no state
+              REELS_LANDED: 'EVALUATING' },
+```
+
+with `|| to === 'STOPPING'` added to §10.3 and §10.4's gesture rows widened to "tap in `SPINNING`
+or `STOPPING`". Twelve rows became thirteen; the eleven events are unchanged.
+
+**THE MEASUREMENT THAT FORCED IT.** `READY_TO_STOP` fires the moment the server answers, so the
+machine leaves `SPINNING` about twenty milliseconds after the press while the reels go on turning
+for another three and a half seconds in `STOPPING`. §10.4 gave a tap a meaning only in `SPINNING`
+and §10.3 disabled the button in `STOPPING`, so the window in which a player could actually press
+STOP was measured at **0–19 ms**; it is now **3,397 ms**. §11.1 lists "player presses STOP" as one
+of three everyday behaviours, which it cannot be through a twenty-millisecond window. The owner
+ruled that §11.1 was right and the table was incomplete.
+
+**§10.2's WORKED EXAMPLE IS UNAFFECTED** and was re-measured rather than assumed: *"Hammer the spin
+button during `STOPPING` and nothing happens, because `STOPPING` has no `SPIN_PRESSED` row"* is
+still true — only `STOP_PRESSED` was added. Ten `SPIN_PRESSED` sent into `STOPPING` were all
+ignored and cost zero requests.
+
+Full record, including the reachable crash the amendment exposed in `ReelSpin`'s slam arithmetic:
+`docs/maintenance/stop-reachability.md`.
+
+---
+
+### §8.1–§8.2 · `READY_TO_STOP`'s two conditions
 
 **BOTH OF `READY_TO_STOP`'s CONDITIONS ARE REAL; ONLY ONE OF THEM IS AN EVENT — added at step 17,
 when the table was built.** `ARCHITECTURE.md` §10.1.1 reads as though the machine waits for the

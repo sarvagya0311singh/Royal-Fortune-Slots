@@ -708,6 +708,48 @@ export const game = {
     y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2,
   },
 
+  /**
+   * The turbo toggle, `bar.turbo.off` / `bar.turbo.on` — design brief §1.5
+   * item 4. Arrived at step 18.
+   *
+   * **IT IS ITS OWN BUTTON AND NOT A MODE OF THE SPIN BUTTON**, and the brief
+   * says so in those words: *"64 × 50. Its own separate toggle button, not a
+   * mode of the spin button."* `ARCHITECTURE.md` does not contradict this — it
+   * is simply silent on the control, discussing turbo only as a time scale
+   * (§10.5, §11.1, §11.3) and never as an affordance. Silence is not conflict,
+   * so the brief governs and no errata entry is needed.
+   *
+   * X IS A DESIGN NUMBER with exactly the provenance `spinButton`'s 1030 has —
+   * `tools/assetgen/mock.py`'s `game_screen()`:
+   *
+   *     blit(c,S['bar.turbo.off'],860,cy); blit(c,S['bar.spin.idle'],1030,cy)
+   *
+   * One line, both buttons, the same `cy`. The mockup is the only place either
+   * horizontal position exists, because §1.5 gives the controls' ORDER and
+   * SIZES and not their x.
+   *
+   * Y IS DERIVED AND IS THE SPIN BUTTON'S OWN EXPRESSION, character for
+   * character — `cy` in the mockup is 761 for both, and
+   * `800 − 78 / 2 = 761`. Writing 761 here, or writing `game.spinButton.y`
+   * here, would each be a second place the bar's centre line is stated. The
+   * arithmetic is repeated rather than referenced so that the two positions are
+   * visibly derived from the same two constants rather than one being defined
+   * in terms of the other.
+   *
+   * LIKE EVERY POSITION IN THIS FILE THIS IS THE ASSET'S OWN ANCHOR POINT.
+   * `bar.turbo.off` is anchored [0.5, 0.5] in the manifest, so this is the
+   * button's CENTRE and its 64 × 50 does not appear here.
+   *
+   * IT IS DELIBERATELY NOT IN `gameRegions.ts`, for `spinButton`'s reason
+   * exactly: that list is the RESERVED-space audit, and this space is now
+   * FILLED rather than reserved. The game screen still declares TWENTY-ONE
+   * regions.
+   */
+  turboToggle: {
+    x: 860,
+    y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2,
+  },
+
   // -------------------------------------------------------------------------
   // EVERYTHING BELOW ARRIVED AT STEP 07, AND NOTHING DRAWS ANY OF IT.
   //

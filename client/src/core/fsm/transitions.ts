@@ -30,7 +30,7 @@
 //
 // §10's own table says the spin FSM lives in `core/fsm/`. It qualifies: there
 // is no game id here, no feature name, no `if`, and no import of anything.
-// **It is a file of seven words and twelve rows and it names nothing.** A
+// **It is a file of seven words and thirteen rows and it names nothing.** A
 // second slot with free spins would add rows to this table, not fork it —
 // which is what §4's "any `if` in the kernel naming a game or a feature is a
 // bug" is protecting.
@@ -44,7 +44,34 @@
 /**
  * §10.1, THE AUTHORITATIVE DEFINITION, copied out character for character.
  *
- * Seven states, twelve rows, eleven distinct events.
+ * Seven states, thirteen rows, eleven distinct events. (Twelve rows until
+ * 2026-09-25 — see the amendment below.)
+ *
+ * ---------------------------------------------------------------------
+ * AMENDED 2026-09-25 — `STOPPING` GAINED A SECOND SELF-TRANSITION
+ * ---------------------------------------------------------------------
+ *
+ * `STOPPING: { STOP_PRESSED: 'STOPPING' }` was added by the owner's ruling on
+ * step 18's debt item 27. **It is an AMENDMENT to §10.1, not a bug fix**: the
+ * table as written was authoritative and step 18 implemented it faithfully.
+ * What step 18 MEASURED is that `SPINNING` lasts about twenty milliseconds at
+ * normal latency — `READY_TO_STOP` fires the moment the server answers — while
+ * the reels go on turning for another three and a half seconds in `STOPPING`.
+ * §11.1 lists "player presses STOP" as one of three everyday behaviours, which
+ * it cannot be through a twenty-millisecond window. The owner ruled that §11.1
+ * was right and the table was incomplete.
+ *
+ * **THE ROW ALONE WOULD HAVE DONE NOTHING.** §10.3's enablement did not list
+ * `STOPPING`, so the button is dark there — the event would have been legal and
+ * unsendable, every test would still have passed, and the amendment would have
+ * been inert. The row and §10.3's expression moved together. See
+ * `docs/maintenance/stop-reachability.md`.
+ *
+ * `TRANSITION_COUNT` below moved from 12 to 13 ON ITS OWN, because it is
+ * counted from this object. That is convenient and it is also a hazard: a row
+ * added by mistake would update its own expectation and the headline test would
+ * still read "accepted === expected". **The matrix must be printed in full and
+ * read**, which is what the amendment's record does.
  *
  * **`SPIN_REQUESTED` DOES NOT EXIST, and §10.1 calls its absence "the most
  * important thing in this table".** Design brief rev 2 had
@@ -60,7 +87,8 @@ export const transitions = {
   SPINNING:   { STOP_PRESSED:   'SPINNING',       // legal here, but changes no state
                 READY_TO_STOP:  'STOPPING',
                 REQUEST_FAILED: 'ERROR' },
-  STOPPING:   { REELS_LANDED: 'EVALUATING' },
+  STOPPING:   { STOP_PRESSED: 'STOPPING',          // legal here, but changes no state
+                REELS_LANDED: 'EVALUATING' },
   EVALUATING: { WINS_FOUND: 'PRESENTING', NO_WINS: 'IDLE' },
   PRESENTING: { SPIN_PRESSED: 'SPINNING', PRESENTATION_DONE: 'IDLE' },
   ERROR:      { RECOVER: 'RECOVERING' },
@@ -74,11 +102,14 @@ export type SpinState = keyof typeof transitions;
  * The eleven. Derived — the union of every row's keys.
  *
  * Note what this makes impossible: `SpinEvent` cannot contain an event no state
- * accepts. `STOP_PRESSED` is in the union because `SPINNING` has a row for it,
- * and if that row were deleted the type would lose the name and every
- * `send('STOP_PRESSED')` in the codebase would stop compiling. That is the
- * right failure — a self-transition nobody can reach is a lie in a table whose
- * whole job is to be read in ten seconds.
+ * accepts. `STOP_PRESSED` is in the union because `SPINNING` and `STOPPING`
+ * have rows for it, and if BOTH were deleted the type would lose the name and
+ * every `send('STOP_PRESSED')` in the codebase would stop compiling. That is
+ * the right failure — a self-transition nobody can reach is a lie in a table
+ * whose whole job is to be read in ten seconds.
+ *
+ * It is also why deleting only ONE of the two would compile silently, which is
+ * the hazard the amendment's record warns about: the matrix has to be READ.
  */
 export type SpinEvent = {
   [S in SpinState]: keyof (typeof transitions)[S];

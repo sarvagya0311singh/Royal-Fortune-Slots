@@ -56,12 +56,12 @@
 // sheet with a halved `backgroundSize`: two source pixels per logical pixel is
 // what "sharp" means, and it is not a size change. Note what you will not find
 // below: no `sprite.width = …`, and no scale factor to get an asset to fit.
-import { Assets as PixiAssets, BitmapText, Container, Sprite, Texture } from 'pixi.js';
+import { Assets as PixiAssets, BitmapText, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { createApp } from '../core/app';
 import type { BootedApp } from '../core/app';
 import type { Assets } from '../core/assets';
 import { game } from '../core/layout';
-import { bitmapFontFamily, pixiSprite } from '../ui/pixiAssets';
+import { bitmapFontFamily, frameTexture, pixiSprite } from '../ui/pixiAssets';
 import { createTopBarPixiView } from '../ui/topbar/TopBarPixiView';
 import type { TopBarPixiView } from '../ui/topbar/TopBarPixiView';
 import type { TopBarViewHost } from '../ui/topbar/TopBarView';
@@ -125,6 +125,15 @@ export interface ReelSetup {
   readonly symbolAt: (reel: number, row: number) => string;
 }
 
+/**
+ * §1.5 item 5's three labels: "Label switches `SPIN / STOP / AUTO`".
+ *
+ * Three frames in the shell atlas, each with the word baked in. Not an enum and
+ * not a state — the screen computes it from the machine's state and autoplay's
+ * boolean every time either changes, so it cannot go stale.
+ */
+export type SpinFace = 'idle' | 'stop' | 'auto';
+
 export interface GameScene {
   /**
    * The reels in motion — start, land, abort, and where they are resting.
@@ -160,6 +169,36 @@ export interface GameScene {
    * money is not a temporary problem.
    */
   setSpinEnabled(enabled: boolean): void;
+
+  /**
+   * Which of the three baked labels the pill shows. Step 18.
+   *
+   * A TEXTURE SWAP AND NOTHING ELSE — see the construction. The SCREEN decides
+   * which face is right, because the answer depends on the machine's state and
+   * on whether autoplay is running, and this file knows about neither.
+   */
+  setSpinFace(face: SpinFace): void;
+
+  /**
+   * The hold sweep: 0 → 1 across the pill, `null` for no hold. Step 18.
+   * `SpinButtonIntents` drives it; see `onHoldProgress`.
+   */
+  setHoldProgress(progress: number | null): void;
+
+  /** Which of the two turbo frames the toggle shows. Step 18. */
+  setTurbo(on: boolean): void;
+
+  /**
+   * The two things `SpinButtonIntents` needs to attach itself, and nothing
+   * more. Step 18.
+   *
+   * **THE SCENE DOES NOT RECOGNISE GESTURES AND THE RECOGNISER DOES NOT
+   * DRAW.** The recogniser needs a hit-testable sprite and the DOM canvas (for
+   * `contextmenu`, which has no federated equivalent); handing those out is
+   * narrower than handing the recogniser the scene, and it is the same
+   * narrowing `topBarHost` gets.
+   */
+  spinButtonHost(): { button: Container; canvas: HTMLCanvasElement };
 
   /**
    * Release everything this scene created, and NOTHING IT DID NOT.
@@ -235,16 +274,20 @@ export async function createGameScene(
   topBarHost: TopBarViewHost,
   setup: ReelSetup,
   /**
-   * What to do when the spin button is pressed. **A CALLBACK, NOT A SOURCE.**
+   * The turbo toggle was pressed. **A CALLBACK, NOT A BOOLEAN.**
    *
-   * The scene is handed a function and knows nothing about what it does — not
-   * that there is a `SpinSource`, not that there is a network, not that a
-   * result will come back. That is the same narrowing `topBarHost` gets: this
-   * file draws and reports presses, and every decision about what a press MEANS
-   * belongs to `GameScreen`, which is the only object holding both the model
-   * and the scene.
+   * The scene reports the press and is told the answer through `setTurbo`; it
+   * never holds the flag. §10.5 says turbo is never a state, and the reason it
+   * lives on `GameScreen` rather than here is that §11.3 requires the SAME
+   * boolean to shorten the win presentation (step 20) and the money counters
+   * (step 21), neither of which this file will own.
+   *
+   * **THE SPIN BUTTON'S CALLBACK IS GONE.** It was `onSpin: () => void` and it
+   * was wired to `pointertap`; step 18 replaced it with `spinButtonHost()`,
+   * because a hold cannot be recognised from a tap event. See
+   * `SpinButtonIntents.ts`.
    */
-  onSpin: () => void,
+  onTurbo: () => void,
 ): Promise<GameScene> {
   const booted: BootedApp = await createApp(host);
   const { app } = booted;
@@ -336,13 +379,114 @@ export async function createGameScene(
   // that move under a stationary cursor, and nothing here moves.
   spinButton.eventMode = 'static';
   spinButton.cursor = 'pointer';
-  // `pointertap` and NOT `pointerdown`: tap fires only if the press and the
-  // release land on the same object, which is what makes dragging off the
-  // button cancel it. It is also the one event that behaves the same for mouse,
-  // pen and touch, which is why step 18's intents will build on it rather than
-  // on three separate listeners.
-  spinButton.on('pointertap', onSpin);
   root.addChild(spinButton);
+
+  // ---------------------------------------------------------------------
+  // STEP 18's THREE FACES. A TEXTURE SWAP, AND NOTHING DRAWS TEXT.
+  //
+  // `SPIN / STOP / AUTO` are BAKED INTO THE ART — the manifest says
+  // `"note": "label baked in"` on all three — so the label switches by pointing
+  // the sprite at a different rectangle of the same sheet. Nothing is scaled,
+  // nothing is tinted and no `BitmapText` sits on the pill.
+  //
+  // All three are 180 × 56 and anchored [0.5, 0.5], so the swap cannot move the
+  // button. Resolved here, at construction, rather than when a face is first
+  // needed: a `STOP` frame that failed to resolve would be a blank button at
+  // the exact moment the player is reaching for it.
+  const spinFaces = {
+    idle: spinButton.texture,
+    stop: await frameTexture(shell.frameFor('bar.spin.stop')),
+    auto: await frameTexture(shell.frameFor('bar.spin.auto')),
+  };
+
+  // ---------------------------------------------------------------------
+  // THE HOLD SWEEP — `bar.spin.holdFill`, REVEALED LEFT TO RIGHT BY A MASK.
+  //
+  // The manifest calls it "white overlay revealed left-to-right during a 600ms
+  // hold", which is a description of a REVEAL and not of a growing rectangle.
+  //
+  // **THE FILL IS A SPRITE AT ITS OWN SIZE AND THE MASK IS THE THING THAT
+  // MOVES.** Two rules meet here and both point the same way. "Nothing
+  // stretches": a sprite whose `width` is animated from 0 to 180 is a stretched
+  // sprite, and the artist's gradient would squash with it. "Nothing an artist
+  // will draw is ever a `Graphics` call": a rectangle drawn as the fill would
+  // be a placeholder for art that already exists.
+  //
+  // The MASK is a `Graphics` and that is the exemption `ReelView` already
+  // argued and this project already ruled on — invisible geometry, no manifest
+  // id, never composited, and no future asset replaces it.
+  const holdFill = await pixiSprite(shell, 'bar.spin.holdFill', game.spinButton);
+  holdFill.label = 'bar.spinButton.holdFill';
+  holdFill.visible = false;
+
+  // ---------------------------------------------------------------------
+  // THE PILL'S RECTANGLE, FROM THE MANIFEST AND THE LAYOUT — NOT FROM
+  // `getBounds()`, AND THAT IS A BUG FIX RATHER THAN A PREFERENCE.
+  //
+  // The first draft read `holdFill.getBounds()`. It returned an EMPTY
+  // rectangle, because the sprite is created hidden and Pixi gives an
+  // invisible display object zero bounds — so the mask was drawn 0 × 0, the
+  // masked fill rendered as nothing, and the sweep never appeared on screen
+  // while every flag said it was on. Caught by screenshotting it rather than
+  // by reading the code: `mask.getBounds()` read `0,0 0x0` with
+  // `fill.visible: true` beside it.
+  //
+  // The rectangle is therefore derived the way every other rectangle in this
+  // client is: a POSITION from `core/layout.ts` and a SIZE plus an ANCHOR from
+  // the manifest. No art size is written here, `0.5` is not assumed, and the
+  // answer does not depend on whether anything is currently visible.
+  const holdFrame = shell.frameFor('bar.spin.holdFill');
+  const holdWidth = holdFrame.width;
+  const holdHeight = holdFrame.height;
+  const holdLeft = game.spinButton.x - holdFrame.anchor[0] * holdWidth;
+  const holdTop = game.spinButton.y - holdFrame.anchor[1] * holdHeight;
+
+  const holdMask = new Graphics();
+  holdMask.label = 'bar.spinButton.holdFill.mask';
+  holdFill.mask = holdMask;
+  root.addChild(holdMask);
+  root.addChild(holdFill);
+
+  /**
+   * 0 → 1 across the pill, or `null` for "no hold". Redrawn rather than
+   * scaled: a mask whose `scale.x` is animated would be a stretched mask, and
+   * while a mask is invisible geometry its EDGE is the thing the player sees.
+   */
+  const setHoldProgress = (progress: number | null): void => {
+    if (progress === null || progress <= 0) {
+      holdFill.visible = false;
+      return;
+    }
+    holdFill.visible = true;
+    holdMask.clear();
+    holdMask.rect(holdLeft, holdTop, holdWidth * Math.min(1, progress), holdHeight).fill(0xffffff);
+  };
+
+  // ---------------------------------------------------------------------
+  // THE TURBO TOGGLE — design brief §1.5 item 4, "its own separate toggle
+  // button, not a mode of the spin button".
+  //
+  // Two frames, 64 × 50, at `core/layout.ts`'s `game.turboToggle`. Like the
+  // spin button it is REAL ART and not a drawn rectangle, and like the spin
+  // button its position is the mockup's — see the layout's note.
+  //
+  // §10.5: TURBO IS NEVER A STATE. This file draws a boolean it is told; the
+  // boolean lives on `GameScreen` and the only thing it does is choose between
+  // `timing.timeScale.normal` and `.turbo`.
+  const turboToggle = await pixiSprite(shell, 'bar.turbo.off', game.turboToggle);
+  turboToggle.label = 'bar.turboToggle';
+  turboToggle.eventMode = 'static';
+  turboToggle.cursor = 'pointer';
+  const turboFaces = {
+    off: turboToggle.texture,
+    on: await frameTexture(shell.frameFor('bar.turbo.on')),
+  };
+  // A PLAIN TAP, and `pointertap` is right for it in a way it was not right for
+  // the spin button: a toggle has no hold, no second meaning and no duration to
+  // measure, so the one event that already means "pressed and released on the
+  // same object" is exactly the gesture.
+  turboToggle.on('pointertap', onTurbo);
+  root.addChild(turboToggle);
   // The sheet this button draws from is the shell atlas, which `bar.winBox`
   // already recorded — `borrow` de-duplicates by URL, so this adds no row to
   // `stats().sharedSources` and the table stays at six. It is called anyway
@@ -406,6 +550,22 @@ export async function createGameScene(
 
     reels(): ReelView {
       return reels;
+    },
+
+    setSpinFace(face): void {
+      spinButton.texture = spinFaces[face];
+    },
+
+    setHoldProgress(progress): void {
+      setHoldProgress(progress);
+    },
+
+    setTurbo(on): void {
+      turboToggle.texture = on ? turboFaces.on : turboFaces.off;
+    },
+
+    spinButtonHost() {
+      return { button: spinButton, canvas: app.canvas };
     },
 
     setSpinEnabled(enabled): void {
@@ -543,7 +703,31 @@ export async function createGameScene(
       // other half is "lap 10 renders identically to lap 1". The failure is
       // watched happening on purpose in the step doc: flip this one word to
       // `true`, enter, leave, enter again, and the game screen is black.
+      // ---------------------------------------------------------------
+      // STEP 18's FOUR SPARE TEXTURES, AND WHY THE FACES ARE RESET FIRST.
+      //
+      // `root.destroy({ texture: true })` destroys THE TEXTURE EACH CHILD IS
+      // CURRENTLY POINTING AT. The spin button owns three and the turbo toggle
+      // two, and only one of each is attached at any moment — so leaving the
+      // button showing `stop` would destroy `stop` here and leave `idle`
+      // alive, which is the same leak with a different frame in it and would
+      // depend on which face the player happened to leave on screen.
+      //
+      // Resetting to the default face makes the sweep deterministic: `idle`
+      // and `off` go with `root`, and the three spares are destroyed below,
+      // once each, by the thing that made them.
+      spinButton.texture = spinFaces.idle;
+      turboToggle.texture = turboFaces.off;
+
       root.destroy({ children: true, texture: true, textureSource: false });
+
+      // `false` — the SHEET underneath is borrowed, not owned. These three are
+      // rectangles within the shell atlas, which `PixiAssets` holds and the
+      // next entry to this game expects to still be there. Step 06's
+      // `textureSource: false` rule, applied to three spare frames.
+      spinFaces.stop.destroy(false);
+      spinFaces.auto.destroy(false);
+      turboFaces.on.destroy(false);
 
       // The renderer, its canvas and the window listener. See core/app.ts,
       // which omits its own second argument for the same reason this one passes

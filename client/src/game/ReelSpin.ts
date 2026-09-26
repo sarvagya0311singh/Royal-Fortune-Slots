@@ -144,7 +144,14 @@ const POOL_FILL_MS = REEL_POOL_DEPTH / SPEED;
  * 20 rows/s and stops within two and a bit symbols, which is the firm brake a
  * slot reel is supposed to have.
  */
-const EASE_ROWS = (SPEED * timing.stopEase) / 3;
+function easeRows(entrySpeed: number, easeMs: number): number {
+  return (entrySpeed * easeMs) / 3;
+}
+
+/**
+ * The normal profile's ease distance, for `profile()`. `SPEED * stopEase / 3`.
+ */
+const EASE_ROWS = easeRows(SPEED, timing.stopEase);
 
 /**
  * The bounce's shape: `u^10 (1−u)^2`, normalised to peak at exactly 1.
@@ -196,6 +203,29 @@ function freePosition(t: number): number {
   if (t <= 0) return 0;
   if (t < timing.spinUp) return (SPEED * t * t) / (2 * timing.spinUp);
   return SPEED * (t - timing.spinUp / 2);
+}
+
+/**
+ * The EXACT INVERSE of `freePosition`: when does a free-running reel reach row
+ * `rows`? Added by the 2026-09-25 STOP-reachability amendment.
+ *
+ * **IT EXISTS BECAUSE `POOL_FILL_MS` IS A TIME STANDING IN FOR A DISTANCE, AND
+ * THE SUBSTITUTION IS ONLY VALID AT FULL SPEED.** `POOL_FILL_MS` is
+ * `REEL_POOL_DEPTH / SPEED` — seven rows' worth of milliseconds — but during
+ * `spinUp` the reel is still accelerating and covers less. Measured: a window
+ * of 350 ms starting at t = 0 carries the reel **4.5 rows**, not seven; at
+ * t = 100 it carries 6.1; from t = 250 onward it carries exactly seven.
+ *
+ * At full speed the two agree to the millisecond, so this changes nothing about
+ * the normal profile or about any slam scheduled after `spinUp`. It only
+ * removes the shortfall at the very start of a spin.
+ */
+function freeTimeAtRow(rows: number): number {
+  if (rows <= 0) return 0;
+  // The ramp covers `SPEED * spinUp / 2` rows; beyond that the line applies.
+  const rampRows = (SPEED * timing.spinUp) / 2;
+  if (rows < rampRows) return Math.sqrt((2 * rows * timing.spinUp) / SPEED);
+  return rows / SPEED + timing.spinUp / 2;
 }
 
 /** The derivative of the above, in rows per ms. */
@@ -272,11 +302,59 @@ export class ReelSpin {
 
   /** Scheduled landing per reel, on the spin clock. Computed once, in `landOn`. */
   #landAt: number[] | null = null;
-  /** Where each reel's ease begins — `landAt − stopEase`. */
+  /** Where each reel's ease begins — `landAt − #easeMs`. */
   #easeFrom: number[] = [];
   /** Position at the start of the ease, and the integer position it ends on. */
   #easeStart: number[] = [];
   #easeEnd: number[] = [];
+
+  /**
+   * How long each reel's ease lasts, in ms. `timing.stopEase` for the normal
+   * profile; `timing.slamSettle` for a slam. Step 18.
+   *
+   * PER REEL AND NOT ONE NUMBER, because a slam pressed after some reels have
+   * already landed must leave those reels exactly where they are — schedule and
+   * ease duration included. It was `timing.stopEase` read directly in four
+   * places before this step; those four reads are now this array.
+   */
+  #easeMs: number[] = [];
+
+  /**
+   * The reel's SPEED at the instant its ease begins, in rows per ms.
+   *
+   * It used to be `freeSpeed(easeFrom)`, which is correct only when the ease
+   * takes over from the free run. A slam can take over MID-EASE — STOP pressed
+   * while reel 1 is already slowing — and then the entry speed is the old
+   * ease's, not the free run's. Capturing it makes the handover velocity-
+   * continuous in both cases, which is what stops a slam looking like a jolt.
+   */
+  #easeV0: number[] = [];
+
+  /**
+   * §10.1.1's `wantsStop`. "It sets `wantsStop`, which drops the minimum-time
+   * requirement so the reels slam the moment the result lands."
+   *
+   * **A FLAG ON THE MOTION, NOT A STATE.** `STOP_PRESSED` is a self-transition
+   * in §10.1's table — `SPINNING → SPINNING` and, since the 2026-09-25
+   * amendment, `STOPPING → STOPPING` — changing no state, precisely so that
+   * this can be a boolean rather than an eighth state.
+   *
+   * **ITS LIFETIME IS THE ROUND'S REEL MOTION, AND GETTING THAT WRONG
+   * DEADLOCKED THE GAME.** It is set by `requestStop` and cleared by
+   * `#finish` — where the reels come to rest — and also by `start` and
+   * `placeAt`, which are the other two ways a round's motion can end. It used
+   * to be cleared by those last two ALONE, which left it set through `IDLE`
+   * and `PRESENTING`; `GameScreen`'s enablement ANDs with `!wantsStop`, so the
+   * button stayed dark and the only thing that could clear the flag was a
+   * press the flag had disabled. See `#finish`.
+   */
+  #wantsStop = false;
+
+  /** When STOP was pressed, on the spin clock. `null` if it has not been. */
+  #stopAt: number | null = null;
+
+  /** When the server answered, on the spin clock. `null` until it has. */
+  #answeredAt: number | null = null;
 
   /**
    * The last whole row fed into the pool before the target was known.
@@ -347,6 +425,9 @@ export class ReelSpin {
     this.#t = null;
     this.#target = null;
     this.#landAt = null;
+    this.#wantsStop = false;
+    this.#stopAt = null;
+    this.#answeredAt = null;
     this.#draw();
   }
 
@@ -375,6 +456,14 @@ export class ReelSpin {
     this.#wall = 0;
     this.#target = null;
     this.#landAt = null;
+    // STEP 18's THREE FIELDS, CLEARED HERE AND NOWHERE ELSE. `wantsStop` is
+    // per-SPIN, not per-screen: a STOP pressed on one round must not shorten
+    // the next one. Clearing them at the press rather than at the landing means
+    // there is one place a round begins, which is also the only place that can
+    // forget.
+    this.#wantsStop = false;
+    this.#stopAt = null;
+    this.#answeredAt = null;
     this.#landings = [];
     this.#observed = this.#stops.map(() => null);
     this.#draw();
@@ -433,56 +522,346 @@ export class ReelSpin {
     }
 
     const answeredAt = this.#t;
-    const base = Math.max(timing.minSpin, answeredAt + timing.stopEase + POOL_FILL_MS);
-
+    this.#answeredAt = answeredAt;
     this.#target = [...stops];
-    this.#landAt = [];
-    this.#easeFrom = [];
-    this.#easeStart = [];
-    this.#easeEnd = [];
-    for (let reel = 0; reel < this.#count; reel++) {
-      // §11.1: "one by one, left to right", §11.3's `reelStagger` apart.
-      const landAt = base + reel * timing.reelStagger;
-      const easeFrom = landAt - timing.stopEase;
-      const start = freePosition(easeFrom);
-      // THE LANDING IS A WHOLE ROW, because a reel at rest has its symbols in
-      // its cells. `round` rather than `ceil` so the ease distance stays within
-      // half a row of `EASE_ROWS` in both directions rather than drifting a
-      // whole row long.
-      const end = Math.round(start + EASE_ROWS);
-      this.#landAt.push(landAt);
-      this.#easeFrom.push(easeFrom);
-      this.#easeStart.push(start);
-      this.#easeEnd.push(end);
-    }
 
-    // Every row fed in up to here came from the pre-answer sequence and is
-    // already in a sprite; everything after it comes from the landing sequence.
-    // See `#rowFor`.
-    this.#switchRow = Math.floor(freePosition(answeredAt));
-
-    // THE GUARANTEE POOL_FILL_MS BUYS, CHECKED RATHER THAN TRUSTED. If reel 1
-    // has fewer than a pool's worth of rows left to travel, some sprite in its
-    // visible three would still be holding a symbol chosen before the server
-    // answered — and the landed grid would not match the payload. That is the
-    // one thing this step is graded on, so it fails loudly here rather than
-    // quietly on screen.
-    const roomOnReelOne = this.#easeEnd[0] - this.#switchRow;
-    if (roomOnReelOne < REEL_POOL_DEPTH) {
-      throw new Error(
-        `ReelSpin.landOn: reel 1 has only ${String(roomOnReelOne)} rows left to travel and ` +
-          `the pool is ${String(REEL_POOL_DEPTH)} deep, so it would land still showing symbols ` +
-          'chosen before the server answered. The landing schedule left too little room: ' +
-          `answered at ${String(Math.round(answeredAt))}ms, base ${String(Math.round(base))}ms ` +
-          `(minSpin ${String(timing.minSpin)}, stopEase ${String(timing.stopEase)}, pool fill ` +
-          `${String(Math.round(POOL_FILL_MS))}). This is an arithmetic bug in landOn, not a ` +
-          'slow network — a slow network is what the pool-fill term exists to absorb.',
-      );
-    }
+    // §10.1.1: `STOP_PRESSED` "sets `wantsStop`, which DROPS THE MINIMUM-TIME
+    // REQUIREMENT so the reels slam the moment the result lands." This branch
+    // is that sentence: it is taken because the player pressed STOP at some
+    // earlier moment, and `timing.minSpin` never enters the arithmetic.
+    if (this.#wantsStop) this.#scheduleSlam(answeredAt);
+    else this.#scheduleProfile(answeredAt);
 
     return new Promise<void>((resolve) => {
       this.#settle = resolve;
     });
+  }
+
+  /**
+   * §11.1's first two rows — "one by one, left to right", `reelStagger` apart.
+   *
+   * Step 16's schedule, moved into its own method so that the slam can be a
+   * SECOND scheduler rather than a branch threaded through this one. Not one
+   * number changed in the move.
+   */
+  #scheduleProfile(answeredAt: number): void {
+    const base = Math.max(timing.minSpin, answeredAt + timing.stopEase + POOL_FILL_MS);
+    this.#resetSchedule();
+    for (let reel = 0; reel < this.#count; reel++) {
+      const landAt = base + reel * timing.reelStagger;
+      const easeFrom = landAt - timing.stopEase;
+      this.#setReelSchedule({
+        landAt,
+        easeFrom,
+        easeMs: timing.stopEase,
+        // The free run's own speed at the handover — full speed, because
+        // `easeFrom` is always well past `spinUp` on this profile.
+        v0: freeSpeed(easeFrom),
+        start: freePosition(easeFrom),
+      });
+    }
+    // Every row fed up to here came from the pre-answer sequence and is already
+    // in a sprite; everything after it comes from the landing sequence. See
+    // `#rowFor`.
+    this.#switchRow = Math.floor(freePosition(answeredAt));
+    this.#assertPoolIsFed('landOn', answeredAt, base);
+  }
+
+  /**
+   * §11.1's third row — **all five together, after a short settle.**
+   *
+   * ---------------------------------------------------------------------
+   * THE SLAM WAITS FOR THE POOL — THE OWNER'S RULING, WITH TWO CORRECTIONS
+   * THE GUARD FORCED
+   * ---------------------------------------------------------------------
+   *
+   * **The ruling as given:**
+   *
+   *     slam lands at  max(answeredAt + timing.slamSettle,
+   *                        answeredAt + POOL_FILL_MS)
+   *
+   * **As built:**
+   *
+   *     easeFrom = max(trigger, freeTimeAtRow(freePosition(answeredAt) + POOL_DEPTH))
+   *     slamAt   = easeFrom + timing.slamSettle
+   *
+   * The second term read `answeredAt + POOL_FILL_MS` until the 2026-09-25
+   * amendment; see the note on that line for why it had to become a distance.
+   * At full speed the two are the same number.
+   *
+   * where `trigger` is whichever of the STOP press and the answer happened
+   * SECOND. Both changes are forced by arithmetic, both go in the direction of
+   * the ruling's own stated intent — *"nothing can ever show a pre-answer
+   * symbol"* — and both are raised for the owner in
+   * `docs/steps/18-intents-turbo-stop.md` rather than made quietly.
+   *
+   * **CORRECTION 1 — the settle is measured from the TRIGGER, not from the
+   * answer.** With `answeredAt` on both terms, a STOP pressed at 800 ms on a
+   * spin answered at 20 ms schedules a landing at 220 ms, which is in the past.
+   * When STOP comes FIRST — the case the ruling is actually about, and the
+   * dangerous one — the trigger IS the answer and the formula reduces to the
+   * ruling's exactly.
+   *
+   * **CORRECTION 2 — the pool term is the EASE START, so the settle applies
+   * after it.** `POOL_FILL_MS` is `REEL_POOL_DEPTH / SPEED`: seven rows at FULL
+   * SPEED. During the settle the reel is decelerating, and a velocity-matched
+   * ease covers only `v0 * easeMs / 3` rows — about 1.3 of them at 200 ms. So a
+   * slam landing at `answeredAt + POOL_FILL_MS` travels roughly four rows after
+   * the answer instead of seven, and `#assertPoolIsFed` throws. **That is not a
+   * hypothetical: step 18's test D schedules the ruling's literal formula on
+   * purpose and quotes the message.** Running at full speed until
+   * `answeredAt + POOL_FILL_MS` and only THEN easing is what actually feeds the
+   * seven.
+   *
+   * **THE COST, WRITTEN DOWN RATHER THAN DISCOVERED.** §11.1's table says a
+   * STOP takes "~0.2 s". It does when the answer arrived early and the pool is
+   * long since correct. When STOP and the answer land together it is
+   * `POOL_FILL_MS + slamSettle` = **0.55 s**. `timing.slamSettle` is therefore
+   * a FLOOR and not the whole truth.
+   *
+   * **THE REJECTED ALTERNATIVE** was to accelerate the reels during a slam so
+   * that seven rows fit inside 200 ms — about 35 rows/s. It loses for one
+   * reason that outweighs a third of a second: it puts a SECOND speed beside
+   * `timing.reel.speed`, and `timing.reel.blurAbove` is a threshold in rows per
+   * second that would then have to be re-reasoned against both of them. One
+   * speed and one blur threshold is worth 350 ms in the rarer of two cases.
+   *
+   * **AND NEITHER §11.3 NOR §11.4 IS AT FAULT.** §11.3's 200 and §11.4's
+   * seven-deep pool were written without reference to each other — one is a
+   * feel number, the other a rendering structure — and nothing in either
+   * document connects them. The collision exists only once both are built, and
+   * it is arithmetic rather than a defect in either.
+   */
+  #scheduleSlam(now: number, easeFromOverride?: number): void {
+    const answeredAt = this.#answeredAt ?? now;
+    const trigger = Math.max(now, this.#stopAt ?? now);
+    // ---------------------------------------------------------------------
+    // THE POOL IS FED IN ROWS, AND THIS LINE IS A THIRD CORRECTION — found by
+    // the 2026-09-25 amendment, not by step 18, because step 18 could not
+    // reach the case.
+    //
+    // It read `answeredAt + POOL_FILL_MS`, which is seven rows' worth of
+    // milliseconds AT FULL SPEED. A STOP pressed immediately after a fast
+    // answer schedules its ease while the reel is still in `spinUp`, where 350
+    // ms carries it only 4.5 rows — and `#assertPoolIsFed` throws. **That was
+    // a reachable crash the moment `STOPPING` accepted a tap**, and it threw
+    // out of a pointer handler on the ordinary sequence "press SPIN, press
+    // STOP" against a localhost server.
+    //
+    // Asking WHEN THE REEL REACHES the row it needs, instead of how long seven
+    // rows would take if it were already at speed, is the same requirement
+    // stated in the units the guard actually checks. At full speed the two are
+    // identical to the millisecond, so nothing else moved.
+    //
+    // **THE GUARD WAS NOT WIDENED, SOFTENED OR CAUGHT.** The schedule was made
+    // to satisfy it.
+    // ---------------------------------------------------------------------
+    const poolFedAt = freeTimeAtRow(freePosition(answeredAt) + REEL_POOL_DEPTH);
+    const easeFrom = easeFromOverride ?? Math.max(trigger, poolFedAt);
+    const slamAt = easeFrom + timing.slamSettle;
+
+    // Capture where every reel IS before the schedule is torn down, because
+    // `#positionOf` reads the schedule that is about to be replaced.
+    const positionNow: number[] = [];
+    const speedNow: number[] = [];
+    for (let reel = 0; reel < this.#count; reel++) {
+      positionNow.push(this.#positionOf(reel, now));
+      speedNow.push(this.#speedOf(reel, now));
+    }
+
+    const carriedLandAt = this.#landAt === null ? null : [...this.#landAt];
+    const carriedFrom = [...this.#easeFrom];
+    const carriedMs = [...this.#easeMs];
+    const carriedV0 = [...this.#easeV0];
+    const carriedStart = [...this.#easeStart];
+    const carriedEnd = [...this.#easeEnd];
+
+    const rescheduled: number[] = [];
+    this.#resetSchedule();
+    for (let reel = 0; reel < this.#count; reel++) {
+      // A REEL THAT HAS ALREADY LANDED STAYS EXACTLY WHERE IT IS. §11.1's "all
+      // five together" is about the ones still turning; dragging a reel that is
+      // already at rest into a new schedule would move symbols the player has
+      // been looking at, which is the one thing a STOP must never do. Its whole
+      // schedule is carried across untouched, `easeEnd` included — so `#rowFor`
+      // keeps answering the same rows for it.
+      if (carriedLandAt !== null && now >= carriedLandAt[reel]) {
+        this.#setReelSchedule({
+          landAt: carriedLandAt[reel],
+          easeFrom: carriedFrom[reel],
+          easeMs: carriedMs[reel],
+          v0: carriedV0[reel],
+          start: carriedStart[reel],
+          end: carriedEnd[reel],
+        });
+        continue;
+      }
+      rescheduled.push(reel);
+      // FROM WHERE THE REEL ACTUALLY IS, not from `freePosition`. A slam can
+      // take over MID-EASE — STOP pressed while reel 1 is already slowing — and
+      // then the free run's numbers are the wrong ones. See `#easeV0`.
+      const startsLater = easeFrom > now;
+      this.#setReelSchedule({
+        landAt: slamAt,
+        easeFrom,
+        easeMs: slamAt - easeFrom,
+        v0: startsLater ? freeSpeed(easeFrom) : speedNow[reel],
+        start: startsLater ? freePosition(easeFrom) : positionNow[reel],
+      });
+    }
+
+    // `#switchRow` is NOT recomputed. It marks the last row fed before the
+    // server answered, and the ANSWER has not changed — only where the reels
+    // come to rest. See `#rowFor`.
+    this.#assertPoolIsFed('slam', answeredAt, slamAt, rescheduled);
+  }
+
+  /**
+   * **THE GUARD, AND IT MUST NEVER FIRE IN NORMAL OPERATION.**
+   *
+   * A reel's sprites at landing hold the rows fed at advances
+   * `easeEnd − 6 … easeEnd`. Rows at or below `#switchRow` come from the
+   * PRE-ANSWER feed (see `#rowFor`), so if `easeEnd − #switchRow` is less than
+   * the pool depth the reel lands still showing symbols chosen before the
+   * server answered — the one thing this step is graded on not doing.
+   *
+   * It is deliberately not widened, not softened and never caught. This project
+   * has been bitten five times by checks that could not fail; step 18's test D
+   * schedules an illegal slam ON PURPOSE to prove this one still bites.
+   *
+   * @param reels which reels to check. A slam checks only the ones it
+   *   rescheduled — a reel that has already landed is showing the right symbols
+   *   by definition, and re-checking it against a `#switchRow` it predates
+   *   would be asking the wrong question.
+   */
+  #assertPoolIsFed(
+    method: string,
+    answeredAt: number,
+    landAt: number,
+    reels?: readonly number[],
+  ): void {
+    const toCheck = reels ?? this.#easeEnd.map((_, reel) => reel);
+    for (const reel of toCheck) {
+      const room = this.#easeEnd[reel] - this.#switchRow;
+      if (room >= REEL_POOL_DEPTH) continue;
+      throw new Error(
+        `ReelSpin.${method}: reel ${String(reel + 1)} has only ${String(room)} rows left to ` +
+          `travel and the pool is ${String(REEL_POOL_DEPTH)} deep, so it would land still ` +
+          'showing symbols chosen before the server answered. The landing schedule left too ' +
+          `little room: answered at ${String(Math.round(answeredAt))}ms, lands at ` +
+          `${String(Math.round(landAt))}ms (minSpin ${String(timing.minSpin)}, stopEase ` +
+          `${String(timing.stopEase)}, slamSettle ${String(timing.slamSettle)}, pool fill ` +
+          `${String(Math.round(POOL_FILL_MS))}). This is an arithmetic bug in the schedule, ` +
+          'not a slow network — a slow network is what the pool-fill term exists to absorb.',
+      );
+    }
+  }
+
+  /** Empty every per-reel schedule array, so a scheduler can push into them. */
+  #resetSchedule(): void {
+    this.#landAt = [];
+    this.#easeFrom = [];
+    this.#easeStart = [];
+    this.#easeEnd = [];
+    this.#easeMs = [];
+    this.#easeV0 = [];
+  }
+
+  /**
+   * One reel's schedule, pushed in reel order.
+   *
+   * `end` is supplied only when carrying a landed reel across; otherwise it is
+   * derived, and THE LANDING IS A WHOLE ROW because a reel at rest has its
+   * symbols in its cells. `round` rather than `ceil` so the ease distance stays
+   * within half a row of its target in both directions rather than drifting a
+   * whole row long.
+   */
+  #setReelSchedule(at: {
+    landAt: number;
+    easeFrom: number;
+    easeMs: number;
+    v0: number;
+    start: number;
+    end?: number;
+  }): void {
+    this.#landAt?.push(at.landAt);
+    this.#easeFrom.push(at.easeFrom);
+    this.#easeMs.push(at.easeMs);
+    this.#easeV0.push(at.v0);
+    this.#easeStart.push(at.start);
+    this.#easeEnd.push(at.end ?? Math.round(at.start + easeRows(at.v0, at.easeMs)));
+  }
+
+  /**
+   * §10.1.1's STOP. **The third entry point, which this file's header predicted
+   * at step 16.**
+   *
+   * "`STOP_PRESSED` is a self-transition — legal in `SPINNING`, changing no
+   * state. It sets `wantsStop`, which drops the minimum-time requirement so the
+   * reels slam the moment the result lands. **If the player mashes STOP before
+   * the server has answered, the reels keep turning until it does. They must:
+   * you cannot stop reels when you do not yet know where they stop.**"
+   *
+   * Both halves are one branch. If the answer has arrived, the schedule is
+   * replaced with a slam now; if it has not, setting the flag is the whole of
+   * the work and `landOn` reads it when the answer comes.
+   *
+   * §11.1's blockquote is what this method must never violate: **pressing STOP
+   * does not change the outcome.** The five offsets were decided by the server
+   * the moment the spin was requested, and nothing here touches `#target` — a
+   * slam changes only WHEN and HOW the reels arrive at stops that already
+   * exist. If STOP could change anything, the client would be deciding money.
+   *
+   * @returns whether the press did anything. `false` when the reels are not
+   *   turning, or when STOP has already been pressed this spin — the same shape
+   *   as `SpinFsm.send`, and for the same reason: an already-stopping reel being
+   *   told to stop again is ordinary, not exceptional.
+   */
+  requestStop(): boolean {
+    if (this.#t === null) return false;
+    if (this.#wantsStop) return false;
+    this.#wantsStop = true;
+    this.#stopAt = this.#t;
+    if (this.#target !== null) this.#scheduleSlam(this.#t);
+    return true;
+  }
+
+  /** Has STOP been pressed this spin? What the button's enablement ANDs with. */
+  wantsStop(): boolean {
+    return this.#wantsStop;
+  }
+
+  /**
+   * TEMPORARY DEBUG: schedule a slam using **the ruling's LITERAL formula** —
+   * `max(answeredAt + slamSettle, answeredAt + POOL_FILL_MS)` as the LANDING —
+   * so that `#assertPoolIsFed` can be seen to throw.
+   *
+   * **IT EXISTS TO MAKE THE GUARD FAIL ON DEMAND, AND THAT IS THE WHOLE
+   * POINT.** A guard that has never been seen to fire is indistinguishable from
+   * a guard that cannot; this project has been bitten five times by checks of
+   * that shape, so step 18 proves this one bites rather than asserting it. It
+   * is also the evidence for correction 2 in `#scheduleSlam`'s note: the thing
+   * that throws is not an invented bad number, it is the ruling as written.
+   *
+   * Nothing in the game calls it. It goes the way `setMasked` and `manual` go.
+   *
+   * @returns the error's message, or `null` if it unexpectedly did NOT throw —
+   *   which would itself be the finding.
+   */
+  debugSlamByRuling(): string | null {
+    if (this.#t === null || this.#answeredAt === null) {
+      return 'not spinning, or the server has not answered yet';
+    }
+    const answeredAt = this.#answeredAt;
+    const landing = Math.max(answeredAt + timing.slamSettle, answeredAt + POOL_FILL_MS);
+    this.#wantsStop = true;
+    this.#stopAt = this.#t;
+    try {
+      this.#scheduleSlam(this.#t, landing - timing.slamSettle);
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
   }
 
   /**
@@ -571,6 +950,41 @@ export class ReelSpin {
     this.#target = null;
     this.#landAt = null;
     this.#t = null;
+
+    // ---------------------------------------------------------------------
+    // `wantsStop` IS SPENT THE MOMENT THE REELS ARE DOWN, AND CLEARING IT HERE
+    // IS A BUG FIX — WITHOUT IT THE GAME DEADLOCKS AFTER EVERY STOP.
+    //
+    // The flag means "the player has asked for THIS ROUND'S reels to stop".
+    // They have stopped. It was previously cleared only by `start()` and
+    // `placeAt()`, which reads as "per spin" and is nearly right — but
+    // `GameScreen`'s enablement is §10.3's expression ANDed with `!wantsStop`,
+    // so a flag that outlived the round left the spin button dark in `IDLE`
+    // and `PRESENTING`. And the only thing that could have cleared it was
+    // `start()`, which is reached by pressing the button the flag had just
+    // disabled.
+    //
+    //     STOP pressed → wantsStop true → button dark → no SPIN_PRESSED
+    //                 → no start()     → wantsStop never cleared → …
+    //
+    // A circle, and the player is out of the game until they leave and come
+    // back. Reported from real play; reproduced as "press spin, press it
+    // again, wait for the reels, try to spin again — nothing".
+    //
+    // **IT MUST NOT BE CLEARED ANY EARLIER THAN THIS.** §10.4's third row is
+    // "tap again → ignored; the button is already disabled", and the flag is
+    // what holds that true from the press until the reels are down. Clearing
+    // it at the press, or when the slam is scheduled, would re-light the
+    // button in the middle of the slam it just triggered.
+    //
+    // `#stopAt` and `#answeredAt` go with it: they are the same round's
+    // working data and keeping them would make a stale `stopAt` readable from
+    // the debug handle while no stop is pending.
+    // ---------------------------------------------------------------------
+    this.#wantsStop = false;
+    this.#stopAt = null;
+    this.#answeredAt = null;
+
     this.#draw();
 
     const settle = this.#settle;
@@ -609,10 +1023,15 @@ export class ReelSpin {
     const landAt = this.#landAt;
     if (landAt === null || t < this.#easeFrom[reel]) return freePosition(t);
 
-    const u = Math.min(1, (t - this.#easeFrom[reel]) / timing.stopEase);
+    // PER-REEL EASE DURATION AND ENTRY SPEED as of step 18. They were
+    // `timing.stopEase` and `freeSpeed(easeFrom)` read inline, which is correct
+    // for the one profile that existed; a slam has its own duration and can
+    // take over mid-ease, so both are now captured when the schedule is made.
+    const easeMs = this.#easeMs[reel];
+    const u = Math.min(1, (t - this.#easeFrom[reel]) / easeMs);
     const from = this.#easeStart[reel];
     const distance = this.#easeEnd[reel] - from;
-    const m0 = freeSpeed(this.#easeFrom[reel]) * timing.stopEase;
+    const m0 = this.#easeV0[reel] * easeMs;
     const b = 3 * distance - 2 * m0;
     const c = m0 - 2 * distance;
     return from + m0 * u + b * u * u + c * u * u * u + timing.reel.overshoot * bump(u);
@@ -624,15 +1043,14 @@ export class ReelSpin {
     if (landAt === null || t < this.#easeFrom[reel]) return freeSpeed(t);
     if (t >= landAt[reel]) return 0;
 
-    const u = (t - this.#easeFrom[reel]) / timing.stopEase;
+    const easeMs = this.#easeMs[reel];
+    const u = (t - this.#easeFrom[reel]) / easeMs;
     const from = this.#easeStart[reel];
     const distance = this.#easeEnd[reel] - from;
-    const m0 = freeSpeed(this.#easeFrom[reel]) * timing.stopEase;
+    const m0 = this.#easeV0[reel] * easeMs;
     const b = 3 * distance - 2 * m0;
     const c = m0 - 2 * distance;
-    return (
-      (m0 + 2 * b * u + 3 * c * u * u + timing.reel.overshoot * bumpSlope(u)) / timing.stopEase
-    );
+    return (m0 + 2 * b * u + 3 * c * u * u + timing.reel.overshoot * bumpSlope(u)) / easeMs;
   }
 
   /**
@@ -796,6 +1214,8 @@ export class ReelSpin {
       easeRows: EASE_ROWS,
       poolFillMs: POOL_FILL_MS,
       poolDepth: REEL_POOL_DEPTH,
+      slamSettle: timing.slamSettle,
+      holdToAutoplay: timing.holdToAutoplay,
     };
   }
 }
