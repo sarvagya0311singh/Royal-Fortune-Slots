@@ -111,9 +111,13 @@ import { timing } from '../core/timing';
 // `Container` it is handed and never constructs), so neither drags the renderer
 // into the lobby's bundle. Test J measures that rather than trusting it.
 import type { SpinFace } from './GameScene';
+import type { WinOverlay } from './WinOverlay';
 import { createAutoplay } from './Autoplay';
 import type { Autoplay } from './Autoplay';
 import { attachSpinButton, intentFor, SPIN_BUTTON_INTENTS } from './SpinButtonIntents';
+// Step 19. Pixi-free and imports only a contracts TYPE — §12.4's dispatch.
+import { readWins } from './payloadEvents';
+import type { WinReading } from './payloadEvents';
 import type { Gesture, Intent, SpinButtonRecogniser } from './SpinButtonIntents';
 
 declare global {
@@ -252,6 +256,30 @@ declare global {
      * is NOT pure — it drives the real tables and the real machine, so a
      * console gesture and a finger do the same thing.
      */
+    /**
+     * TEMPORARY DEBUG HANDLE — step 19's win reading, or null when no game is
+     * up. It is the instrument test A and test C are measured with.
+     *
+     * `frame(n)` frames event `n`'s cells. **IT IS NOT CYCLING**: nothing calls
+     * it on a clock, nothing advances by itself, and there is no timer
+     * anywhere in step 19. Step 20 owns Stage B. `present(result)` pushes a
+     * FABRICATED payload through exactly the code a real one goes through when
+     * the machine enters `PRESENTING` — the strong version of §12.3's test.
+     */
+    win: {
+      /** What was read off the last result: the total and each line's summary. */
+      reading: () => { totalWin: number; lines: { line: number; symbol: string; count: number; cells: readonly (readonly [number, number])[] }[] } | null;
+      /** Frame event `n` of the current reading, leaving the total alone. */
+      frame: (n: number) => void;
+      /** Present a payload as the machine's `PRESENTING` entry would. */
+      present: (result: Pick<SpinResult, 'totalWin' | 'events'>) => void;
+      /** The visible frames, measured off the sprites. */
+      frames: () => ReturnType<WinOverlay['visibleFrames']>;
+      /** The win box's text and its rendered width. */
+      box: () => { text: string; width: number; boxWidth: number };
+      /** The pool: sprites and distinct Textures. */
+      counts: () => { sprites: number; textures: number };
+    } | null;
     controls: {
       /** Drive a real gesture through §10.4's table and the machine. */
       gesture: (gesture: Gesture) => {
@@ -342,6 +370,7 @@ window.spin = null;
 window.motion = null;
 window.fsm = null;
 window.controls = null;
+window.win = null;
 // `window.game` JOINED THEM AT STEP 15, and its absence was a real gap rather
 // than a tidiness one. Step 12 recorded the rule when it fixed `slot` and
 // `reels` — "`undefined` would make 'no game has ever been entered' and 'the
@@ -529,6 +558,13 @@ export class GameScreen implements Screen {
 
   /** The last spin failure's message, for the debug handle. See `#spin`'s catch. */
   #lastError: string | null = null;
+
+  /**
+   * What the last result's events said, read by `payloadEvents.readWins` when
+   * the machine entered `EVALUATING`. Step 19. Read again on entering
+   * `PRESENTING`; cleared on the next press.
+   */
+  #wins: WinReading | null = null;
 
   constructor(
     gameId: string,
@@ -1208,6 +1244,32 @@ export class GameScreen implements Screen {
         pointerListeners: () => recogniser.listenerCount(),
         slamByRuling: () => scene.motion().debugSlamByRuling(),
       };
+      // TEMPORARY DEBUG HANDLE — step 19's win reading. `present` and the
+      // machine's `PRESENTING` entry are the same `#present`; `frame` moves
+      // the frames to another event and touches nothing else.
+      window.win = {
+        reading: () => {
+          const w = this.#wins;
+          if (w === null) return null;
+          return {
+            totalWin: w.totalWin,
+            lines: w.lineWins.map((e) => ({ line: e.line, symbol: e.symbol, count: e.count, cells: e.cells })),
+          };
+        },
+        frame: (n: number) => {
+          const event = this.#wins?.lineWins[n];
+          if (event === undefined) {
+            throw new Error(`window.win.frame(${String(n)}): the current reading has no event ${String(n)}.`);
+          }
+          scene.frameCells(event.cells);
+        },
+        present: (result) => {
+          this.#present(scene, readWins(result));
+        },
+        frames: () => scene.winOverlay().visibleFrames(),
+        box: () => scene.winBoxText(),
+        counts: () => scene.winOverlay().counts(),
+      };
       // TEMPORARY DEBUG HANDLE — the motion. It forwards to `ReelSpin` and adds
       // nothing, so there is no second implementation of anything here: a
       // console measurement and the running game read the same object.
@@ -1287,6 +1349,12 @@ export class GameScreen implements Screen {
         // where the reels stop." Unchanged from step 16, and it is why
         // `SPIN_REQUESTED` is not a state.
         // ───────────────────────────────────────────────────────────────
+        // THE WIN GOES ON THE PRESS, NOT ON THE LANDING (step 19). §11.2:
+        // `PRESENTING` lasts until the player spins again, and this is "again".
+        // First, before the reels move, so the frames never sit over symbols
+        // that are already scrolling away from under them.
+        scene.clearWin();
+        this.#wins = null;
         scene.motion().start();
 
         // MINTED HERE, ONE PER ENTRY TO `SPINNING`. `newClientRoundId` lives
@@ -1398,12 +1466,25 @@ export class GameScreen implements Screen {
         // win. The field arrives and is not read; step 21 is the reader.
         this.#onServerBalance(result.balance);
 
+        // §12.4's DISPATCH, ONCE PER RESULT (step 19). Every event is read here,
+        // on a loss as much as on a win, so an event type nothing handles is
+        // refused on the spin that carried it — a throw in development, a log
+        // in production — rather than only on spins that happened to win.
+        const wins = readWins(result);
+        this.#wins = wins;
+
         // THE ONE DECISION THIS STATE MAKES, AND IT IS READ OFF THE PAYLOAD.
         // §12.2: `events` is "an ordered list of things that happened", one
         // `lineWin` per winning line. No paytable, no payline table, no
         // threshold, no arithmetic on money — §12.3's line holds here as it
         // does everywhere else in the presentation.
-        fsm.send(result.events.length > 0 ? 'WINS_FOUND' : 'NO_WINS');
+        //
+        // CHANGED AT STEP 19 FROM `result.events.length > 0` TO THE LINE WINS
+        // THAT WERE READ. Identical today — every event is a `lineWin` — and
+        // different the day one is not: in production an unrecognised event is
+        // logged and skipped, and a result carrying only that must not enter
+        // `PRESENTING` with nothing to frame.
+        fsm.send(wins.lineWins.length > 0 ? 'WINS_FOUND' : 'NO_WINS');
         return;
       }
 
@@ -1437,29 +1518,70 @@ export class GameScreen implements Screen {
         return;
       }
 
+      case 'PRESENTING': {
+        // ───────────────────────────────────────────────────────────────
+        // STEP 19 — THE TOTAL, AND ONE STATIC OVERLAY. NOTHING ELSE.
+        //
+        // The box shows the payload's `totalWin`; the frames sit on the FIRST
+        // `lineWin` event's cells. The first, because `events` is §12.2's
+        // ORDERED list and "line 1 first" is the payload's own ordering;
+        // choosing "the biggest" would mean comparing `win` values — arithmetic
+        // on money in the presentation, which §12.3 forbids.
+        //
+        // **IT IS ENTERED AND IT STAYS**, unchanged from step 17: no timer, no
+        // cycling, no Stage A or B (step 20), no `PRESENTATION_DONE` firer — so
+        // autoplay still stalls here on a win (debt item 26). The win goes when
+        // the player presses spin: see `clearWin` in the `SPINNING` case.
+        // ───────────────────────────────────────────────────────────────
+        const wins = this.#wins;
+        if (wins === null || wins.lineWins.length === 0) {
+          // Only reachable by hand (`window.fsm.send` along a made-up path).
+          // Refused rather than invented: there is nothing the server said to
+          // show.
+          console.warn('[fsm] PRESENTING was entered with no line wins read. Nothing to show.');
+          return;
+        }
+        this.#present(scene, wins);
+        return;
+      }
+
       case 'IDLE':
-      case 'PRESENTING':
       case 'RECOVERING':
         // ─────────────────────────────────────────────────────────────────
-        // THREE STATES WITH NO ENTRY WORK, AND EACH IS EMPTY FOR ITS OWN
+        // TWO STATES WITH NO ENTRY WORK, AND EACH IS EMPTY FOR ITS OWN
         // REASON. They are listed rather than swept into a `default:` so that
         // adding a state to the table without deciding what entering it does is
         // a compile error, not a silent no-op.
         //
         //  - `IDLE` — waiting for a press. There is nothing to start.
-        //  - `PRESENTING` — §11.2's two stages are steps 19 and 20. **It is
-        //    ENTERED AND IT STAYS.** §10.1.1: "the payline cycle loops until
-        //    the player spins again, so `PRESENTING` no longer ends by itself
-        //    in manual play." `PRESENTATION_DONE` has no firer at this step —
-        //    step 20's autoplay variant is the firer — exactly as
-        //    `timing.slamSettle` exists with no reader. A timer here that fired
-        //    it would be inventing the presentation's length before the
-        //    presentation exists. The player leaves `PRESENTING` by pressing
-        //    spin, which the table allows.
         //  - `RECOVERING` — step 23, as above.
+        //
+        // (THREE until step 19, which gave `PRESENTING` its first entry work —
+        // the total and one static overlay; see its own case. What this comment
+        // said about it still holds: it is ENTERED AND IT STAYS, §10.1.1's "the
+        // payline cycle loops until the player spins again", and
+        // `PRESENTATION_DONE` has no firer until step 20's autoplay variant.)
         // ─────────────────────────────────────────────────────────────────
         return;
     }
+  }
+
+  /**
+   * PUT A READING ON SCREEN — the total in the box, event 0's cells framed.
+   *
+   * ONE METHOD, TWO CALLERS: the machine entering `PRESENTING`, and
+   * `window.win.present`'s fabricated payloads. That is what makes test A
+   * worth running — a fabricated payload that went through a different path
+   * would be testing the path, not the presentation.
+   *
+   * `lineWins[0]` and not a chosen one: §12.2's order is the payload's, and
+   * picking by `win` would be comparing money. With no line wins at all (a
+   * fabricated total-only payload), the box still prints the total and no frame
+   * is shown — nothing is invented to fill the gap.
+   */
+  #present(scene: GameScene, wins: WinReading): void {
+    this.#wins = wins;
+    scene.showWin(wins.totalWin, wins.lineWins[0]?.cells ?? []);
   }
 
   /**
@@ -1686,6 +1808,8 @@ export class GameScreen implements Screen {
     window.motion = null;
     window.fsm = null;
     window.controls = null;
+    window.win = null;
+    this.#wins = null;
     // The element this screen made, held in a local before the guard was
     // cleared — never `getElementById`. A global lookup by id would find
     // whatever currently carries that id, which after a fast lobby → game →

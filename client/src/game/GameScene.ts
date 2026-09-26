@@ -61,6 +61,7 @@ import { createApp } from '../core/app';
 import type { BootedApp } from '../core/app';
 import type { Assets } from '../core/assets';
 import { game } from '../core/layout';
+import { formatCoins } from '../core/money';
 import { bitmapFontFamily, frameTexture, pixiSprite } from '../ui/pixiAssets';
 import { createTopBarPixiView } from '../ui/topbar/TopBarPixiView';
 import type { TopBarPixiView } from '../ui/topbar/TopBarPixiView';
@@ -68,6 +69,8 @@ import type { TopBarViewHost } from '../ui/topbar/TopBarView';
 import { ReelSpin } from './ReelSpin';
 import { createReelView } from './ReelView';
 import type { ReelView } from './ReelView';
+import { createWinOverlay } from './WinOverlay';
+import type { WinOverlay } from './WinOverlay';
 
 /**
  * The message the win box carries before anything has been spun.
@@ -187,6 +190,48 @@ export interface GameScene {
 
   /** Which of the two turbo frames the toggle shows. Step 18. */
   setTurbo(on: boolean): void;
+
+  /**
+   * A WIN, READ OFF THE PAYLOAD. Step 19.
+   *
+   * The win box shows `totalWin` through `formatCoins` — the payload's number,
+   * handed in by the screen exactly as the server wrote it — and the overlay
+   * frames exactly the cells given. Both arguments are §12.2 fields, and this
+   * scene can do nothing with either except draw it: it does not know what a
+   * payline is, and it never sees more than one event's `cells` at a time.
+   *
+   * THE BOX DOES NOT GROW (§9.5, "nothing stretches"). `bar.winBox` is fixed at
+   * 320 × 50 and the text is not fitted until step 21's `fitText`, so a long
+   * enough total overflows it. The magnitude where that starts is measured in
+   * the step doc and is on the debt list.
+   */
+  showWin(totalWin: number, cells: readonly (readonly [number, number])[]): void;
+
+  /**
+   * Frame a different event's cells, leaving the total alone. TEMPORARY DEBUG
+   * affordance for inspecting every event — NOT cycling: nothing calls it on a
+   * clock. Step 20 owns Stage B.
+   */
+  frameCells(cells: readonly (readonly [number, number])[]): void;
+
+  /**
+   * Take the win off the screen — the frames AND the total. Called on the
+   * PRESS (entering `SPINNING`), never on a timer: §11.2's `PRESENTING` lasts
+   * until the player spins again.
+   *
+   * WHAT THE BOX SHOWS AFTERWARDS: nothing. It held a win, and the win is over;
+   * it does NOT go back to `PRESS SPIN TO PLAY`, which is §1.7's message for a
+   * game that has never been spun. If no win is showing — the first spin, or a
+   * spin after a loss — the box is left exactly as it was. §1.7's loss messages
+   * are step 20's, so after a win and then a loss the box is empty until then.
+   */
+  clearWin(): void;
+
+  /** TEMPORARY DEBUG: the win overlay, for measuring frames and pool counts. */
+  winOverlay(): WinOverlay;
+
+  /** TEMPORARY DEBUG: what the win box's text says, and how wide it rendered. */
+  winBoxText(): { text: string; width: number; boxWidth: number };
 
   /**
    * The two things `SpinButtonIntents` needs to attach itself, and nothing
@@ -350,7 +395,12 @@ export async function createGameScene(
 
   const winBox = await pixiSprite(shell, 'bar.winBox', game.winBox);
   root.addChild(winBox);
-  root.addChild(await idleMessage(shell, winBox));
+  // KEPT AS A HANDLE AS OF STEP 19: the win box's one line of text now changes
+  // — `PRESS SPIN TO PLAY` until the first win, then the total.
+  const winMessage = await idleMessage(shell, winBox);
+  root.addChild(winMessage);
+  /** Whether the box currently holds a WIN (so `clearWin` knows what to clear). */
+  let winShown = false;
 
   // ---------------------------------------------------------------------
   // THE TEMPORARY SPIN BUTTON (§13 row 15). REAL ART, NOT A DEBUG RECTANGLE.
@@ -532,6 +582,13 @@ export async function createGameScene(
   const reels = await createReelView(pack, setup.symbols);
   app.stage.addChildAt(reels.container, 1);
 
+  // THE WIN OVERLAY (step 19). INDEX 2: above the reels, below the top bar, and
+  // a SIBLING of the reels rather than a child of any reel's masked column —
+  // see `WinOverlay.ts` for why outside the masks. Fifteen sprites, built here
+  // once, hidden until a win.
+  const overlay = await createWinOverlay(shell);
+  app.stage.addChildAt(overlay.container, 2);
+
   // THE MOTION, AND IT DRAWS THE FIRST GRID AS A SIDE EFFECT OF EXISTING.
   // `ReelSpin`'s constructor places the reels at rest on `setup.stops`, so
   // there is no separate first `setGrid` call to keep in step with it — which
@@ -562,6 +619,32 @@ export async function createGameScene(
 
     setTurbo(on): void {
       turboToggle.texture = on ? turboFaces.on : turboFaces.off;
+    },
+
+    showWin(totalWin, cells): void {
+      winMessage.text = formatCoins(totalWin);
+      winShown = true;
+      overlay.frame(cells);
+    },
+
+    frameCells(cells): void {
+      overlay.frame(cells);
+    },
+
+    clearWin(): void {
+      overlay.clear();
+      if (winShown) {
+        winMessage.text = '';
+        winShown = false;
+      }
+    },
+
+    winOverlay(): WinOverlay {
+      return overlay;
+    },
+
+    winBoxText() {
+      return { text: winMessage.text, width: round2(winMessage.width), boxWidth: winBox.width };
     },
 
     spinButtonHost() {
@@ -680,6 +763,11 @@ export async function createGameScene(
       motion.destroy();
 
       reels.destroy();
+
+      // THE WIN OVERLAY, by its own method, for the reels' reason: fifteen
+      // sprites share ONE Texture, so the sweep below would destroy it fifteen
+      // times. It destroys the Texture once and leaves the shell atlas alone.
+      overlay.destroy();
 
       // ---------------------------------------------------------------
       // THE ONE LINE THE STEP IS ABOUT.
