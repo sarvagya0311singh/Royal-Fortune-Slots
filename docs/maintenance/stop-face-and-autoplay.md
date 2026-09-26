@@ -501,7 +501,7 @@ No new source files.
 | # | item |
 |---|---|
 | **31** | **`enablementFor`'s `spin` column is a second hand-written list for the question §10.4's table answers.** It is `IDLE ‖ SPINNING ‖ STOPPING ‖ PRESENTING`, which is exactly the set of states where a tap has a non-null intent. It agrees today, so it does not have defect 1's disagreement. But it is §10.3's expression copied out, the amendment had to move it by hand, and the next state that learns to take a tap has to remember it too. Deriving it (`spin = intentFor('tap', state, …) is not NONE`) would depart from §10.3's letter. The owner rules. |
-| **32** | **Every chained autoplay spin sends TWO paid spin requests.** §6. Present since step 18. The root is `SpinFsm` handing later listeners the fresh state during a nested send, which the effects subscriber treats as a second entry to `SPINNING`. Three candidate fixes recorded in §6. |
+| **32** | **Every chained autoplay spin sends TWO paid spin requests.** §6. Present since step 18. The root is `SpinFsm` handing later listeners the fresh state during a nested send, which the effects subscriber treats as a second entry to `SPINNING`. Three candidate fixes recorded in §6. **CLOSED 2026-09-25 by run-to-completion in `SpinFsm` (candidate (b)) — see `docs/maintenance/run-to-completion.md`.** |
 
 Items 26 (autoplay stalls on a win), 28, 29, 30 and all earlier open items: unchanged.
 

@@ -101,7 +101,7 @@ import type { ReelLanding, ReelSample } from './ReelSpin';
 // round's legal moves must be knowable without the renderer. `ui/FsmOverlay.ts`
 // IS dynamic, because it is DEV-only and draws.
 import { SpinFsm } from '../core/fsm/SpinFsm';
-import type { SpinTransition } from '../core/fsm/SpinFsm';
+import type { SendResult, SpinListener, SpinTransition } from '../core/fsm/SpinFsm';
 import { SPIN_EVENTS, SPIN_STATES, TRANSITION_COUNT, transitions } from '../core/fsm/transitions';
 import type { SpinEvent, SpinState } from '../core/fsm/transitions';
 import { timing } from '../core/timing';
@@ -206,14 +206,27 @@ declare global {
     fsm: {
       /** Read-only. Assigning to it does nothing — that is the point. */
       readonly state: SpinState;
-      /** Returns whether the event was accepted. Illegal events are ignored. */
-      send: (event: SpinEvent) => boolean;
+      /**
+       * `'accepted'`, `'ignored'` or `'queued'` (see `SendResult`). Illegal
+       * events are ignored. From the console it is never `'queued'`: nothing
+       * typed there runs inside a notification.
+       */
+      send: (event: SpinEvent) => SendResult;
       /** The last ten TRANSITIONS, oldest first. Ignored events are not in it. */
       history: () => readonly SpinTransition[];
       ignoredSinceChange: () => number;
       ignoredTotal: () => number;
       /** How many `onChange` subscribers are attached. Counted, not asserted. */
       listeners: () => number;
+      /**
+       * TEMPORARY DEBUG, 2026-09-25: subscribe to the REAL machine. It exists
+       * for one kind of test — one that must act from INSIDE a notification,
+       * which is the only place run-to-completion's queue is ever non-empty
+       * (leaving the game mid-notification is how `dispose` is measured).
+       * Returns its remover; the caller removes it, and the ten-lap count
+       * shows it if they do not.
+       */
+      subscribe: (listener: SpinListener) => () => void;
       /**
        * §10.3's expression ANDed with §10.1.1's `wantsStop`, for any state and
        * either flag, with no spin running. Two inputs as of step 18.
@@ -1147,6 +1160,7 @@ export class GameScreen implements Screen {
         ignoredSinceChange: () => fsm.ignoredSinceChange(),
         ignoredTotal: () => fsm.ignoredTotal(),
         listeners: () => fsm.listenerCount(),
+        subscribe: (listener: SpinListener) => fsm.onChange(listener),
         // §10.3's expression, exposed so it can be tabulated for all seven
         // states WITHOUT a spin running. A derivation that can only be observed
         // during a real spin is indistinguishable from a coincidence.
@@ -1632,7 +1646,15 @@ export class GameScreen implements Screen {
     //
     // Nulling `#fsm` is also what makes leaving the game the escape hatch from
     // `ERROR`: re-entering builds a new machine at `IDLE`.
+    //
+    // DISPOSED BEFORE ANY OF IT (2026-09-25). Under run-to-completion a
+    // teardown that happens INSIDE a notification — the router tears down
+    // synchronously, so any listener that navigates does this — has events
+    // queued behind it. `dispose` drops them and stops the current loop, so
+    // none of them runs entry work against the scene being destroyed below.
+    // First, so nothing can drain while the rest of this block runs.
     // ─────────────────────────────────────────────────────────────────────
+    this.#fsm?.dispose();
     this.#fsmOverlay?.destroy();
     this.#fsmOverlay = null;
     // STEP 18's TWO, AND THE ORDER IS THE SAME ARGUMENT AS THE OVERLAY'S: the
