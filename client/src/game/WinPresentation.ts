@@ -1,0 +1,320 @@
+// client/src/game/WinPresentation.ts — §11.2's two stages, the autoplay
+// variant and the loss messages, on ONE clock. Step 20.
+//
+// Today: given a win it lights the union of every line's cells, counts the win
+// box 0 → `totalWin` and the balance `balanceAfterBet` → `balance` on the same
+// 500 ms, holds for 400 ms, then either cycles the lines forever (manual) or
+// waits `autoPause` and reports `PRESENTATION_DONE` (autoplay). Given a loss it
+// puts the next of §11.2's four messages in the box. Later: step 21 adds the
+// flashes to the counters it drives; big-win tiers (§10.5, "a phase inside
+// PRESENTING") would be another phase here, when art exists.
+//
+// ---------------------------------------------------------------------------
+// IT OWNS NO TIMER. IT IS TOLD THE TIME.
+// ---------------------------------------------------------------------------
+//
+// Every duration below is measured on the milliseconds handed to `advance`, and
+// the scene hands it `app.ticker.deltaMS / motion.timeScale()` — the SAME
+// multiplier the reels divide by (§11.3: "Motion is `y += speed × delta` on
+// `app.ticker`, not wall-clock tweens — which is exactly what lets turbo be a
+// single multiplier"). There is no `setTimeout` here, no second turbo flag and
+// no second scale: change `ReelSpin`'s one number and the reels and every stage
+// of this file move together. That is test F, and it is the reason this file
+// has no clock of its own. It is also why teardown is simple — when nothing
+// calls `advance`, nothing here can fire.
+//
+// ---------------------------------------------------------------------------
+// PIXI-FREE, AND MATHS-FREE
+// ---------------------------------------------------------------------------
+//
+// It draws through a four-method `PresentationSurface` the scene implements,
+// and it reads only the payload: `cells` (a set union — no payline knowledge),
+// `totalWin`, `balanceAfterBet` and `balance`. **It never adds, subtracts or
+// compares money.** The balance ends on `balance` because the server said so,
+// never on `balanceAfterBet + totalWin` — which gives the same answer on every
+// honest payload, and that is exactly why writing it would be a bug nobody
+// could see. Test C hands in a payload where they differ.
+import type { LineWinEvent } from '@rfs/contracts';
+import { createCounter } from '../core/counter';
+import { formatCoins } from '../core/money';
+import { timing } from '../core/timing';
+import type { WinReading } from './payloadEvents';
+
+/**
+ * §11.2's four, in its own order, and no fifth. "Loss messages must not
+ * promise a win is coming; the maths does not owe the player one" — none of
+ * these does. Rotated DETERMINISTICALLY: a random pick repeats by chance and
+ * cannot be tested.
+ */
+export const LOSS_MESSAGES = ['GOOD LUCK', 'SPIN AGAIN', 'KEEP GOING', 'GOOD LUCK NEXT SPIN'] as const;
+
+/**
+ * §11.2 SPLITS STAGE A: "500 rolling + 400 holding". The 500 is the money's
+ * own number — `rollup.credit`, §9.6's credit count-up — because the win box
+ * and the balance roll "on the same 500 ms clock" as that counter. The hold is
+ * whatever of `stageA` is left, derived rather than written a second time, so
+ * tuning either number keeps the split honest.
+ */
+const ROLL_MS = timing.rollup.credit;
+const HOLD_MS = timing.stageA - timing.rollup.credit;
+if (HOLD_MS <= 0) {
+  throw new Error(
+    `timing: stageA (${String(timing.stageA)}) must be longer than rollup.credit ` +
+      `(${String(timing.rollup.credit)}) — §11.2's Stage A is the rollup and then a hold.`,
+  );
+}
+
+/** What the presentation draws through. The scene implements it. */
+export interface PresentationSurface {
+  /** Frame exactly these cells, hiding every other frame. */
+  frame(cells: readonly (readonly [number, number])[]): void;
+  /** Hide every frame. */
+  clearFrames(): void;
+  /** The win box's one line of text. */
+  setBoxText(text: string): void;
+  /** Show this in the balance instead of the model's number; `null` releases. */
+  holdBalance(coins: number | null): void;
+}
+
+/** What the presentation needs from the screen. */
+export interface PresentationHooks {
+  /** Is autoplay running? Asked at each decision point, not remembered. */
+  autoplay(): boolean;
+  /** §11.2's autoplay variant ends here. The screen sends `PRESENTATION_DONE`. */
+  presentationDone(): void;
+  /** Write a SERVER balance into the model. Only ever `balance`. */
+  commitBalance(coins: number): void;
+}
+
+/** Which part of §11.2 is on screen. */
+export type PresentationPhase = 'none' | 'rolling' | 'holding' | 'autoPause' | 'cycling';
+
+export interface WinPresentation {
+  /**
+   * A win. `balances` is null only for a fabricated debug payload that carries
+   * none, in which case the balance is left alone.
+   */
+  present(
+    wins: WinReading,
+    balances: { readonly balanceAfterBet: number; readonly balance: number } | null,
+  ): void;
+  /** A loss: the next message in the box, no frames. */
+  loss(): void;
+  /**
+   * The win is over — the press, or the machine leaving `PRESENTING` any other
+   * way. Money in flight LANDS on its target (§9.6 rule 2: interruptible,
+   * never queued), the frames go, and the box empties. A loss message is left
+   * where it is: it is not a win.
+   */
+  end(): void;
+  /** Advance by this many ms of the SCALED clock. See the header. */
+  advance(deltaMs: number): void;
+  /** TEMPORARY DEBUG: where the presentation is. */
+  state(): { phase: PresentationPhase; line: number | null; lit: number; inPhaseMs: number; lossIndex: number };
+  /** Stop for good. Nothing fires after this. */
+  destroy(): void;
+}
+
+export function createWinPresentation(
+  surface: PresentationSurface,
+  hooks: PresentationHooks,
+): WinPresentation {
+  let phase: PresentationPhase = 'none';
+  let inPhase = 0;
+  let lines: readonly LineWinEvent[] = [];
+  let line: number | null = null;
+  let lit = 0;
+  let winShown = false;
+  let balanceHeld = false;
+  let lossIndex = 0;
+  let destroyed = false;
+
+  // TWO COUNTERS, ONE CLOCK. Both are advanced by the same `advance(ms)` with
+  // the same duration and started in the same synchronous block, so they start
+  // and finish on the same tick — §9.6's "they are showing the same money".
+  // Each formats ONLY when its displayed integer changes (§9.5), and only
+  // while it is on screen.
+  const box = createCounter(0, (value) => {
+    if (winShown) surface.setBoxText(formatCoins(value));
+  });
+  const balance = createCounter(0, (value) => {
+    if (balanceHeld) surface.holdBalance(value);
+  });
+
+  const phaseLength = (): number => {
+    switch (phase) {
+      case 'rolling':
+        return ROLL_MS;
+      case 'holding':
+        return HOLD_MS;
+      case 'autoPause':
+        return timing.autoPause;
+      case 'cycling':
+        return timing.stageB;
+      case 'none':
+        return Infinity;
+    }
+  };
+
+  const showLine = (n: number): void => {
+    line = n;
+    surface.frame(lines[n].cells);
+    lit = lines[n].cells.length;
+  };
+
+  const releaseBalance = (): void => {
+    if (!balanceHeld) return;
+    balance.finish();
+    balanceHeld = false;
+    surface.holdBalance(null);
+  };
+
+  /** One phase ends; decide the next. The only place phases change. */
+  const next = (): void => {
+    inPhase = 0;
+    switch (phase) {
+      case 'rolling':
+        phase = 'holding';
+        return;
+      case 'holding':
+      case 'autoPause':
+        // §11.2: "In autoplay there is no Stage B." ASKED NOW, not remembered
+        // from when the win landed: a tap during Stage A turns autoplay off,
+        // and then the player is in manual play and gets Stage B.
+        if (hooks.autoplay()) {
+          if (phase === 'holding') {
+            phase = 'autoPause';
+            return;
+          }
+          // "Stage A plays, the total shows, PRESENTATION_DONE fires, and the
+          // next spin begins." The phase goes to `none` BEFORE the hook, because
+          // the hook sends an event that makes the screen call `end()`.
+          phase = 'none';
+          hooks.presentationDone();
+          return;
+        }
+        // A payload with a total and no lines (only a fabricated debug one can
+        // be) has nothing to cycle: the total stays, and Stage B does not start.
+        if (lines.length === 0) {
+          phase = 'none';
+          return;
+        }
+        phase = 'cycling';
+        showLine(0);
+        return;
+      case 'cycling':
+        // STAGE B LOOPS FOREVER — "until the player presses spin" (§11.2), and
+        // §10.1.1: `PRESENTING` "no longer ends by itself in manual play".
+        showLine(((line ?? -1) + 1) % lines.length);
+        return;
+      case 'none':
+        return;
+    }
+  };
+
+  const api: WinPresentation = {
+    present(wins, balances): void {
+      if (destroyed) return;
+      api.end();
+      lines = wins.lineWins;
+
+      // STAGE A's "every icon participating in any winning line" is the UNION
+      // of the `cells` arrays (§11.2) — a set union keyed on [reel, row],
+      // which needs no idea what a payline is. First appearance order.
+      const seen = new Set<string>();
+      const union: (readonly [number, number])[] = [];
+      for (const event of lines) {
+        for (const cell of event.cells) {
+          const key = `${String(cell[0])},${String(cell[1])}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            union.push(cell);
+          }
+        }
+      }
+      surface.frame(union);
+      lit = union.length;
+      line = null;
+
+      // THE WIN BOX, 0 → totalWin. Snapped to 0 first while hidden, then
+      // written once, so the first frame of Stage A reads "0" rather than
+      // whatever the box said before.
+      box.snapTo(0);
+      winShown = true;
+      surface.setBoxText(formatCoins(0));
+      box.rollTo(wins.totalWin, ROLL_MS);
+
+      // THE BALANCE — ruling 1. The screen snapped the MODEL to
+      // `balanceAfterBet` on entering `EVALUATING`. Now: hold the text on
+      // `balanceAfterBet`, write the server's `balance` into the model (so the
+      // model is right the instant it is known, and leaving mid-rollup cannot
+      // lose the win), and roll the text toward it. Two server numbers in
+      // sequence and no arithmetic — `balanceAfterBet`'s first reader.
+      if (balances !== null) {
+        balance.snapTo(balances.balanceAfterBet);
+        balanceHeld = true;
+        surface.holdBalance(balances.balanceAfterBet);
+        hooks.commitBalance(balances.balance);
+        balance.rollTo(balances.balance, ROLL_MS);
+      }
+
+      phase = 'rolling';
+      inPhase = 0;
+    },
+
+    loss(): void {
+      if (destroyed) return;
+      api.end();
+      surface.clearFrames();
+      lit = 0;
+      surface.setBoxText(LOSS_MESSAGES[lossIndex % LOSS_MESSAGES.length]);
+      lossIndex += 1;
+    },
+
+    end(): void {
+      phase = 'none';
+      inPhase = 0;
+      line = null;
+      releaseBalance();
+      if (winShown) {
+        winShown = false;
+        box.finish();
+        surface.clearFrames();
+        lit = 0;
+        surface.setBoxText('');
+      }
+    },
+
+    advance(deltaMs): void {
+      if (destroyed || phase === 'none') return;
+      box.advance(deltaMs);
+      balance.advance(deltaMs);
+      if (balanceHeld && !balance.rolling()) releaseBalance();
+
+      // Carry the remainder across phase boundaries, so a long frame does not
+      // stretch a stage: the stage lengths are exact on the scaled clock.
+      let left = deltaMs;
+      // (`as` because TypeScript narrowed `phase` at the early return above and
+      // cannot see that `next()` changes it.)
+      while (left > 0 && (phase as PresentationPhase) !== 'none') {
+        const need = phaseLength() - inPhase;
+        if (left < need) {
+          inPhase += left;
+          return;
+        }
+        left -= need;
+        next();
+      }
+    },
+
+    state() {
+      return { phase, line, lit, inPhaseMs: inPhase, lossIndex };
+    },
+
+    destroy(): void {
+      destroyed = true;
+      phase = 'none';
+    },
+  };
+  return api;
+}

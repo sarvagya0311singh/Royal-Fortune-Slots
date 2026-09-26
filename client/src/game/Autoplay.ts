@@ -1,10 +1,10 @@
 // client/src/game/Autoplay.ts — §10.4's small controller. Step 18.
 //
 // Today: fires `SPIN_PRESSED` whenever the machine returns to `IDLE`, and
-// cancels itself on `REQUEST_FAILED`. Later: step 20 adds §11.2's autoplay
-// variant of the win presentation — Stage A, the total, then
-// `PRESENTATION_DONE` — which is what will let this reach `IDLE` after a win.
-// Nothing in THIS file changes for that.
+// cancels itself on `REQUEST_FAILED`. Since step 20 the machine reaches `IDLE`
+// after a win too — `WinPresentation`'s autoplay variant fires
+// `PRESENTATION_DONE` — so a run chains through wins. Nothing in THIS file's
+// behaviour changed for that, as this line predicted at step 18.
 //
 // ---------------------------------------------------------------------------
 // IT IS §10.4's TWO SENTENCES, BUILT LITERALLY
@@ -26,8 +26,15 @@
 // that is that things watching the machine are told rather than asking.
 //
 // ---------------------------------------------------------------------------
-// IT WILL STALL IN `PRESENTING` ON THE FIRST WIN, AND THAT IS CORRECT HERE
+// IT STALLED IN `PRESENTING` ON THE FIRST WIN UNTIL STEP 20 — THE RECORD
 // ---------------------------------------------------------------------------
+//
+// **CLOSED AT STEP 20 (debt item 26), AND NOT FROM THIS FILE.** `WinPresentation`
+// plays §11.2's autoplay variant — Stage A, the total, `autoPause`, then
+// `PRESENTATION_DONE` — and the machine returns to `IDLE`, where the rule below
+// fires the next spin exactly as it always has. Nothing in this file changed
+// for that, as its first lines predicted. What follows is kept as the reasoning
+// that made the stall correct for steps 18 and 19 (CLAUDE.md rule 4).
 //
 // `PRESENTATION_DONE` has no firer until step 20 (step 17 recorded that), and
 // §11.2 is explicit that the autoplay variant — Stage A, the total, then
@@ -87,21 +94,12 @@ export function createAutoplay(fsm: SpinFsm): Autoplay {
     // `SPIN_PRESSED`, and firing there would make autoplay skip the win
     // presentation the moment step 20 builds it.
     if (to === 'IDLE') fsm.send('SPIN_PRESSED');
-    // THE STALL, MADE LEGIBLE (2026-09-25). A DIAGNOSTIC, NOT A BEHAVIOUR: it
-    // sends nothing and changes nothing. The owner met the stall in play and it
-    // read as "autoplay randomly stops after one or two spins" — it is not
-    // random, it is the first WIN, and debt item 14's generous placeholder
-    // paytable makes that almost immediate. `PRESENTATION_DONE` is still fired
-    // by nobody, for the reason in this file's header. Remove this line when
-    // step 20 builds the firer; it will then be describing something false.
-    if (to === 'PRESENTING') {
-      console.info(
-        '[autoplay] Stopped on a win, and that is expected until step 20. Autoplay only ' +
-          'fires from IDLE, and PRESENTING has no PRESENTATION_DONE firer yet (debt item 26); ' +
-          "§11.2's autoplay variant at step 20 closes it. To resume by hand: " +
-          "window.fsm.send('PRESENTATION_DONE').",
-      );
-    }
+    // (STEP 20 REMOVED THE STALL DIAGNOSTIC that stood here — a `console.info`
+    // on entering `PRESENTING` during autoplay, added 2026-09-25 so the stall
+    // read as expected rather than random. It said to delete it when step 20
+    // built the firer, because it would then describe something false: the
+    // presentation now fires `PRESENTATION_DONE` after Stage A and `autoPause`,
+    // and this controller's `IDLE` rule below picks the run straight back up.)
   });
 
   return {

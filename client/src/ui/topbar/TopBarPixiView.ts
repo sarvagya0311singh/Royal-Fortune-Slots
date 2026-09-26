@@ -88,6 +88,22 @@ const DISABLED_ALPHA = 0.65;
  */
 export interface TopBarPixiView extends TopBarView {
   measure(): { label: string; x: number; y: number; width: number; height: number }[];
+  /**
+   * STEP 20 — show THIS number in the balance text instead of the model's, until
+   * called with `null`. DISPLAY ONLY: the model is not touched and still holds
+   * the latest server number, which is what §9.6's counter is rolling TOWARD.
+   *
+   * It exists because §12.2's rollup ("snap to `balanceAfterBet`, then roll up
+   * to `balance` during Stage A") needs the text to show numbers in between two
+   * server values without the model ever holding one. The alternative — writing
+   * each in-between number into the model — would make the one place the
+   * client keeps a balance hold numbers the server never sent.
+   *
+   * Only this view has it: the DOM bar is hidden whenever a game is on screen,
+   * and a game is the only thing that rolls money. Step 21 replaces this with
+   * the pill's own counter and its flashes.
+   */
+  holdBalance(coins: number | null): void;
 }
 
 /**
@@ -218,9 +234,19 @@ export async function createTopBarPixiView(
   // the last render left behind.
   const fillFullWidth = fillFrame.width;
 
+  /** Step 20's display override, or null. See `holdBalance`. */
+  let heldBalance: number | null = null;
+  /** The model's balance as last rendered, for when the hold is released. */
+  let modelBalance = 0;
+
   return {
     render(state: TopBarState): void {
-      balanceText.text = formatCoins(state.balance);
+      modelBalance = state.balance;
+      // WHILE A ROLLUP HOLDS THE TEXT, THE MODEL DOES NOT OVERWRITE IT. The
+      // presentation sets the hold BEFORE it writes the server's `balance` into
+      // the model, so this render is the one that would otherwise flash the
+      // final number for a frame before the count-up began.
+      if (heldBalance === null) balanceText.text = formatCoins(state.balance);
       badgeText.text = String(state.level);
 
       // Guard xpToNext: a zero would make this Infinity and blow the bar out.
@@ -267,6 +293,11 @@ export async function createTopBarPixiView(
           height: round2(b.height),
         };
       });
+    },
+
+    holdBalance(coins: number | null): void {
+      heldBalance = coins;
+      balanceText.text = formatCoins(coins ?? modelBalance);
     },
 
     destroy(): void {

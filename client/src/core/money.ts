@@ -16,6 +16,18 @@
 const COIN_FORMAT = new Intl.NumberFormat('en-US');
 
 /**
+ * TEMPORARY DEBUG, step 20: how many times `formatCoins` has run on this page
+ * load. §9.5 says "never call the formatter inside the ticker — format on
+ * change, cache the string", and a count is the only way to show that is true
+ * rather than say so. Read through `window.slotStats()`. A number, not an
+ * assertion, for the reason `slotModelStats` gives.
+ */
+let formatCalls = 0;
+export function formatCoinsCalls(): number {
+  return formatCalls;
+}
+
+/**
  * Format a whole-coin amount for display: 5198500 → "5,198,500".
  *
  * Full comma separators at every magnitude, and never an abbreviation —
@@ -36,5 +48,6 @@ export function formatCoins(coins: number): string {
         'Coins are whole integers (ARCHITECTURE §9.1).',
     );
   }
+  formatCalls += 1;
   return COIN_FORMAT.format(coins);
 }

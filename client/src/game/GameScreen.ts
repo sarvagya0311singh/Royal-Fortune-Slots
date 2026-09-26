@@ -79,6 +79,7 @@ import { gameRegions } from './gameRegions';
 import type { SpinSource } from '../core/SpinSource';
 import { newClientRoundId } from '../core/SpinSource';
 import { spinSourceStats } from '../core/net/HttpSpinSource';
+import { formatCoinsCalls } from '../core/money';
 import { SlotModel, slotModelStats } from './SlotModel';
 import type { SlotModelStats } from './SlotModel';
 // TYPE ONLY — `REEL_PAD_ROWS` would be a value import and `ReelView.ts` names
@@ -112,6 +113,8 @@ import { timing } from '../core/timing';
 // into the lobby's bundle. Test J measures that rather than trusting it.
 import type { SpinFace } from './GameScene';
 import type { WinOverlay } from './WinOverlay';
+import { createWinPresentation } from './WinPresentation';
+import type { PresentationPhase, WinPresentation } from './WinPresentation';
 import { createAutoplay } from './Autoplay';
 import type { Autoplay } from './Autoplay';
 import { attachSpinButton, intentFor, SPIN_BUTTON_INTENTS } from './SpinButtonIntents';
@@ -167,7 +170,7 @@ declare global {
      * GAP between them is the measurement: fetches minus models is how many
      * entries were abandoned mid-load.
      */
-    slotStats: () => SlotModelStats & { readonly configs: number; readonly spins: number };
+    slotStats: () => SlotModelStats & { readonly configs: number; readonly spins: number; readonly formatCoinsCalls: number };
     /**
      * TEMPORARY DEBUG HANDLE — the last spin, or null.
      *
@@ -257,22 +260,30 @@ declare global {
      * console gesture and a finger do the same thing.
      */
     /**
-     * TEMPORARY DEBUG HANDLE — step 19's win reading, or null when no game is
-     * up. It is the instrument test A and test C are measured with.
+     * TEMPORARY DEBUG HANDLE — steps 19 and 20's win reading and presentation,
+     * or null when no game is up.
      *
-     * `frame(n)` frames event `n`'s cells. **IT IS NOT CYCLING**: nothing calls
-     * it on a clock, nothing advances by itself, and there is no timer
-     * anywhere in step 19. Step 20 owns Stage B. `present(result)` pushes a
-     * FABRICATED payload through exactly the code a real one goes through when
-     * the machine enters `PRESENTING` — the strong version of §12.3's test.
+     * `present(result)` pushes a FABRICATED payload through exactly the code a
+     * real one goes through when the machine enters `PRESENTING` — the strong
+     * version of §12.3's test (step 19) and of ruling 1's "no arithmetic on
+     * money" (step 20). `state()` reports the stage. Step 19's `frame(n)` is
+     * GONE: Stage B now frames every line in turn, and a second writer of the
+     * frames would be a debug handle fighting the thing it measures.
      */
     win: {
       /** What was read off the last result: the total and each line's summary. */
       reading: () => { totalWin: number; lines: { line: number; symbol: string; count: number; cells: readonly (readonly [number, number])[] }[] } | null;
-      /** Frame event `n` of the current reading, leaving the total alone. */
-      frame: (n: number) => void;
-      /** Present a payload as the machine's `PRESENTING` entry would. */
-      present: (result: Pick<SpinResult, 'totalWin' | 'events'>) => void;
+      /**
+       * Present a payload as the machine's `PRESENTING` entry would. The two
+       * balances are optional so step 19's fabricated payload still runs as it
+       * was written; without them the balance is left alone.
+       */
+      present: (
+        result: Pick<SpinResult, 'totalWin' | 'events'> &
+          Partial<Pick<SpinResult, 'balance' | 'balanceAfterBet'>>,
+      ) => void;
+      /** Which stage is on screen, the line Stage B is on, and how many frames are lit. */
+      state: () => { phase: PresentationPhase; line: number | null; lit: number; inPhaseMs: number; lossIndex: number };
       /** The visible frames, measured off the sprites. */
       frames: () => ReturnType<WinOverlay['visibleFrames']>;
       /** The win box's text and its rendered width. */
@@ -356,7 +367,12 @@ declare global {
 // are a page-load total), so a handle that only existed while a game was up
 // could not answer the one question that matters — "is anything left after I
 // leave?". `window.slot` itself is per-screen and nulled by `teardown`.
-window.slotStats = () => ({ ...slotModelStats(), ...spinSourceStats() });
+window.slotStats = () => ({
+  ...slotModelStats(),
+  ...spinSourceStats(),
+  // Step 20: §9.5's "format on change" as a count. See `core/money.ts`.
+  formatCoinsCalls: formatCoinsCalls(),
+});
 
 // `null` FROM THE START, not `undefined`. The handle's whole job is to answer
 // "is there a model right now?", and `undefined` would make "no game has ever
@@ -565,6 +581,14 @@ export class GameScreen implements Screen {
    * `PRESENTING`; cleared on the next press.
    */
   #wins: WinReading | null = null;
+
+  /**
+   * §11.2's presentation — Stage A, Stage B, the autoplay variant and the loss
+   * messages. Step 20. Per screen, like the machine; destroyed in `teardown`
+   * BEFORE the machine, because it is the one thing that sends an event from
+   * outside a notification (`PRESENTATION_DONE`, off the presentation clock).
+   */
+  #presentation: WinPresentation | null = null;
 
   constructor(
     gameId: string,
@@ -1055,6 +1079,36 @@ export class GameScreen implements Screen {
       autoplay = createAutoplay(fsm);
       this.#autoplay = autoplay;
 
+      // ─────────────────────────────────────────────────────────────────
+      // §11.2's PRESENTATION (step 20), and the one place it touches the
+      // machine: the autoplay variant's `PRESENTATION_DONE`.
+      //
+      // IT IS SENT FROM THE PRESENTATION'S CLOCK — a ticker callback, outside
+      // any notification — which is the first time since run-to-completion that
+      // the machine is driven from outside one. `send` therefore processes it
+      // at once, its `IDLE` notification queues autoplay's `SPIN_PRESSED`, and
+      // the drain enters `SPINNING` exactly once. The run-to-completion record
+      // predicted this sender; step 20's test A re-measures the three counts
+      // over a long autoplay run with wins in it.
+      //
+      // THE BALANCE, ruling 1: `commitBalance` is `#onServerBalance` — the same
+      // one assignment into the model every server balance has used since step
+      // 04 — and the presentation only ever hands it `result.balance`.
+      // ─────────────────────────────────────────────────────────────────
+      const presentation = createWinPresentation(scene.presentationSurface(), {
+        autoplay: () => autoplay?.running() ?? false,
+        presentationDone: () => {
+          fsm.send('PRESENTATION_DONE');
+        },
+        commitBalance: (coins) => {
+          this.#onServerBalance(coins);
+        },
+      });
+      this.#presentation = presentation;
+      scene.setPresentationClock((ms) => {
+        presentation.advance(ms);
+      });
+
       const recogniser = attachSpinButton({
         ...scene.spinButtonHost(),
         onGesture: (gesture) => {
@@ -1244,9 +1298,8 @@ export class GameScreen implements Screen {
         pointerListeners: () => recogniser.listenerCount(),
         slamByRuling: () => scene.motion().debugSlamByRuling(),
       };
-      // TEMPORARY DEBUG HANDLE — step 19's win reading. `present` and the
-      // machine's `PRESENTING` entry are the same `#present`; `frame` moves
-      // the frames to another event and touches nothing else.
+      // TEMPORARY DEBUG HANDLE — the win reading and the presentation.
+      // `present` and the machine's `PRESENTING` entry are the same `#present`.
       window.win = {
         reading: () => {
           const w = this.#wins;
@@ -1256,16 +1309,14 @@ export class GameScreen implements Screen {
             lines: w.lineWins.map((e) => ({ line: e.line, symbol: e.symbol, count: e.count, cells: e.cells })),
           };
         },
-        frame: (n: number) => {
-          const event = this.#wins?.lineWins[n];
-          if (event === undefined) {
-            throw new Error(`window.win.frame(${String(n)}): the current reading has no event ${String(n)}.`);
-          }
-          scene.frameCells(event.cells);
-        },
         present: (result) => {
-          this.#present(scene, readWins(result));
+          const balances =
+            result.balance !== undefined && result.balanceAfterBet !== undefined
+              ? { balanceAfterBet: result.balanceAfterBet, balance: result.balance }
+              : null;
+          this.#present(readWins(result), balances);
         },
+        state: () => presentation.state(),
         frames: () => scene.winOverlay().visibleFrames(),
         box: () => scene.winBoxText(),
         counts: () => scene.winOverlay().counts(),
@@ -1277,8 +1328,11 @@ export class GameScreen implements Screen {
         timeScale: (next?: number) => scene.motion().timeScale(next),
         clock: () => scene.motion().clock(),
         manual: (on: boolean) => scene.motion().manual(on),
+        // STEP 20: the SCENE's step, which advances the presentation's clock
+        // by the same delta as the reels. Stepping only the reels would freeze
+        // the stages under a manual clock, and test F could not be taken.
         step: (deltaMs: number) => {
-          scene.motion().step(deltaMs);
+          scene.step(deltaMs);
         },
         sample: () => scene.motion().sample(),
         landings: () => scene.motion().landings(),
@@ -1352,8 +1406,10 @@ export class GameScreen implements Screen {
         // THE WIN GOES ON THE PRESS, NOT ON THE LANDING (step 19). §11.2:
         // `PRESENTING` lasts until the player spins again, and this is "again".
         // First, before the reels move, so the frames never sit over symbols
-        // that are already scrolling away from under them.
-        scene.clearWin();
+        // that are already scrolling away from under them. STEP 20: it is the
+        // presentation's `end()` now — which also LANDS any money still rolling
+        // on its target (§9.6 rule 2) before the next round begins.
+        this.#presentation?.end();
         this.#wins = null;
         scene.motion().start();
 
@@ -1458,13 +1514,17 @@ export class GameScreen implements Screen {
         // player the outcome ahead of the animation whose whole job is to
         // reveal it.
         //
-        // `result.balance` AND NOT `result.balanceAfterBet`. §12.2 has the
-        // client snap to `balanceAfterBet` and then ROLL UP to `balance` during
-        // Stage A — the rollup is step 21 and the optimistic debit it
-        // reconciles against is step 22. With neither built, snapping to the
-        // mid-round number and stopping there would show a balance missing the
-        // win. The field arrives and is not read; step 21 is the reader.
-        this.#onServerBalance(result.balance);
+        // STEP 20 — RULING 1, AND `balanceAfterBet` HAS ITS FIRST READER.
+        //
+        // Until now this line wrote `result.balance`, and its comment said the
+        // reader of `balanceAfterBet` would be step 21. §11.2 puts the rollup in
+        // Stage A, which is this step, so: SNAP the model to the server's
+        // `balanceAfterBet` here, and let Stage A roll the display to the
+        // server's `balance` (see `WinPresentation.present`). Two authoritative
+        // numbers in sequence and NO ARITHMETIC — never `current + totalWin`,
+        // which gives the same answer on every honest payload and is therefore
+        // a bug nobody could see. Test C proves the endpoint is the payload's.
+        this.#onServerBalance(result.balanceAfterBet);
 
         // §12.4's DISPATCH, ONCE PER RESULT (step 19). Every event is read here,
         // on a loss as much as on a win, so an event type nothing handles is
@@ -1484,7 +1544,18 @@ export class GameScreen implements Screen {
         // different the day one is not: in production an unrecognised event is
         // logged and skipped, and a result carrying only that must not enter
         // `PRESENTING` with nothing to frame.
-        fsm.send(wins.lineWins.length > 0 ? 'WINS_FOUND' : 'NO_WINS');
+        if (wins.lineWins.length === 0) {
+          // A LOSS. There is no Stage A to roll anything, so the second server
+          // number goes straight in — `balance`, never a computation (on an
+          // honest loss it equals `balanceAfterBet`, which is why computing it
+          // would be invisible). Then §11.2's rotating message, and `NO_WINS`
+          // takes the machine `EVALUATING → IDLE`.
+          this.#onServerBalance(result.balance);
+          this.#presentation?.loss();
+          fsm.send('NO_WINS');
+          return;
+        }
+        fsm.send('WINS_FOUND');
         return;
       }
 
@@ -1520,18 +1591,15 @@ export class GameScreen implements Screen {
 
       case 'PRESENTING': {
         // ───────────────────────────────────────────────────────────────
-        // STEP 19 — THE TOTAL, AND ONE STATIC OVERLAY. NOTHING ELSE.
+        // §11.2's TWO STAGES (step 20; step 19 was the static first draft).
         //
-        // The box shows the payload's `totalWin`; the frames sit on the FIRST
-        // `lineWin` event's cells. The first, because `events` is §12.2's
-        // ORDERED list and "line 1 first" is the payload's own ordering;
-        // choosing "the biggest" would mean comparing `win` values — arithmetic
-        // on money in the presentation, which §12.3 forbids.
-        //
-        // **IT IS ENTERED AND IT STAYS**, unchanged from step 17: no timer, no
-        // cycling, no Stage A or B (step 20), no `PRESENTATION_DONE` firer — so
-        // autoplay still stalls here on a win (debt item 26). The win goes when
-        // the player presses spin: see `clearWin` in the `SPINNING` case.
+        // Stage A lights the union of every line's cells and rolls the box and
+        // the balance on one 500 ms clock, then holds 400 ms. Then, in MANUAL
+        // play, Stage B cycles the lines in §12.2's order forever — it is
+        // ENTERED AND IT STAYS, §10.1.1: `PRESENTING` "no longer ends by itself
+        // in manual play". In AUTOPLAY there is no Stage B: `autoPause`, then
+        // `PRESENTATION_DONE`. **That closes debt item 26** — autoplay no longer
+        // stalls on a win. See `WinPresentation.ts`.
         // ───────────────────────────────────────────────────────────────
         const wins = this.#wins;
         if (wins === null || wins.lineWins.length === 0) {
@@ -1541,47 +1609,57 @@ export class GameScreen implements Screen {
           console.warn('[fsm] PRESENTING was entered with no line wins read. Nothing to show.');
           return;
         }
-        this.#present(scene, wins);
+        const result = this.#lastResult;
+        this.#present(
+          wins,
+          result === null ? null : { balanceAfterBet: result.balanceAfterBet, balance: result.balance },
+        );
         return;
       }
 
       case 'IDLE':
+        // STEP 20: IDLE's first entry work. Leaving `PRESENTING` by ANY route —
+        // the autoplay variant's `PRESENTATION_DONE`, or one typed into the
+        // console — ends the win, so a Stage B cannot keep cycling over a
+        // machine that has moved on. A loss message is not a win and stays.
+        this.#presentation?.end();
+        return;
+
       case 'RECOVERING':
         // ─────────────────────────────────────────────────────────────────
-        // TWO STATES WITH NO ENTRY WORK, AND EACH IS EMPTY FOR ITS OWN
-        // REASON. They are listed rather than swept into a `default:` so that
-        // adding a state to the table without deciding what entering it does is
-        // a compile error, not a silent no-op.
+        // ONE STATE WITH NO ENTRY WORK — listed rather than swept into a
+        // `default:` so that adding a state to the table without deciding what
+        // entering it does is a compile error, not a silent no-op.
         //
-        //  - `IDLE` — waiting for a press. There is nothing to start.
         //  - `RECOVERING` — step 23, as above.
         //
-        // (THREE until step 19, which gave `PRESENTING` its first entry work —
-        // the total and one static overlay; see its own case. What this comment
-        // said about it still holds: it is ENTERED AND IT STAYS, §10.1.1's "the
-        // payline cycle loops until the player spins again", and
-        // `PRESENTATION_DONE` has no firer until step 20's autoplay variant.)
+        // (THREE until step 19 gave `PRESENTING` entry work, TWO until step 20
+        // gave `IDLE` some — ending a win the machine has moved past.)
         // ─────────────────────────────────────────────────────────────────
         return;
     }
   }
 
   /**
-   * PUT A READING ON SCREEN — the total in the box, event 0's cells framed.
+   * PUT A READING ON SCREEN — §11.2's two stages (step 20; the static total
+   * and event 0's cells at step 19).
    *
    * ONE METHOD, TWO CALLERS: the machine entering `PRESENTING`, and
    * `window.win.present`'s fabricated payloads. That is what makes test A
    * worth running — a fabricated payload that went through a different path
    * would be testing the path, not the presentation.
    *
-   * `lineWins[0]` and not a chosen one: §12.2's order is the payload's, and
+   * Stage B plays the lines in §12.2's order, starting at `lineWins[0]`:
    * picking by `win` would be comparing money. With no line wins at all (a
-   * fabricated total-only payload), the box still prints the total and no frame
+   * fabricated total-only payload), the box still counts the total and no frame
    * is shown — nothing is invented to fill the gap.
    */
-  #present(scene: GameScene, wins: WinReading): void {
+  #present(
+    wins: WinReading,
+    balances: { readonly balanceAfterBet: number; readonly balance: number } | null,
+  ): void {
     this.#wins = wins;
-    scene.showWin(wins.totalWin, wins.lineWins[0]?.cells ?? []);
+    this.#presentation?.present(wins, balances);
   }
 
   /**
@@ -1776,6 +1854,12 @@ export class GameScreen implements Screen {
     // none of them runs entry work against the scene being destroyed below.
     // First, so nothing can drain while the rest of this block runs.
     // ─────────────────────────────────────────────────────────────────────
+    // THE PRESENTATION BEFORE THE MACHINE (step 20). It is the one thing that
+    // sends an event from outside a notification — `PRESENTATION_DONE`, off its
+    // clock — so it goes first, and the scene's clock is detached with it.
+    this.#presentation?.destroy();
+    this.#presentation = null;
+    this.#scene?.setPresentationClock(null);
     this.#fsm?.dispose();
     this.#fsmOverlay?.destroy();
     this.#fsmOverlay = null;

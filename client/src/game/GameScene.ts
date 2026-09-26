@@ -61,7 +61,6 @@ import { createApp } from '../core/app';
 import type { BootedApp } from '../core/app';
 import type { Assets } from '../core/assets';
 import { game } from '../core/layout';
-import { formatCoins } from '../core/money';
 import { bitmapFontFamily, frameTexture, pixiSprite } from '../ui/pixiAssets';
 import { createTopBarPixiView } from '../ui/topbar/TopBarPixiView';
 import type { TopBarPixiView } from '../ui/topbar/TopBarPixiView';
@@ -71,6 +70,7 @@ import { createReelView } from './ReelView';
 import type { ReelView } from './ReelView';
 import { createWinOverlay } from './WinOverlay';
 import type { WinOverlay } from './WinOverlay';
+import type { PresentationSurface } from './WinPresentation';
 
 /**
  * The message the win box carries before anything has been spun.
@@ -192,40 +192,34 @@ export interface GameScene {
   setTurbo(on: boolean): void;
 
   /**
-   * A WIN, READ OFF THE PAYLOAD. Step 19.
-   *
-   * The win box shows `totalWin` through `formatCoins` — the payload's number,
-   * handed in by the screen exactly as the server wrote it — and the overlay
-   * frames exactly the cells given. Both arguments are §12.2 fields, and this
-   * scene can do nothing with either except draw it: it does not know what a
-   * payline is, and it never sees more than one event's `cells` at a time.
+   * WHAT THE WIN PRESENTATION DRAWS THROUGH. Step 20; replaced step 19's
+   * `showWin` / `frameCells` / `clearWin`, whose decisions — when to show the
+   * total, when to clear it, what the box says after — now belong to
+   * `WinPresentation`, which owns the stages. This scene only draws: frames
+   * from the pool, one line of text in the win box, and the balance text held
+   * on a number while it rolls.
    *
    * THE BOX DOES NOT GROW (§9.5, "nothing stretches"). `bar.winBox` is fixed at
-   * 320 × 50 and the text is not fitted until step 21's `fitText`, so a long
-   * enough total overflows it. The magnitude where that starts is measured in
-   * the step doc and is on the debt list.
+   * 320 × 50 and the text is not fitted until step 21's `fitText`; step 19
+   * measured the first overflowing total at 10²¹ (debt 33).
    */
-  showWin(totalWin: number, cells: readonly (readonly [number, number])[]): void;
+  presentationSurface(): PresentationSurface;
 
   /**
-   * Frame a different event's cells, leaving the total alone. TEMPORARY DEBUG
-   * affordance for inspecting every event — NOT cycling: nothing calls it on a
-   * clock. Step 20 owns Stage B.
+   * The presentation's clock. Step 20. The scene calls `advance` every frame
+   * with `app.ticker.deltaMS / motion().timeScale()` — the REELS' multiplier,
+   * read at every tick, so turbo is one number for both (§11.3). `null`
+   * detaches it. One ticker listener, added with the scene and removed with it.
    */
-  frameCells(cells: readonly (readonly [number, number])[]): void;
+  setPresentationClock(advance: ((scaledMs: number) => void) | null): void;
 
   /**
-   * Take the win off the screen — the frames AND the total. Called on the
-   * PRESS (entering `SPINNING`), never on a timer: §11.2's `PRESENTING` lasts
-   * until the player spins again.
-   *
-   * WHAT THE BOX SHOWS AFTERWARDS: nothing. It held a win, and the win is over;
-   * it does NOT go back to `PRESS SPIN TO PLAY`, which is §1.7's message for a
-   * game that has never been spun. If no win is showing — the first spin, or a
-   * spin after a loss — the box is left exactly as it was. §1.7's loss messages
-   * are step 20's, so after a win and then a loss the box is empty until then.
+   * TEMPORARY DEBUG: one frame of exactly `deltaMs` of wall time, for the reels
+   * AND the presentation, then a render. `motion().manual(true)` first. Step
+   * 20 — `motion().step` alone would move the reels and leave the stages
+   * frozen, and a test of "turbo moves both" could not be taken by hand.
    */
-  clearWin(): void;
+  step(deltaMs: number): void;
 
   /** TEMPORARY DEBUG: the win overlay, for measuring frames and pool counts. */
   winOverlay(): WinOverlay;
@@ -399,8 +393,7 @@ export async function createGameScene(
   // — `PRESS SPIN TO PLAY` until the first win, then the total.
   const winMessage = await idleMessage(shell, winBox);
   root.addChild(winMessage);
-  /** Whether the box currently holds a WIN (so `clearWin` knows what to clear). */
-  let winShown = false;
+
 
   // ---------------------------------------------------------------------
   // THE TEMPORARY SPIN BUTTON (§13 row 15). REAL ART, NOT A DEBUG RECTANGLE.
@@ -589,6 +582,15 @@ export async function createGameScene(
   const overlay = await createWinOverlay(shell);
   app.stage.addChildAt(overlay.container, 2);
 
+  // THE PRESENTATION'S CLOCK (step 20). ONE listener, for the life of the
+  // scene, doing nothing until a presentation is attached. The multiplier is
+  // read from `motion` ON EVERY TICK, so there is no copy of it here to go
+  // stale: the reels and the stages divide by the same number, always.
+  let presentationAdvance: ((scaledMs: number) => void) | null = null;
+  const presentationTick = (): void => {
+    presentationAdvance?.(app.ticker.deltaMS / motion.timeScale());
+  };
+
   // THE MOTION, AND IT DRAWS THE FIRST GRID AS A SIDE EFFECT OF EXISTING.
   // `ReelSpin`'s constructor places the reels at rest on `setup.stops`, so
   // there is no separate first `setGrid` call to keep in step with it — which
@@ -599,6 +601,7 @@ export async function createGameScene(
   // add its one listener to, and the renderer for the manual-stepping debug
   // handle the acceptance tests drive.
   const motion = new ReelSpin(app, reels, setup.symbolAt, setup.stops, setup.symbols);
+  app.ticker.add(presentationTick);
 
   return {
     motion(): ReelSpin {
@@ -621,22 +624,30 @@ export async function createGameScene(
       turboToggle.texture = on ? turboFaces.on : turboFaces.off;
     },
 
-    showWin(totalWin, cells): void {
-      winMessage.text = formatCoins(totalWin);
-      winShown = true;
-      overlay.frame(cells);
+    presentationSurface(): PresentationSurface {
+      return {
+        frame: (cells) => {
+          overlay.frame(cells);
+        },
+        clearFrames: () => {
+          overlay.clear();
+        },
+        setBoxText: (text) => {
+          winMessage.text = text;
+        },
+        holdBalance: (coins) => {
+          bar.holdBalance(coins);
+        },
+      };
     },
 
-    frameCells(cells): void {
-      overlay.frame(cells);
+    setPresentationClock(advance): void {
+      presentationAdvance = advance;
     },
 
-    clearWin(): void {
-      overlay.clear();
-      if (winShown) {
-        winMessage.text = '';
-        winShown = false;
-      }
+    step(deltaMs): void {
+      presentationAdvance?.(deltaMs / motion.timeScale());
+      motion.step(deltaMs);
     },
 
     winOverlay(): WinOverlay {
@@ -761,6 +772,10 @@ export async function createGameScene(
       // the promise. Doing it after `reels.destroy()` would leave one frame in
       // which the listener could run against destroyed textures.
       motion.destroy();
+      // The presentation's listener, beside the motion's and for its reason:
+      // nothing may tick into a scene that is coming apart.
+      app.ticker.remove(presentationTick);
+      presentationAdvance = null;
 
       reels.destroy();
 
