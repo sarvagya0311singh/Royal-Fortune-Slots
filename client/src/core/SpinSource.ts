@@ -5,6 +5,17 @@
 // `SocketSpinSource` implements this same interface, `main.ts` constructs a
 // different class, and every file above this line is untouched.
 //
+// **STEP 22 ADDED A FOURTH METHOD, `balance()`, AND THAT IS A DEPARTURE FROM
+// §7.1's TEXT, made on the owner's ruling.** §7.1 shows three methods. The
+// optimistic debit (step 22) puts a PREDICTION on screen at the press, so a
+// failed spin must ASK the server for the balance (§7.5), and that question is
+// session traffic like the other three: at step 25 it travels on the same socket.
+// Putting it anywhere else would make the socket swap touch two things, which is
+// §7.1's own claim failing. So the interface grew rather than the claim broke.
+// "Nothing here changes" is kept as the promise for step 25 onward; the
+// departure is recorded in docs/decisions.md, and ARCHITECTURE.md was not edited
+// (step 22 does not touch it).
+//
 // ---------------------------------------------------------------------------
 // §7.1, quoted rather than paraphrased, because the shape is the deliverable:
 // ---------------------------------------------------------------------------
@@ -14,6 +25,8 @@
 //     requestSpin(betLevel: number, clientRoundId: string): Promise<SpinResult>
 //     leave(gameId: string): Promise<void>
 //   }
+//
+// (§7.1's three. The fourth, `balance()`, is step 22's — see above.)
 //
 // > "The swap touches exactly one file, because everything above the seam talks
 // > to `SpinSource`, not to a transport. `HttpSpinSource` in part 1,
@@ -82,6 +95,26 @@ export interface SpinSource {
    * thing step 14's idempotency exists to prevent.
    */
   requestSpin(betLevel: number, clientRoundId: string): Promise<SpinResult>;
+
+  /**
+   * Ask the server what this session's balance is. §7.5. STEP 22.
+   *
+   * **THE CLIENT ASKS; IT NEVER REVERTS.** Called when a spin request FAILS,
+   * because by then the top bar is showing a prediction (the balance minus the
+   * bet, put there at the press) and the client cannot tell which failure it is
+   * looking at:
+   *
+   *     request failed → revert to the pre-spin balance   ← a guess, wrong exactly
+   *                                                         when the round DID happen
+   *     request failed → ask the server what the balance is ← never wrong
+   *
+   * One request, one authoritative number. It is NOT §7.6's round-state query
+   * (that asks what a ROUND did, and is step 23's), it is not a retry, and it
+   * names no game: a balance is the session's, not a slot's, which is also why
+   * it takes no argument — whose session it is belongs to the connection, the
+   * same reasoning as `join`.
+   */
+  balance(): Promise<number>;
 
   /**
    * Leave a slot.

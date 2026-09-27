@@ -1,7 +1,9 @@
 // client/src/game/GameScene.ts — the Pixi half of the game screen. Step 06.
 //
 // Today: boots one Application, draws four things — background, reel frame,
-// bottom bar, win box — and the one line of text inside the box. AS OF STEP 08
+// bottom bar, win box — and the one line of text inside the box. AS OF STEP 22
+// it also draws the BET STEPPER (`−`, the value with its `TOTAL BET` caption,
+// `+`), which reports presses and is told what to show. AS OF STEP 08
 // it also builds the game screen's TOP BAR, and AS OF STEP 13 the 3 × 5 GRID OF
 // SYMBOLS. Later: the payline overlay (19) and the win presentation (20), each
 // another display object added in `create` and destroyed in `destroy`.
@@ -61,7 +63,7 @@ import { createApp } from '../core/app';
 import type { BootedApp } from '../core/app';
 import type { Assets } from '../core/assets';
 import { game } from '../core/layout';
-import { createTextFitter } from '../core/money';
+import { createTextFitter, formatCoins } from '../core/money';
 import { bitmapFontFamily, frameTexture, pixiSprite } from '../ui/pixiAssets';
 import { createTopBarPixiView } from '../ui/topbar/TopBarPixiView';
 import type { TopBarPixiView } from '../ui/topbar/TopBarPixiView';
@@ -100,6 +102,30 @@ const IDLE_MESSAGE = 'PRESS SPIN TO PLAY';
  * so 20 is what a string gets when it fits and the ceiling when it does not.
  */
 const IDLE_MESSAGE_SIZE = 20;
+
+/**
+ * The bet stepper's two type sizes — mock.py's `f(FONT_UI,17)` for the value
+ * and `f(FONT_UIM,9)` for `TOTAL BET`. Step 22. Type sizes, so here beside
+ * `IDLE_MESSAGE_SIZE` rather than in `core/layout.ts`, which holds positions.
+ * 17 is the value's FULL size: `fitText` shrinks it inside the box's padding.
+ */
+const BET_VALUE_SIZE = 17;
+const BET_CAPTION_SIZE = 9;
+
+/**
+ * The stepper's ink — mock.py's `fill=(255,236,186)` and `fill=(178,160,212)`,
+ * the same colours the mockup PNG was composed with, as 0xRRGGBB.
+ */
+const INK_BET_VALUE = 0xffecba;
+const INK_BET_CAPTION = 0xb2a0d4;
+
+/**
+ * How a dead `−` or `+` looks. THE SPIN BUTTON'S 0.45, deliberately the same
+ * number (see `setSpinEnabled`): there is no disabled art for either, and two
+ * controls on one bar dimming by two different amounts would be a difference
+ * nobody chose.
+ */
+const DISABLED_ALPHA = 0.45;
 
 /**
  * What the reels need in order to exist, handed in by `GameScreen`.
@@ -195,6 +221,35 @@ export interface GameScene {
 
   /** Which of the two turbo frames the toggle shows. Step 18. */
   setTurbo(on: boolean): void;
+
+  /**
+   * THE BET STEPPER'S VALUE — a coin amount to print in `bar.betValue`. Step 22.
+   *
+   * The scene formats it (§9.5's one formatter, on change) and fits it inside
+   * the brief's "padding 0 20". It is told the NUMBER and never the level: which
+   * index is selected, and what it costs, are the screen's and the server's.
+   */
+  setBetValue(coins: number): void;
+
+  /**
+   * Which of `−` and `+` are live. Step 22. TWO BOOLEANS AND NO STATE — the
+   * screen computes them from §10.3's `bet` column and the ladder's two ends,
+   * exactly as it computes `setSpinEnabled`'s one.
+   */
+  setBetEnabled(minus: boolean, plus: boolean): void;
+
+  /** TEMPORARY DEBUG, step 22: what the stepper shows, measured off its display objects. */
+  betStepper(): {
+    text: string;
+    fontSize: number;
+    width: number;
+    maxWidth: number;
+    tabular: boolean;
+    caption: string;
+    minusLive: boolean;
+    plusLive: boolean;
+    measured: { label: string; x: number; y: number; width: number; height: number }[];
+  };
 
   /**
    * WHAT THE WIN PRESENTATION DRAWS THROUGH. Step 20; replaced step 19's
@@ -343,6 +398,13 @@ export async function createGameScene(
    * `SpinButtonIntents.ts`.
    */
   onTurbo: () => void,
+  /**
+   * `−` (`-1`) or `+` (`+1`) was tapped. Step 22. **A CALLBACK, NOT A LEVEL**, on
+   * `onTurbo`'s argument: the scene reports the press and is told what to show
+   * through `setBetValue` and `setBetEnabled`. It never holds the level, and it
+   * never sees the ladder.
+   */
+  onBet: (delta: -1 | 1) => void,
 ): Promise<GameScene> {
   const booted: BootedApp = await createApp(host);
   const { app } = booted;
@@ -575,6 +637,82 @@ export async function createGameScene(
   borrow(shell, 'bar.spin.idle');
 
   // ---------------------------------------------------------------------
+  // THE BET STEPPER — design brief §1.5 item 2. Step 22.
+  //
+  // `[− 44×46] [ value, padding 0 20 ] [+ 44×46]`, three shell-atlas sprites at
+  // `core/layout.ts`'s mock.py positions. REAL ART, like the spin button and
+  // the turbo toggle; the `−` and `+` glyphs are baked into their frames.
+  //
+  // `TOTAL BET` IS LIVE TEXT, because it is NOT in the art — step 22's report
+  // cropped `bar.betValue` and found an empty inset box. So both lines on it
+  // are `BitmapText`: the value in the bold family (the manifest's "numbers,
+  // labels, every counter"), the caption in the medium one, as the mockup set
+  // them. The caption never changes; the value is formatted and FITTED on
+  // change, to the box's manifest width less the brief's padding at each end —
+  // `fitText`, which step 21 built and left with nothing to apply to.
+  //
+  // `−` AND `+` ARE PLAIN TAPS (`pointertap`), on the turbo toggle's argument:
+  // no hold, no second meaning, nothing to measure. The screen decides whether
+  // a tap may change the level; a dead button also has `eventMode 'none'`, so a
+  // tap on it never reaches the screen at all.
+  const betMinus = await pixiSprite(shell, 'bar.betMinus', game.betMinus);
+  betMinus.label = 'bar.betMinus';
+  betMinus.eventMode = 'static';
+  betMinus.cursor = 'pointer';
+  betMinus.on('pointertap', () => {
+    onBet(-1);
+  });
+  root.addChild(betMinus);
+
+  const betBox = await pixiSprite(shell, 'bar.betValue', game.betValue);
+  betBox.label = 'bar.betValue';
+  root.addChild(betBox);
+
+  const betPlus = await pixiSprite(shell, 'bar.betPlus', game.betPlus);
+  betPlus.label = 'bar.betPlus';
+  betPlus.eventMode = 'static';
+  betPlus.cursor = 'pointer';
+  betPlus.on('pointertap', () => {
+    onBet(1);
+  });
+  root.addChild(betPlus);
+
+  const [betBold, betMedium] = await Promise.all([bitmapFontFamily(shell, 700), bitmapFontFamily(shell, 500)]);
+  const betValueText = new BitmapText({
+    text: '',
+    style: { fontFamily: betBold, fontSize: BET_VALUE_SIZE, fill: INK_BET_VALUE },
+  });
+  betValueText.label = 'bar.betValue.text';
+  betValueText.anchor.set(0.5, 0.5);
+  betValueText.position.set(game.betValueText.x, game.betValueText.y);
+  root.addChild(betValueText);
+
+  const betCaption = new BitmapText({
+    text: 'TOTAL BET',
+    style: { fontFamily: betMedium, fontSize: BET_CAPTION_SIZE, fill: INK_BET_CAPTION },
+  });
+  betCaption.label = 'bar.betValue.caption';
+  betCaption.anchor.set(0.5, 0.5);
+  betCaption.position.set(game.betCaption.x, game.betCaption.y);
+  root.addChild(betCaption);
+
+  // The fitter: the win box's recipe exactly — an off-stage ruler in the text's
+  // own family, cached by string shape — against the brief's padding.
+  const betRoom = betBox.width - 2 * game.betValueTextInset;
+  const betRuler = new BitmapText({ text: '', style: { fontFamily: betBold, fontSize: BET_VALUE_SIZE } });
+  const betFitter = createTextFitter(betRoom, BET_VALUE_SIZE, (text, size) => {
+    betRuler.text = text;
+    betRuler.style.fontSize = size;
+    return betRuler.width;
+  });
+
+  const setLive = (button: Sprite, live: boolean): void => {
+    button.eventMode = live ? 'static' : 'none';
+    button.cursor = live ? 'pointer' : 'default';
+    button.alpha = live ? 1 : DISABLED_ALPHA;
+  };
+
+  // ---------------------------------------------------------------------
   // THE TOP BAR (§6.3). A SIBLING OF `root`, NOT A CHILD, and that is the one
   // structural decision in this block.
   //
@@ -663,6 +801,37 @@ export async function createGameScene(
 
     setTurbo(on): void {
       turboToggle.texture = on ? turboFaces.on : turboFaces.off;
+    },
+
+    setBetValue(coins): void {
+      const text = formatCoins(coins);
+      if (text === betValueText.text) return;
+      betValueText.text = text;
+      const size = betFitter.fit(text);
+      if (size !== betValueText.style.fontSize) betValueText.style.fontSize = size;
+    },
+
+    setBetEnabled(minus, plus): void {
+      setLive(betMinus, minus);
+      setLive(betPlus, plus);
+    },
+
+    betStepper() {
+      const measured = [betMinus, betBox, betPlus, betValueText, betCaption].map((node) => {
+        const b = node.getBounds();
+        return { label: node.label, x: round2(b.x), y: round2(b.y), width: round2(b.width), height: round2(b.height) };
+      });
+      return {
+        text: betValueText.text,
+        fontSize: betValueText.style.fontSize,
+        width: round2(betValueText.width),
+        maxWidth: betRoom,
+        tabular: betFitter.tabular,
+        caption: betCaption.text,
+        minusLive: betMinus.eventMode === 'static',
+        plusLive: betPlus.eventMode === 'static',
+        measured,
+      };
     },
 
     presentationSurface(): PresentationSurface {
@@ -830,8 +999,10 @@ export async function createGameScene(
       // nothing may tick into a scene that is coming apart.
       app.ticker.remove(presentationTick);
       presentationAdvance = null;
-      // Step 21's off-stage ruler; `root`'s sweep never reaches it.
+      // Step 21's off-stage ruler; `root`'s sweep never reaches it. Step 22's
+      // stepper ruler beside it, for the same reason.
       winRuler.destroy();
+      betRuler.destroy();
 
       reels.destroy();
 

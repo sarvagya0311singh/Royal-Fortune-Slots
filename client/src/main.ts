@@ -244,12 +244,22 @@ const resolve: ResolveScreen = (path, navigate) => {
     gameId,
     assets,
     controller,
+    // THE AUTHORITY. Every server balance the screen receives goes here.
     (coins) => {
       model.balance = coins;
     },
     // The seam, handed in. `GameScreen` is typed against `SpinSource` and
     // cannot name a URL — see `core/SpinSource.ts`.
     spinSource,
+    // THE PREDICTION (step 22, §7.5). The press's optimistic debit, handed out
+    // for the reason the authority above is: the screen cannot reach the model.
+    // Two callbacks rather than one taking a flag, so that "this number is a
+    // guess" and "this number is the server's" are two different lines of code
+    // with two different names, and the one that computes money — `predictDebit`
+    // subtracts — is visibly not the one every server message goes through.
+    (bet) => {
+      model.predictDebit(bet);
+    },
   );
 };
 

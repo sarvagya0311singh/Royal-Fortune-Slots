@@ -12,13 +12,37 @@
 // change in here, the split was drawn in the wrong place.
 //
 // It knows nothing about pixels, CSS, Pixi, or what a top bar looks like.
+//
+// STEP 22 GAVE THE BALANCE A SECOND, TEMPORARY VALUE: THE PREDICTION. §7.5 —
+// "the balance in the top bar drops by the bet IMMEDIATELY, before any server
+// has been heard from … but the number the client shows is a PREDICTION, not a
+// decision. Every server message overwrites it wholesale." So there are two
+// fields and they are never confused:
+//
+//   #balance     the AUTHORITY. Only ever a number a server sent. `balance` reads
+//                it and every server message writes it (see `main.ts`).
+//   #prediction  a GUESS, computed ONCE, for display, by `predictDebit` on the
+//                press. Any write of `balance` destroys it — including a write
+//                of the SAME number, which is the case that matters: a spin that
+//                never reached the server returns the old balance, and the guess
+//                must still go.
+//
+// The views are handed the number to SHOW (`state.balance`: the guess while one
+// stands, the authority otherwise). Nothing reads the guess back as money.
 
 /** Which screen is showing. The router owns this from step 05. */
 export type Route = 'lobby' | 'game';
 
 /** A snapshot handed to a view. Everything a view needs, nothing it doesn't. */
 export interface TopBarState {
+  /**
+   * THE NUMBER TO SHOW — since step 22 not always the server's. While a spin's
+   * debit is predicted and unanswered this is the prediction; otherwise it is
+   * the last server balance. A view renders it and never does sums with it.
+   */
   readonly balance: number;
+  /** True while `balance` above is the client's prediction, not a server number. Step 22. */
+  readonly predicted: boolean;
   readonly level: number;
   readonly xp: number;
   readonly xpToNext: number;
@@ -37,6 +61,8 @@ export class TopBarModel {
   #xp = 1_320;
   #xpToNext = 2_000;
   #route: Route = 'lobby';
+  /** Step 22's guess. `null` whenever the last word was the server's. See the header. */
+  #prediction: number | null = null;
 
   readonly #listeners = new Set<TopBarListener>();
 
@@ -49,6 +75,7 @@ export class TopBarModel {
   // agree stop agreeing — and a later "1,320 / 2,000 XP" readout then needs no
   // model change at all.
 
+  /** THE AUTHORITY — the last number a server sent. Never the prediction. */
   get balance(): number {
     return this.#balance;
   }
@@ -69,9 +96,50 @@ export class TopBarModel {
           'Coins are whole integers (ARCHITECTURE §9.1).',
       );
     }
-    if (value === this.#balance) return;
+    // ── THE AUTHORITY REPLACING THE PREDICTION (step 22) ─────────────────────
+    // Every server number lands here, and it overwrites the guess WHOLESALE:
+    // the prediction is dropped whatever it was and whatever this number is.
+    // The early return is kept only for the case where nothing on screen would
+    // change — no guess standing AND the same number — so a server message that
+    // merely equals the prediction (§12.2's invisible reconciliation) still
+    // clears it, and one that equals the OLD balance (a spin that never
+    // happened) still puts the old balance back on screen.
+    const hadPrediction = this.#prediction !== null;
+    this.#prediction = null;
+    if (value === this.#balance && !hadPrediction) return;
     this.#balance = value;
     this.#emit();
+  }
+
+  /**
+   * THE PREDICTION — §7.5's optimistic debit, on the press. Step 22.
+   *
+   * The last server balance minus the bet, computed ONCE and SHOWN, never kept
+   * as money: it is not written to `#balance`, nothing reads it back to compute
+   * anything, and the next write of `balance` — the spin's `balanceAfterBet`, or
+   * the answer to the ask after a failure — destroys it. It is built on the
+   * AUTHORITY, not on a previous guess, so a guess can never be built on a guess.
+   *
+   * `bet` is coins from the config's own ladder (`betLevels[level]`), which the
+   * stepper already shows; the client never decides what a level costs, it only
+   * repeats what the server's ladder said.
+   */
+  predictDebit(bet: number): void {
+    if (!Number.isInteger(bet) || bet <= 0) {
+      throw new Error(
+        `TopBarModel.predictDebit: a bet is a positive whole number of coins, got ${String(bet)}.`,
+      );
+    }
+    // ↓ THE PREDICTION. The only subtraction of money in the client, and it
+    //   produces a number to DISPLAY. `set balance` above is the authority that
+    //   replaces it.
+    this.#prediction = this.#balance - bet;
+    this.#emit();
+  }
+
+  /** The standing guess, or `null`. Read by the debug handles; never by money. */
+  get prediction(): number | null {
+    return this.#prediction;
   }
 
   get level(): number {
@@ -129,7 +197,9 @@ export class TopBarModel {
   /** An immutable snapshot for a view to render. */
   get state(): TopBarState {
     return {
-      balance: this.#balance,
+      // What to SHOW: the guess while one stands, the server's number otherwise.
+      balance: this.#prediction ?? this.#balance,
+      predicted: this.#prediction !== null,
       level: this.#level,
       xp: this.#xp,
       xpToNext: this.#xpToNext,

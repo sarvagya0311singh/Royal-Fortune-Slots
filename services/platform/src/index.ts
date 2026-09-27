@@ -2,10 +2,11 @@
 // (ARCHITECTURE §5.1). Sessions, the catalog, the wallet, and later the round
 // records all live behind here.
 //
-// Today: five routes — `POST /session/open`, `GET /games`, `GET
-// /slot/:gameId/config` (step 12, the first route that PROXIES), and step 14's
+// Today: six routes — `POST /session/open`, `GET /games`, `GET
+// /slot/:gameId/config` (step 12, the first route that PROXIES), step 14's
 // two: `POST /slot/:gameId/spin`, which settles a round, and `GET
-// /round?clientRoundId=`, which reports one. Later: the WebSocket, the heartbeat
+// /round?clientRoundId=`, which reports one — and step 22's `GET /balance`,
+// which reads the wallet (§7.5's "ask, never revert"). Later: the WebSocket, the heartbeat
 // and the idle timer (part 2, §7.2), and a database behind the same Repository
 // interfaces (step 28).
 //
@@ -65,6 +66,7 @@ import { proxySlotConfig, SESSION_HEADER } from './slot/configProxy.js';
 import { queryRound } from './slot/roundQuery.js';
 import { settleSpin } from './slot/spinProxy.js';
 import { createStorage } from './storage/index.js';
+import { queryBalance } from './wallet/balanceQuery.js';
 
 // The interface, not the class. See storage/index.ts — nothing in this file
 // can name the in-memory implementation, which is what makes step 28 a
@@ -249,6 +251,17 @@ const server = createServer((request, response) => {
     return;
   }
 
+  // THE BALANCE — `GET /balance` (step 22). §7.5's question with no round in
+  // it: the client asks this after a FAILED spin, because the optimistic debit
+  // has already put an unconfirmed number on screen. Why it is not the round
+  // query above is in `wallet/balanceQuery.ts`. A GET carrying the session
+  // header is preflighted like the config route, and `applyCors` already names
+  // the header, so it costs no CORS change.
+  if (request.method === 'GET' && path === '/balance') {
+    void serveBalance(response, sessionOf(request));
+    return;
+  }
+
   // THE SPIN — `POST /slot/:gameId/spin` (step 14). Same path shape as the
   // config route and for the same reason: the slot service answers this exact
   // path, so the only "rewriting" the proxy does is prepending an origin.
@@ -295,6 +308,7 @@ const server = createServer((request, response) => {
       'GET /slot/:gameId/config',
       'POST /slot/:gameId/spin',
       'GET /round?clientRoundId=',
+      'GET /balance',
     ],
   });
 });
@@ -397,6 +411,17 @@ async function serveRoundState(
   } catch (error) {
     console.error('[platform] /round failed:', error);
     sendJson(response, 500, { error: 'could not read that round' });
+  }
+}
+
+/** Answer `GET /balance`. §7.5's ask. Same four-line shape as its neighbours. */
+async function serveBalance(response: ServerResponse, sessionId: string | null): Promise<void> {
+  try {
+    const result = await queryBalance({ sessionId }, storage);
+    sendJson(response, result.status, result.body);
+  } catch (error) {
+    console.error('[platform] /balance failed:', error);
+    sendJson(response, 500, { error: 'could not read that balance' });
   }
 }
 

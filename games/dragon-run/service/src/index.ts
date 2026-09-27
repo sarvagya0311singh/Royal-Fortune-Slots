@@ -66,7 +66,12 @@ import { gateOrExit } from './gate.js';
 gateOrExit();
 
 const { handle } = await import('./handler.js');
-const { LOADED_SUMMARY } = await import('./math.js');
+// STEP 22: `CEILING_SUMMARY` beside it. §9.3's assertion itself RUNS when
+// `math.ts` is first evaluated — by the `handler.js` import on the line above,
+// which imports it — so a failing one rejects that import and the process exits
+// before `listen`: §9.3's "fails the service at startup", immediately after
+// `gateOrExit`. The summary is only what the banner prints when it passed.
+const { CEILING_SUMMARY, LOADED_SUMMARY } = await import('./math.js');
 
 /**
  * Write a handler response to a socket.
@@ -203,6 +208,7 @@ server.on('error', explainListenFailure);
 server.listen(PORT, () => {
   console.log(`[slot:${GAME_ID}] listening on http://localhost:${String(PORT)}`);
   console.log(`[slot:${GAME_ID}] ${LOADED_SUMMARY}`);
+  console.log(`[slot:${GAME_ID}] ${CEILING_SUMMARY}`);
   console.log(`[slot:${GAME_ID}] GET /slot/${GAME_ID}/config`);
   console.log(`[slot:${GAME_ID}] POST /slot/${GAME_ID}/spin`);
   // THE BANNER SHOUTS WHEN THE GATE IS OPEN. The failure §8.7's gate guards

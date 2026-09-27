@@ -5,9 +5,10 @@
 // game shell draws (step 06), and — as of step 07 — EVERY REMAINING RECTANGLE
 // FROM DESIGN BRIEF §3: the game screen's middle region, the reserved jackpot
 // strip, the grid area inside the reel frame, the symbol cell, and the five
-// column centres and three row centres. Later: §1.5's bottom-bar controls (the
-// bet stepper, the spin button, the turbo toggle) when the step that builds
-// them arrives — those are §1.5, not §3, and §3 is now complete.
+// column centres and three row centres. §1.5's bottom-bar controls arrive with
+// the step that builds each: the spin button (15), the turbo toggle (18) and
+// the bet stepper (22) are here; the info button is not built yet. Those are
+// §1.5, not §3, and §3 is complete.
 //
 // NOTHING IN THIS FILE SCALES ANYTHING, AND THAT IS STILL TRUE AT STEP 07.
 // Scale-to-fit and the letterbox live in `core/stageFit.ts`, which imports
@@ -774,6 +775,81 @@ export const game = {
     x: 860,
     y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2,
   },
+
+  /**
+   * THE BET STEPPER — design brief §1.5 item 2, `[− 44×46] [ value, padding 0
+   * 20 ] [+ 44×46]`, "value shown with a `TOTAL BET` caption". Arrived at step
+   * 22. Three sprites and two lines of live text.
+   *
+   * X IS A DESIGN NUMBER, AND ITS PROVENANCE IS `tools/assetgen/mock.py`'s
+   * `game_screen()`, exactly as `spinButton`'s 1030 and `turboToggle`'s 860:
+   *
+   *     blit(c,S['bar.betMinus'],94,cy); blit(c,S['bar.betValue'],186,cy); blit(c,S['bar.betPlus'],278,cy)
+   *     d.text((186,cy-6),"20,000",font=f(FONT_UI,17),…)
+   *     d.text((186,cy+13),"TOTAL BET",font=f(FONT_UIM,9),…)
+   *
+   * §1.5 gives the stepper's ORDER, its height and its padding, not its x, so
+   * the mockup is the only place a horizontal position exists. The three
+   * centres tile with no gap at all: 94 + 22 = 116 = 186 − 70, and 186 + 70 =
+   * 256 = 278 − 22 — the pieces butt edge to edge, which is §1.5's bracket
+   * notation drawn literally.
+   *
+   * Y IS DERIVED — the bar's centre line, the same expression as `spinButton`
+   * and `turboToggle`, repeated rather than referenced for their reason.
+   *
+   * LIKE EVERY POSITION IN THIS FILE, THESE ARE THE ASSETS' OWN ANCHOR POINTS.
+   * All three are anchored [0.5, 0.5] in the manifest, so these are centres and
+   * neither 44 × 46 nor 140 × 46 appears here.
+   *
+   * THEY ARE DELIBERATELY NOT IN `gameRegions.ts`, for `spinButton`'s reason:
+   * that list is the RESERVED-space audit, and this space is now FILLED. The
+   * game screen still declares TWENTY-ONE regions.
+   */
+  betMinus: {
+    x: 94,
+    y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2,
+  },
+  betValue: {
+    x: 186,
+    y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2,
+  },
+  betPlus: {
+    x: 278,
+    y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2,
+  },
+
+  /**
+   * The two lines of text on `bar.betValue`, at mock.py's `cy − 6` and `cy + 13`
+   * (the value, 17 px, and `TOTAL BET`, 9 px — the sizes live in `GameScene`,
+   * beside `IDLE_MESSAGE_SIZE`, because this file holds positions).
+   *
+   * **`TOTAL BET` IS LIVE TEXT BECAUSE IT IS NOT IN THE ART.** Step 22's report
+   * cropped `bar.betValue` out of the @2x shell atlas: it is an empty inset box,
+   * one colour per row across its middle, no glyphs — `ui.py:138`'s
+   * `inset_box`. mock.py draws the caption with `d.text` for the same reason.
+   * Contrast `bar.spin.*`, whose manifest note is "label baked in".
+   *
+   * Offsets from the centre line, written once each; the centre line itself is
+   * the same derived expression again.
+   */
+  betValueText: {
+    x: 186,
+    y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2 - 6,
+  },
+  betCaption: {
+    x: 186,
+    y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2 + 13,
+  },
+
+  /**
+   * How far the bet value keeps from each end of its box — design brief §1.5
+   * item 2's own "padding 0 20", and the number step 21 BORROWED for
+   * `winBoxTextInset`. Here it is not borrowed: this is the box the brief wrote
+   * it for. Room = `bar.betValue`'s manifest width − 2 × 20 = 100 today.
+   *
+   * A PADDING, NOT A SIZE, like `winBoxTextInset`: the 140 stays in the manifest.
+   */
+  betValueTextInset: 20,
 
   // -------------------------------------------------------------------------
   // EVERYTHING BELOW ARRIVED AT STEP 07, AND NOTHING DRAWS ANY OF IT.

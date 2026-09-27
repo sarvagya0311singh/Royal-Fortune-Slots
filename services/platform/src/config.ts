@@ -1,8 +1,12 @@
 // services/platform/src/config.ts — the service's few tunable numbers.
 //
 // Today: the port, the starting bankroll, and which browser origins may call
-// in. Later: the heartbeat and idle-timeout intervals (§7.2) at step 26, and
-// the §9.3 ceiling assertion at step 22.
+// in. Later: the heartbeat and idle-timeout intervals (§7.2) at step 26.
+//
+// (Until step 22 this header also promised "the §9.3 ceiling assertion at step
+// 22". It was never going to live here: §9.3 computes it from `paytable.json`
+// and `betLevels.json`, and this process cannot open `games/` — the tier rule.
+// It lives in the slot service's `math.ts`, beside the files it reads.)
 //
 // It is a file rather than three literals scattered through `index.ts` for the
 // same reason `core/layout.ts` exists on the client: a number you have to go

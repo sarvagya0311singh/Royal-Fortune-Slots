@@ -4,8 +4,9 @@
 // (`SessionOpenResponse`, `GamesListResponse`), step 10's `LineWinEvent`, step
 // 11's `SlotDefinition`/`SlotConfig` (§12.1), and step 14's five spin shapes —
 // `SpinRequest`, `SlotSpinRequest`, `SlotSpinOutcome`, `SpinResult` (§12.2) and
-// `RoundStateResponse` (§7.6). Later: the event UNION at §12.4 once a second
-// event type exists, and the JSON schemas that validate all of them.
+// `RoundStateResponse` (§7.6), and step 22's `BalanceResponse` (§7.5).
+// Later: the event UNION at §12.4 once a second event type exists, and the JSON
+// schemas that validate all of them.
 //
 // It exists as its own package rather than as a folder in either side because
 // it is the one thing BOTH the client and the services import. A copy in each
@@ -606,3 +607,34 @@ export interface RoundStateUnknown {
 
 /** §7.6's answer. Discriminated on `state`, so a client cannot read a field a state does not have. */
 export type RoundStateResponse = RoundStateSettled | RoundStateOpen | RoundStateUnknown;
+
+// ---------------------------------------------------------------------------
+// `BalanceResponse` — platform → browser, `GET /balance` (step 22)
+// ---------------------------------------------------------------------------
+//
+// ```ts
+// { schemaVersion: 1, balance: 49980000 }
+// ```
+//
+// §7.5's question, and ONLY that question: *what is this session's balance?*
+// The client asks it when a spin request fails, because by then it has already
+// shown a PREDICTION (the balance minus the bet, on the press) and a failed
+// request leaves it showing a number nobody has confirmed. "Revert to the
+// pre-spin balance" is a guess that is wrong exactly when the round DID happen
+// and only the reply was lost; asking is never wrong.
+//
+// **IT IS NOT `RoundStateResponse`, and the difference is the point.** That one
+// answers what a ROUND did (§7.6, step 23's recovery) and needs a round id to
+// ask. This one names no round: it is the wallet, read. It did not exist before
+// step 22 because nothing had ever needed to ask — until the optimistic debit,
+// a failed spin left the displayed balance untouched and therefore right.
+//
+// The field is named `balance` for the reason `SessionOpenResponse`'s is: it is
+// the same number, the server's, and the client performs no arithmetic on it.
+
+export interface BalanceResponse {
+  /** See `SessionOpenResponse.schemaVersion` for why this is `number`. */
+  readonly schemaVersion: number;
+  /** Whole coins (§9.1). The wallet as it stands at the moment of asking. */
+  readonly balance: number;
+}

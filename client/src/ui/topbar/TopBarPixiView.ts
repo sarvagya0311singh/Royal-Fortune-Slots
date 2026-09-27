@@ -6,8 +6,8 @@
 // `core/layout.ts` positions and the same manifest ids, and re-renders the same
 // four that can change. Since step 21 the balance is a COUNTER: it rolls toward
 // the model's number (§9.6) with a flash on the pill, and its type is fitted to
-// its box (§9.5). Later: unchanged in shape; step 22's optimistic debit arrives
-// as one more model change and this file animates it like any other.
+// its box (§9.5). Step 22's optimistic debit arrived as one more model change
+// and this file animates it like any other — its only step-22 edit is a comment.
 //
 // IT IMPORTS PIXI, WHICH IS THE WHOLE OF ITS PLACEMENT PROBLEM. It is reachable
 // from exactly one place — `game/GameScene.ts`, which is itself reachable only
@@ -343,10 +343,17 @@ export async function createTopBarPixiView(
 
   return {
     render(state: TopBarState): void {
-      // THE BALANCE: a new SERVER number becomes the counter's target. Up is a
+      // THE BALANCE: a new number TO SHOW becomes the counter's target. Up is a
       // credit (500 ms, the glow), down is a debit (250 ms, the pop) — §9.6's
-      // two rollups, told apart by direction alone, because a model that only
-      // holds server numbers is all this view is ever given.
+      // two rollups, told apart by direction alone.
+      //
+      // STEP 22: that number is sometimes the model's PREDICTION (the press's
+      // optimistic debit) rather than a server balance — see `TopBarModel`.
+      // THIS FILE DID NOT CHANGE FOR IT, which is what the header promised: the
+      // debit's count-down and pop now fire on the press because that is when
+      // the shown number first drops, and the server's `balanceAfterBet` at
+      // `EVALUATING` arrives equal to the target already here, so this branch
+      // is not taken and the reconciliation is invisible (§12.2).
       if (counter === null) {
         counter = createCounter(state.balance, showBalance);
       } else if (state.balance !== counter.target()) {

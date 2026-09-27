@@ -8,6 +8,14 @@
 // state machine; every one of those is another thing started in `mount` and
 // revoked in `teardown`, and the router never learns about any of them.
 //
+// STEP 22 ADDED THE BET LEVEL AND THE TWO BALANCE LINES §7.5 IS ABOUT. The
+// level is an INDEX into the config's `betLevels`, one per entry, starting at
+// `defaultLevel` — it does not persist (no profile until step 29), exactly as
+// turbo does not. The press now PREDICTS the debit (`#onPredictedDebit`, the
+// guess) before any server is heard from, and every server number still goes
+// through `#onServerBalance` (the authority) and replaces it. A failed request
+// ASKS the server for the balance (`#askBalance`) and never reverts.
+//
 // STEP 13 ADDED NO LOAD AND NO LIFETIME. The symbols atlas rides along inside
 // the asset pack this screen already fetched (`core/assets.ts`'s `loadGamePack`
 // now asks for one atlas instead of none), and the reels are owned by
@@ -170,7 +178,32 @@ declare global {
      * GAP between them is the measurement: fetches minus models is how many
      * entries were abandoned mid-load.
      */
-    slotStats: () => SlotModelStats & { readonly configs: number; readonly spins: number; readonly formatCoinsCalls: number; readonly fitTextCalls: number };
+    slotStats: () => SlotModelStats & { readonly configs: number; readonly spins: number; readonly balanceAsks: number; readonly formatCoinsCalls: number; readonly fitTextCalls: number };
+    /**
+     * TEMPORARY DEBUG HANDLE — the bet stepper, or null when no game is up.
+     * Step 22.
+     *
+     * `step(±1)` goes through EXACTLY the function a tap on `−` / `+` goes
+     * through, including `enablementFor`'s verdict, so the console cannot move
+     * the level when the button could not — a debug affordance that could would
+     * be measuring a different program (step 15's rule for `window.spin.press`).
+     */
+    bet: {
+      /** The selected INDEX into the ladder. */
+      level: () => number;
+      /** The ladder, as the config delivered it. */
+      ladder: () => readonly number[];
+      /** What the selected level costs, read off the ladder. */
+      coins: () => number;
+      /** Tap `−` (-1) or `+` (+1). `true` if the level moved. */
+      step: (delta: -1 | 1) => boolean;
+      /** The bet taken at the last press: the index sent and the coins predicted. */
+      pressed: () => { level: number; coins: number } | null;
+      /** The last §7.5 ask: what came back, or why it did not. */
+      lastAsk: () => { balance: number | null; error: string | null } | null;
+      /** What the stepper shows, measured off its display objects. */
+      view: () => ReturnType<GameScene['betStepper']>;
+    } | null;
     /**
      * TEMPORARY DEBUG HANDLE — the last spin, or null.
      *
@@ -238,10 +271,7 @@ declare global {
        * §10.3's expression ANDed with §10.1.1's `wantsStop`, for any state and
        * either flag, with no spin running. Two inputs as of step 18.
        */
-      enablementFor: (state: SpinState, wantsStop: boolean) => {
-        spin: boolean;
-        bet: boolean;
-      };
+      enablementFor: (state: SpinState, wantsStop: boolean, betLevel?: number) => Enablement;
       states: readonly SpinState[];
       events: readonly SpinEvent[];
       transitionCount: number;
@@ -302,8 +332,8 @@ declare global {
       /** §10.4's table, for any (gesture, state), without driving anything. */
       intentFor: (gesture: Gesture, state: SpinState) => Intent;
       table: typeof SPIN_BUTTON_INTENTS;
-      /** §10.3 AND NOT wantsStop, for any (state, wantsStop). */
-      enablementFor: (state: SpinState, wantsStop: boolean) => { spin: boolean; bet: boolean };
+      /** §10.3 AND NOT wantsStop, for any (state, wantsStop), plus the ladder's two ends (step 22). */
+      enablementFor: (state: SpinState, wantsStop: boolean, betLevel?: number) => Enablement;
       /** Which baked label the pill would show in that state. */
       faceFor: (state: SpinState) => SpinFace;
       turbo: () => boolean;
@@ -389,6 +419,7 @@ window.motion = null;
 window.fsm = null;
 window.controls = null;
 window.win = null;
+window.bet = null;
 // `window.game` JOINED THEM AT STEP 15, and its absence was a real gap rather
 // than a tidiness one. Step 12 recorded the rule when it fixed `slot` and
 // `reels` — "`undefined` would make 'no game has ever been entered' and 'the
@@ -400,6 +431,21 @@ window.win = null;
 // platform was down and got a stale-looking answer from a handle that had
 // simply never been initialised.
 window.game = null;
+
+/**
+ * What every control on the bar may do right now. §10.3's two columns, plus —
+ * since step 22 — the bet column split into its two buttons at the ladder's two
+ * ends. ONE shape, returned by ONE function (`enablementFor` in `#boot`).
+ */
+export interface Enablement {
+  readonly spin: boolean;
+  /** §10.3's `bet` column: `IDLE` or `PRESENTING`, and not `wantsStop`. */
+  readonly bet: boolean;
+  /** `bet`, and not already at level 0. */
+  readonly betMinus: boolean;
+  /** `bet`, and not already at the top of the ladder. */
+  readonly betPlus: boolean;
+}
 
 /**
  * The five stops the screen opens on, until something rolls them.
@@ -578,6 +624,24 @@ export class GameScreen implements Screen {
   #lastError: string | null = null;
 
   /**
+   * The bet taken at the last press — the index sent and the coins predicted.
+   * Step 22, for the debug handle; nothing renders from it. It is how test G
+   * reads "the bet charged is the one at the press" from the client's side.
+   */
+  #pressedBet: { level: number; coins: number } | null = null;
+
+  /** The last §7.5 ask and what it returned. Step 22, debug only. */
+  #lastAsk: { balance: number | null; error: string | null } | null = null;
+
+  /**
+   * Where the press's PREDICTION goes. §7.5, step 22, and one line in `main.ts`
+   * — `TopBarModel.predictDebit`. Handed in beside `#onServerBalance` rather
+   * than merged with it, so the guess and the authority are two names: this one
+   * is called once per press with a bet; that one with every server balance.
+   */
+  readonly #onPredictedDebit: (bet: number) => void;
+
+  /**
    * What the last result's events said, read by `payloadEvents.readWins` when
    * the machine entered `EVALUATING`. Step 19. Read again on entering
    * `PRESENTING`; cleared on the next press.
@@ -598,12 +662,14 @@ export class GameScreen implements Screen {
     topBar: TopBarViewHost,
     onServerBalance: (coins: number) => void,
     spins: SpinSource,
+    onPredictedDebit: (bet: number) => void,
   ) {
     this.#gameId = gameId;
     this.#shell = shell;
     this.#topBar = topBar;
     this.#onServerBalance = onServerBalance;
     this.#spins = spins;
+    this.#onPredictedDebit = onPredictedDebit;
   }
 
   /**
@@ -805,6 +871,32 @@ export class GameScreen implements Screen {
        */
       let intents: SpinButtonRecogniser | null = null;
 
+      // ─────────────────────────────────────────────────────────────────
+      // THE BET LEVEL. Step 22.
+      //
+      // AN INDEX INTO `config.betLevels`, NEVER A COIN AMOUNT CARRIED AROUND.
+      // The request sends the index (§9.4: the server decides what it costs);
+      // the coins are read off the ladder only where something must SHOW them —
+      // the stepper's value, and the press's prediction — and they are the
+      // ladder the server itself delivered, not a price the client decided.
+      //
+      // STARTS AT `defaultLevel` (2 → 20,000, what every test since step 14
+      // has spent) ON EVERY ENTRY, AND DOES NOT PERSIST. There is no profile
+      // until step 29, so remembering it is not this step's — turbo's ruling
+      // at step 18, for turbo's reason. And it CANNOT be carried across entries
+      // safely even in memory: the ladder is fetched fresh on every entry
+      // (§6.6), so an index kept from the last visit could name a different
+      // price on an edited ladder, or no price at all on a shorter one.
+      //
+      // `let` beside `turbo`, for the same reason: one mutable fact on this
+      // screen, read at the moment it matters.
+      // ─────────────────────────────────────────────────────────────────
+      const ladder = config.betLevels;
+      let betLevel = config.defaultLevel;
+      // Declared here and assigned below, like `autoplay`: the scene's `−` / `+`
+      // callback closes over it, and the scene is built before enablement is.
+      let stepBet: ((delta: -1 | 1) => boolean) | null = null;
+
       const scene = await module.createGameScene(
         host,
         this.#shell,
@@ -854,6 +946,11 @@ export class GameScreen implements Screen {
           turbo = !turbo;
           scene.setTurbo(turbo);
           scene.motion().timeScale(turbo ? timing.timeScale.turbo : timing.timeScale.normal);
+        },
+        // THE BET STEPPER's `−` / `+`. The scene reports which; `stepBet`
+        // decides whether it may, through `enablementFor`, and moves the index.
+        (delta) => {
+          stepBet?.(delta);
         },
       );
       if (this.#host !== host) {
@@ -935,11 +1032,26 @@ export class GameScreen implements Screen {
       // arrived. It has: a tap in `SPINNING` is now `STOP_PRESSED`, and the
       // button disables itself the moment it is used.
       // ─────────────────────────────────────────────────────────────────
+      // ─────────────────────────────────────────────────────────────────
+      // STEP 22: THE `bet` COLUMN IS APPLIED NOW, AND IT IS STILL THIS FUNCTION.
+      //
+      // The stepper exists, so §10.3's `bet` is no longer "computed and not
+      // applied" (the note above is history). It is split into its two buttons
+      // by the ladder's two ends — `−` dead at level 0, `+` dead at the top —
+      // and the split lives HERE, in the one function every caller asks, so a
+      // tap, the console and the table all get the same answer. There is no
+      // second guard in the tap handler: `stepBet` asks this and does what it
+      // says. `betLevel` defaults to the selected level so step 17's and 18's
+      // two-argument tabulations still read the same `spin` and `bet` columns.
+      // ─────────────────────────────────────────────────────────────────
       const enablementFor = (
         state: SpinState,
         wantsStop: boolean,
-      ): { spin: boolean; bet: boolean } => ({
-        spin:
+        level: number = betLevel,
+      ): Enablement => {
+        const bet = (state === 'IDLE' || state === 'PRESENTING') && !wantsStop;
+        return {
+          spin:
           (state === 'IDLE' ||
             state === 'SPINNING' ||
             // AMENDED 2026-09-25, AND THIS CLAUSE IS THE WHOLE AMENDMENT.
@@ -955,12 +1067,15 @@ export class GameScreen implements Screen {
             state === 'STOPPING' ||
             state === 'PRESENTING') &&
           !wantsStop,
-        // `bet` IS UNCHANGED. §10.3 enables it in `IDLE` and `PRESENTING` only,
-        // and the amendment did not touch that half — a bet stepper live while
-        // the reels are landing would be a bet changed after the money was
-        // spent. Step 22 builds the stepper; this stays as §10.3 writes it.
-        bet: (state === 'IDLE' || state === 'PRESENTING') && !wantsStop,
-      });
+          // `bet` IS UNCHANGED. §10.3 enables it in `IDLE` and `PRESENTING` only,
+          // and the amendment did not touch that half — a bet stepper live while
+          // the reels are landing would be a bet changed after the money was
+          // spent. Step 22 builds the stepper; this stays as §10.3 writes it.
+          bet,
+          betMinus: bet && level > 0,
+          betPlus: bet && level < ladder.length - 1,
+        };
+      };
 
       /**
        * Which of §1.5 item 5's three baked labels the pill shows.
@@ -1015,7 +1130,11 @@ export class GameScreen implements Screen {
       };
 
       const applyEnablement = (state: SpinState): void => {
-        const { spin } = enablementFor(state, scene.motion().wantsStop());
+        const { spin, betMinus, betPlus } = enablementFor(state, scene.motion().wantsStop());
+        // Step 22: the stepper's two buttons, from the same verdict as the spin
+        // button, on every accepted event — so `SPIN_PRESSED` darkens them in
+        // the same synchronous block that starts the reels.
+        scene.setBetEnabled(betMinus, betPlus);
         // A DARK BUTTON ENDS THE GESTURE ON IT (2026-09-25). Pixi delivers
         // neither `pointerup` nor `pointerupoutside` to a sprite whose
         // `eventMode` is `'none'`, so without this a press that is in flight
@@ -1063,6 +1182,21 @@ export class GameScreen implements Screen {
         // is not a transition, and `STOP_PRESSED` is a self-transition.
         applyEnablement(fsm.state);
       };
+
+      // THE STEPPER's ONE ACTION (step 22). Asks `enablementFor` — the same
+      // verdict that lit or darkened the button — and moves the index by one if
+      // it says yes. `false` means refused, and nothing changed. The value is
+      // pushed to the scene and the enablement re-applied, because moving the
+      // level can move the level onto an end of the ladder.
+      stepBet = (delta) => {
+        const live = enablementFor(fsm.state, scene.motion().wantsStop());
+        if (delta < 0 ? !live.betMinus : !live.betPlus) return false;
+        betLevel += delta;
+        scene.setBetValue(ladder[betLevel]);
+        applyEnablement(fsm.state);
+        return true;
+      };
+      scene.setBetValue(ladder[betLevel]);
 
       // Applied once for the state the machine is already in. `onChange` is
       // called `onChange` and does not fire on subscribe — see `SpinFsm` — so
@@ -1158,7 +1292,14 @@ export class GameScreen implements Screen {
         // §10.2: entering a state STARTS the work; the work reports back with
         // an event. The machine never polls, and this is the only place any
         // work is started.
-        void this.#onEnterState(to, host, scene, fsm, config.defaultLevel);
+        // Step 22: the bet is handed over as a READER, not a number, so the
+        // `SPINNING` entry reads the level at the moment of the press — and
+        // only then. A level change after that cannot reach a round already
+        // asked for (test G).
+        void this.#onEnterState(to, host, scene, fsm, () => ({
+          level: betLevel,
+          coins: ladder[betLevel],
+        }));
       });
 
       // §10.6's overlay. DEV only, dynamic import, same posture as the layout
@@ -1323,6 +1464,17 @@ export class GameScreen implements Screen {
         box: () => scene.winBoxText(),
         counts: () => scene.winOverlay().counts(),
       };
+      // TEMPORARY DEBUG HANDLE — the bet stepper (step 22). `step` IS `stepBet`,
+      // the function the sprites call, so the console obeys the same verdict.
+      window.bet = {
+        level: () => betLevel,
+        ladder: () => ladder,
+        coins: () => ladder[betLevel],
+        step: (delta: -1 | 1) => stepBet?.(delta) ?? false,
+        pressed: () => this.#pressedBet,
+        lastAsk: () => this.#lastAsk,
+        view: () => scene.betStepper(),
+      };
       // TEMPORARY DEBUG HANDLE — the motion. It forwards to `ReelSpin` and adds
       // nothing, so there is no second implementation of anything here: a
       // console measurement and the running game read the same object.
@@ -1391,7 +1543,7 @@ export class GameScreen implements Screen {
     host: HTMLDivElement,
     scene: GameScene,
     fsm: SpinFsm,
-    betLevel: number,
+    bet: () => { readonly level: number; readonly coins: number },
   ): Promise<void> {
     const mine = (): boolean => this.#host === host && this.#fsm === fsm;
 
@@ -1413,6 +1565,25 @@ export class GameScreen implements Screen {
         // on its target (§9.6 rule 2) before the next round begins.
         this.#presentation?.end();
         this.#wins = null;
+
+        // ───────────────────────────────────────────────────────────────
+        // THE BET, TAKEN AT THE PRESS — AND THE PREDICTION (step 22, §7.5).
+        //
+        // Read ONCE, here. The index goes to the server; the coins go to the
+        // top bar as a GUESS: "the balance in the top bar drops by the bet
+        // immediately, before any server has been heard from … a top bar that
+        // waits for a round trip feels dead." The pill's 250 ms count-down and
+        // its pop therefore fire NOW, on the press, where step 21 had them at
+        // `EVALUATING` because there was no prediction yet.
+        //
+        // It is AFTER `presentation.end()` on purpose: ending the last win lands
+        // any money still rolling on its target (§9.6 rule 2), so the guess is
+        // taken from a settled server number, never from a number mid-rollup.
+        // ───────────────────────────────────────────────────────────────
+        const { level, coins } = bet();
+        this.#pressedBet = { level, coins };
+        this.#onPredictedDebit(coins); // ← THE PREDICTION. `EVALUATING` replaces it.
+
         scene.motion().start();
 
         // MINTED HERE, ONE PER ENTRY TO `SPINNING`. `newClientRoundId` lives
@@ -1425,11 +1596,21 @@ export class GameScreen implements Screen {
         const clientRoundId = newClientRoundId();
 
         try {
-          // `betLevel` IS AN INDEX, and it is the config's `defaultLevel`
-          // because there is no bet stepper — step 22, and the ladder is
-          // already in the payload waiting for it.
-          const result = await this.#spins.requestSpin(betLevel, clientRoundId);
-          if (!mine()) return;
+          // `level` IS AN INDEX, read at the press above — the stepper's, since
+          // step 22. What it costs is the server's answer (§9.4, §7.4).
+          const result = await this.#spins.requestSpin(level, clientRoundId);
+          if (!mine()) {
+            // LEFT MID-SPIN (step 22). The round's continuation still returns
+            // without driving anything — but it hands the SERVER's final balance
+            // out first. The press put a prediction in the page-level top bar,
+            // and CLAUDE.md is exact: the number shown before a result arrives
+            // "is a prediction that every server message overwrites". Dropping
+            // this one would leave the guess on the lobby's bar with no server
+            // message coming to replace it. `balance`, not `balanceAfterBet`:
+            // there is no Stage A to roll the win, and the money is real.
+            this.#onServerBalance(result.balance);
+            return;
+          }
 
           // RECORDED BEFORE THE REELS LAND, deliberately: the headline test
           // logs `result.reelStops` here and reads the grid off the display
@@ -1464,11 +1645,29 @@ export class GameScreen implements Screen {
           // ─────────────────────────────────────────────────────────────
           fsm.send('READY_TO_STOP');
         } catch (error) {
+          // ─────────────────────────────────────────────────────────────
+          // THE REQUEST FAILED: ASK. NEVER REVERT. §7.5, and step 22's.
+          //
+          //   request failed → revert to the pre-spin balance    ← a guess,
+          //                                     wrong exactly when the round
+          //                                     DID happen and the reply was lost
+          //   request failed → ask the server what the balance is ← never wrong
+          //
+          // Until step 22 a failed spin left the balance untouched, and that was
+          // right, because nothing had changed it. The press's prediction broke
+          // that — the bar now shows the balance minus the bet — so the step
+          // that made the divergence closes it: ONE request, one authoritative
+          // number, straight into the model. It is NOT §7.6's round query, NOT
+          // `RECOVERING` and NOT a retry; all three are step 23's.
+          //
+          // BEFORE the `mine()` check, deliberately: the wallet is the page's,
+          // not this screen's, and a player who left mid-spin still has a guess
+          // on the lobby's bar that only a server number may replace.
+          void this.#askBalance();
           if (!mine()) return;
-          // NO RETRY, NO ROLLBACK, NO REVERTED BALANCE. §7.5: the client cannot
-          // tell a lost request from a lost reply, so it must ASK rather than
-          // guess — and asking is `GET /round?clientRoundId=`, which step 14
-          // built and step 23 calls.
+          // NO RETRY, NO ROLLBACK. §7.5: the client cannot tell a lost request
+          // from a lost reply. What happened to the ROUND is still step 23's
+          // question — `GET /round?clientRoundId=` — and nothing here asks it.
           console.error('[game] spin failed:', error);
           this.#lastError = error instanceof Error ? error.message : String(error);
           fsm.send('REQUEST_FAILED');
@@ -1539,6 +1738,14 @@ export class GameScreen implements Screen {
         // assignment carries the number the pill is already showing, and it
         // becomes the invisible reconciliation §12.2 means. Step 22 moves the
         // visible debit to the press.
+        //
+        // STEP 22 — AND NOW IT IS THAT RECONCILIATION. The press predicted
+        // `balance − bet`; this line is the AUTHORITY that replaces the guess
+        // wholesale (`TopBarModel`'s setter drops the prediction whatever it
+        // was). In part 1 the two numbers agree — one session, one wallet — so
+        // the shown number does not move and nothing animates. When they do NOT
+        // agree (part 2; test C's fabricated payload), the pill goes to the
+        // server's number, because this is the only one it keeps.
         this.#onServerBalance(result.balanceAfterBet);
 
         // §12.4's DISPATCH, ONCE PER RESULT (step 19). Every event is read here,
@@ -1584,9 +1791,15 @@ export class GameScreen implements Screen {
         // AND THEN NOTHING. `ERROR` IS TERMINAL AT STEP 17.
         //
         // Its only row is `RECOVER: 'RECOVERING'`, and what `RECOVERING` does —
-        // `GET /round?clientRoundId=`, the ask-don't-revert balance rule, the
-        // 8 s timeout that would have got us here in the first place — is step
-        // 23's entire subject.
+        // `GET /round?clientRoundId=` and the 8 s timeout that would have got us
+        // here in the first place — is step 23's entire subject.
+        //
+        // (THE BALANCE HALF MOVED TO STEP 22, on the owner's ruling: the ask
+        // happens in `SPINNING`'s `catch`, on the failure itself, because step
+        // 22's prediction is what made a failed spin's balance wrong. The
+        // BALANCE is therefore right in `ERROR`; the ROUND is still unresolved —
+        // the reels come back down to the old grid even when the round did
+        // settle, and step 23 is what plays it late.)
         //
         // **`RECOVER` IS NOT FIRED AUTOMATICALLY, AND `NO_ROUND` IS NOT SENT
         // AFTER IT.** `NO_ROUND` asserts a fact — *the server says there is no
@@ -1652,6 +1865,38 @@ export class GameScreen implements Screen {
         // gave `IDLE` some — ending a win the machine has moved past.)
         // ─────────────────────────────────────────────────────────────────
         return;
+    }
+  }
+
+  /**
+   * §7.5's ASK. Step 22. One request, one authoritative number, into the model.
+   *
+   * Written for a spin that FAILED: the top bar shows the press's prediction,
+   * and the client cannot tell "the request never arrived" (nothing happened;
+   * the server will say the old balance) from "the reply was lost" (the round
+   * settled; the server will say the new one). Asking answers both correctly,
+   * which is the whole of §7.5's diagram.
+   *
+   * **NOT GUARDED BY `mine()`**, unlike every other continuation in this file,
+   * and on purpose: it drives no screen. It writes the page-level top bar's
+   * AUTHORITY, which outlives this screen — and the prediction it replaces
+   * lives there too.
+   *
+   * **IF THE ASK ITSELF FAILS, THE PREDICTION STAYS, AND THAT IS A KNOWN GAP.**
+   * Nothing is reverted, because reverting is the guess §7.5 forbids; nothing
+   * is retried, because retries are step 23's. The bar keeps showing the
+   * balance minus the bet until the next server number arrives (the next
+   * entry's config, or the next spin). Debt, recorded in the step doc.
+   */
+  async #askBalance(): Promise<void> {
+    try {
+      const coins = await this.#spins.balance();
+      this.#lastAsk = { balance: coins, error: null };
+      this.#onServerBalance(coins); // ← THE AUTHORITY, replacing the prediction.
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.#lastAsk = { balance: null, error: message };
+      console.error('[game] could not ask the server for the balance (§7.5):', error);
     }
   }
 
@@ -1849,6 +2094,12 @@ export class GameScreen implements Screen {
     // does (§7.4), which is why abandoning it cannot cost anything. Step 23 is
     // what comes back and asks about it.
     //
+    // STEP 22: IT STILL HANDS ITS BALANCE OUT ON THE WAY. The press predicted a
+    // debit in the page-level top bar, and a continuation that dropped the
+    // server's answer would leave that guess on the lobby's bar. So a left
+    // screen's reply writes `balance`, and a left screen's failure asks — see
+    // `SPINNING`'s two exits. Neither drives this screen, which is gone.
+    //
     // ─────────────────────────────────────────────────────────────────────
     // THE MACHINE GOES FIRST, AND IN THIS ORDER, FOR A REASON.
     //
@@ -1908,6 +2159,7 @@ export class GameScreen implements Screen {
     window.fsm = null;
     window.controls = null;
     window.win = null;
+    window.bet = null;
     this.#wins = null;
     // The element this screen made, held in a local before the guard was
     // cleared — never `getElementById`. A global lookup by id would find

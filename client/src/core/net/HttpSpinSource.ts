@@ -11,9 +11,9 @@
 // ---------------------------------------------------------------------------
 //
 // `core/http.ts` knows how to ask and names no route (its own header says so).
-// This file names the two routes and the two methods, and everything above it
-// is typed against `SpinSource`. `GameScreen` does not know it is HTTP; nor
-// does `SlotModel`, nor the scene, nor the reels.
+// This file names the routes (three since step 22) and the two methods, and
+// everything above it is typed against `SpinSource`. `GameScreen` does not know
+// it is HTTP; nor does `SlotModel`, nor the scene, nor the reels.
 //
 // **`fetchSlotConfig` FROM `game/slotConfig.ts` IS NOT CALLED FROM HERE — IT
 // WAS MOVED INTO `join` AND THAT FILE WAS DELETED.** Step 15's brief is blunt
@@ -35,7 +35,7 @@
 // socket carries lobby AND slot traffic, and a browser that also spoke to the
 // slot service directly would force a second socket or a hybrid at exactly the
 // step that exists to avoid one.
-import type { SlotConfig, SpinRequest, SpinResult } from '@rfs/contracts';
+import type { BalanceResponse, SlotConfig, SpinRequest, SpinResult } from '@rfs/contracts';
 import { SCHEMA_VERSION } from '@rfs/contracts';
 
 import { assertSchemaVersion, requestJson } from '../http';
@@ -65,14 +65,24 @@ import type { SpinSource } from '../SpinSource';
  */
 let configs = 0;
 let spins = 0;
+/**
+ * STEP 22: how many times the client ASKED for its balance (§7.5). It should
+ * rise by exactly one per failed spin and by zero per good one — a count that
+ * moved on a good spin would be the client doubting a payload it had.
+ */
+let balanceAsks = 0;
 
 /** The counts above, for the debug handle and the ten-lap tables. */
-export function spinSourceStats(): { readonly configs: number; readonly spins: number } {
-  return { configs, spins };
+export function spinSourceStats(): {
+  readonly configs: number;
+  readonly spins: number;
+  readonly balanceAsks: number;
+} {
+  return { configs, spins, balanceAsks };
 }
 
 /**
- * The two routes, and the one place each is spelled.
+ * The routes, and the one place each is spelled. (Two until step 22 added `/balance`.)
  *
  * THE SAME PATHS THE SLOT SERVICE ANSWERS. Step 11 chose `/slot/:id/config`
  * partly so the proxy would be a pass-through with nothing to rewrite, and step
@@ -86,6 +96,11 @@ function configPath(gameId: string): string {
 function spinPath(gameId: string): string {
   return `/slot/${encodeURIComponent(gameId)}/spin`;
 }
+/**
+ * Step 22's. No game id, because a balance is the session's (§9.4), and no
+ * round id, because this is not §7.6's round query — see `SpinSource.balance`.
+ */
+const BALANCE_PATH = '/balance';
 
 /**
  * `SpinSource` over HTTP.
@@ -275,6 +290,29 @@ export class HttpSpinSource implements SpinSource {
    */
   debugForceOffsets(offsets: readonly number[] | null): void {
     this.#forced = offsets;
+  }
+
+  /**
+   * §7.5's ask — `GET /balance`. Step 22.
+   *
+   * It does not need `join` first, unlike `requestSpin`: a balance is the
+   * session's, and a player who has left every game still has one. It checks
+   * the version and that the number is a whole one, the same two checks every
+   * other answer this file reads gets, because this number goes straight into
+   * the model and the model rejects a fraction (`TopBarModel.balance`).
+   */
+  async balance(): Promise<number> {
+    balanceAsks += 1;
+    const { sessionId } = await this.#session;
+    const body = await requestJson<BalanceResponse>(BALANCE_PATH, 'GET', sessionHeader(sessionId));
+    assertSchemaVersion(BALANCE_PATH, body.schemaVersion, SCHEMA_VERSION);
+    if (!Number.isInteger(body.balance)) {
+      throw new Error(
+        `balance: ${BALANCE_PATH} answered without an integer balance (got ${String(body.balance)}). ` +
+          '§9.1: money is whole coins.',
+      );
+    }
+    return body.balance;
   }
 
   /**

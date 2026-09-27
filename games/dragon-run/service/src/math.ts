@@ -166,6 +166,112 @@ export const LOADED_SUMMARY = [
 ].join(' · ');
 
 // ===========================================================================
+// §9.3 — THE CEILING ASSERTION (step 22)
+// ===========================================================================
+//
+//     maxBet × maxTotalMultiplier  <  9,007,199,254,740,991
+//
+// "Computed from `paytable.json` and `betLevels.json` at math-module load, and
+// it FAILS THE SERVICE AT STARTUP rather than paying a wrong number later. The
+// day someone adds a bigger multiplier or a bigger bet level, the game refuses
+// to start."
+//
+// **ALL THREE NUMBERS ARE READ OUT OF THE DATA; NONE IS TYPED.** §9.3's worked
+// example is `50 lines × 50 (PIC1 five of a kind) = 2,500`, and writing that
+// 2,500 here would produce an assertion that could never notice the very edit
+// the sentence above is about — a bigger multiplier would sail past a check
+// that multiplied by a constant. So: the line count is `paylines.json`'s
+// length, the multiplier is the largest value ANYWHERE in `paytable.json` (not
+// PIC1's, not the five-of-a-kind column's — whichever is largest), and the bet
+// is the largest value in `betLevels.json` (`Math.max`, not the last entry: the
+// validator's B2 enforces ascending order, and this check should not depend on
+// a different file's rule to be right).
+//
+// **WHY THIS EXISTS WHEN THE VALIDATOR'S C1 ALREADY CHECKS THE SAME PRODUCT.**
+// Step 22's report found C1, and the owner ruled that §9.3's own assertion is
+// built anyway, for two reasons. (1) C1 runs only through `gate.ts`, which
+// spawns a repo-local script and is the half of this service that step 24
+// deletes for Lambda ("a Lambda has no start"); a Lambda's equivalent of
+// startup IS module load, and this is module load. (2) §9.3 says `<`; C1 says
+// `Number.isSafeInteger`, which is `≤`. At exactly MAX_SAFE_INTEGER the two
+// disagree, and this one is the document's.
+//
+// With the gate in front, `pnpm slot` hits C1 FIRST and this line never gets a
+// chance to fire on the same edit — so step 22's test B fires this one by
+// importing the built module directly, with no gate at all, which is the
+// Lambda-shaped way of loading it.
+//
+// (The true maximum is far lower — §9.3's own parenthesis: fifty overlapping
+// lines cannot all land five of a kind on fifteen cells. The theoretical bound
+// is the safe one to assert, and it is what is asserted.)
+
+/** What §9.3's assertion derived, and from where. The startup log prints it. */
+export interface Ceiling {
+  /** `paylines.json` — how many lines are always staked. */
+  readonly lines: number;
+  /** `paytable.json` — the largest multiplier in the file, and where it is. */
+  readonly maxMultiplier: number;
+  readonly maxMultiplierAt: string;
+  /** `betLevels.json` — the largest total bet on the ladder. */
+  readonly maxBet: number;
+  /** `lines × maxMultiplier`: every line paying the top multiplier at once. */
+  readonly maxTotalMultiplier: number;
+  /** `maxBet × maxTotalMultiplier`: the largest win this maths could ever pay. */
+  readonly worstWin: number;
+  /** The largest bet this paytable could take and still pass. */
+  readonly largestSafeBet: number;
+}
+
+export const CEILING: Ceiling = (() => {
+  const lines = DEFINITION.paylines.length;
+
+  let maxMultiplier = 0;
+  let maxMultiplierAt = '(none)';
+  for (const [symbol, row] of Object.entries(DEFINITION.paytable)) {
+    for (const [count, multiplier] of Object.entries(row)) {
+      if (multiplier > maxMultiplier) {
+        maxMultiplier = multiplier;
+        maxMultiplierAt = `${symbol} × ${count}`;
+      }
+    }
+  }
+
+  const maxBet = Math.max(...DEFINITION.betLevels);
+  const maxTotalMultiplier = lines * maxMultiplier;
+  // Exact while it is under 2^53, and ≥ 2^53 as a float when it is not — so
+  // the comparison below is right on both sides even though the product itself
+  // stops being exact exactly where the assertion starts to fail.
+  const worstWin = maxBet * maxTotalMultiplier;
+  const largestSafeBet = Math.ceil(Number.MAX_SAFE_INTEGER / maxTotalMultiplier) - 1;
+
+  if (!(worstWin < Number.MAX_SAFE_INTEGER)) {
+    const n = (v: number): string => v.toLocaleString('en-US');
+    throw new Error(
+      `slot-service: §9.3's CEILING ASSERTION FAILED — this maths can pay a win JavaScript cannot count.\n` +
+        `  maxBet             ${n(maxBet)}   ← the largest value in betLevels.json\n` +
+        `  lines              ${n(lines)}   ← paylines.json's length\n` +
+        `  maxMultiplier      ${n(maxMultiplier)}   ← the largest value in paytable.json (${maxMultiplierAt})\n` +
+        `  maxBet × lines × maxMultiplier = ${n(worstWin)}\n` +
+        `  which is not below Number.MAX_SAFE_INTEGER = ${n(Number.MAX_SAFE_INTEGER)}.\n` +
+        '  §9.1: money is plain integers, exact only below that bound — past it a balance can be\n' +
+        '  wrong by a coin with nothing thrown. So the service refuses to start rather than pay one.\n' +
+        `  With this paytable the largest bet that passes is ${n(largestSafeBet)}. Lower a bet\n` +
+        '  level or lower the top multiplier; the two are not independent.',
+    );
+  }
+
+  return { lines, maxMultiplier, maxMultiplierAt, maxBet, maxTotalMultiplier, worstWin, largestSafeBet };
+})();
+
+/** One line for the startup banner: the three numbers, where each came from, and the result. */
+export const CEILING_SUMMARY =
+  `§9.3 ceiling · maxBet ${CEILING.maxBet.toLocaleString('en-US')} (betLevels.json) × ` +
+  `${CEILING.lines.toLocaleString('en-US')} lines (paylines.json) × ` +
+  `${CEILING.maxMultiplier.toLocaleString('en-US')} ` +
+  `(paytable.json, ${CEILING.maxMultiplierAt}) = ${CEILING.worstWin.toLocaleString('en-US')} ` +
+  `< ${Number.MAX_SAFE_INTEGER.toLocaleString('en-US')}`;
+
+// ===========================================================================
 // WHAT THE EVALUATOR NEEDS AND THE WIRE DOES NOT CARRY (step 14)
 // ===========================================================================
 //
