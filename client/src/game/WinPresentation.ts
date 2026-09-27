@@ -2,8 +2,8 @@
 // variant and the loss messages, on ONE clock. Step 20.
 //
 // Today: given a win it lights the union of every line's cells, counts the win
-// box 0 → `totalWin` and the balance `balanceAfterBet` → `balance` on the same
-// 500 ms, holds for 400 ms, then either cycles the lines forever (manual) or
+// box 0 → `totalWin` while the pill's own counter rolls the balance
+// `balanceAfterBet` → `balance` on the same 500 ms, holds for 400 ms, then either cycles the lines forever (manual) or
 // waits `autoPause` and reports `PRESENTATION_DONE` (autoplay). Given a loss it
 // puts the next of §11.2's four messages in the box. Later: step 21 adds the
 // flashes to the counters it drives; big-win tiers (§10.5, "a phase inside
@@ -72,8 +72,6 @@ export interface PresentationSurface {
   clearFrames(): void;
   /** The win box's one line of text. */
   setBoxText(text: string): void;
-  /** Show this in the balance instead of the model's number; `null` releases. */
-  holdBalance(coins: number | null): void;
 }
 
 /** What the presentation needs from the screen. */
@@ -125,20 +123,22 @@ export function createWinPresentation(
   let line: number | null = null;
   let lit = 0;
   let winShown = false;
-  let balanceHeld = false;
   let lossIndex = 0;
   let destroyed = false;
 
-  // TWO COUNTERS, ONE CLOCK. Both are advanced by the same `advance(ms)` with
-  // the same duration and started in the same synchronous block, so they start
-  // and finish on the same tick — §9.6's "they are showing the same money".
-  // Each formats ONLY when its displayed integer changes (§9.5), and only
-  // while it is on screen.
+  // THE WIN BOX's COUNTER. It formats ONLY when its displayed integer changes
+  // (§9.5), and only while a win is on screen.
+  //
+  // THE BALANCE's COUNTER USED TO LIVE HERE TOO (step 20), pushing in-between
+  // numbers into the bar through a display-only override. Step 21 moved it
+  // to where it belongs — the pill's own counter in `TopBarPixiView` — and this
+  // file now only COMMITS the server's `balance` into the model (below). The
+  // two still share one clock: the scene advances this box counter and the
+  // pill's counter from the same tick with the same scaled delta, and both
+  // rolls start in the same synchronous block, so "the win box and the balance
+  // roll together" (§9.6) still holds — test B of step 20 and test G of step 21.
   const box = createCounter(0, (value) => {
     if (winShown) surface.setBoxText(formatCoins(value));
-  });
-  const balance = createCounter(0, (value) => {
-    if (balanceHeld) surface.holdBalance(value);
   });
 
   const phaseLength = (): number => {
@@ -162,12 +162,6 @@ export function createWinPresentation(
     lit = lines[n].cells.length;
   };
 
-  const releaseBalance = (): void => {
-    if (!balanceHeld) return;
-    balance.finish();
-    balanceHeld = false;
-    surface.holdBalance(null);
-  };
 
   /** One phase ends; decide the next. The only place phases change. */
   const next = (): void => {
@@ -244,18 +238,15 @@ export function createWinPresentation(
       surface.setBoxText(formatCoins(0));
       box.rollTo(wins.totalWin, ROLL_MS);
 
-      // THE BALANCE — ruling 1. The screen snapped the MODEL to
-      // `balanceAfterBet` on entering `EVALUATING`. Now: hold the text on
-      // `balanceAfterBet`, write the server's `balance` into the model (so the
-      // model is right the instant it is known, and leaving mid-rollup cannot
-      // lose the win), and roll the text toward it. Two server numbers in
-      // sequence and no arithmetic — `balanceAfterBet`'s first reader.
+      // THE BALANCE — step 20's ruling 1. The screen moved the MODEL to
+      // `balanceAfterBet` on entering `EVALUATING` (the pill counted that down
+      // as a debit). Now: write the server's `balance` into the model, so the
+      // model is right the instant it is known and leaving mid-rollup cannot
+      // lose the win. The pill sees a higher target and rolls UP to it as a
+      // credit, `rollup.credit` long — the same 500 ms as the box, begun in this
+      // same synchronous block. Two server numbers in sequence, no arithmetic.
       if (balances !== null) {
-        balance.snapTo(balances.balanceAfterBet);
-        balanceHeld = true;
-        surface.holdBalance(balances.balanceAfterBet);
         hooks.commitBalance(balances.balance);
-        balance.rollTo(balances.balance, ROLL_MS);
       }
 
       phase = 'rolling';
@@ -275,7 +266,6 @@ export function createWinPresentation(
       phase = 'none';
       inPhase = 0;
       line = null;
-      releaseBalance();
       if (winShown) {
         winShown = false;
         box.finish();
@@ -288,8 +278,6 @@ export function createWinPresentation(
     advance(deltaMs): void {
       if (destroyed || phase === 'none') return;
       box.advance(deltaMs);
-      balance.advance(deltaMs);
-      if (balanceHeld && !balance.rolling()) releaseBalance();
 
       // Carry the remainder across phase boundaries, so a long frame does not
       // stretch a stage: the stage lengths are exact on the scaled clock.

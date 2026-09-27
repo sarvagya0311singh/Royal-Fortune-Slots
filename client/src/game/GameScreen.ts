@@ -79,7 +79,7 @@ import { gameRegions } from './gameRegions';
 import type { SpinSource } from '../core/SpinSource';
 import { newClientRoundId } from '../core/SpinSource';
 import { spinSourceStats } from '../core/net/HttpSpinSource';
-import { formatCoinsCalls } from '../core/money';
+import { fitTextCalls, formatCoinsCalls } from '../core/money';
 import { SlotModel, slotModelStats } from './SlotModel';
 import type { SlotModelStats } from './SlotModel';
 // TYPE ONLY — `REEL_PAD_ROWS` would be a value import and `ReelView.ts` names
@@ -170,7 +170,7 @@ declare global {
      * GAP between them is the measurement: fetches minus models is how many
      * entries were abandoned mid-load.
      */
-    slotStats: () => SlotModelStats & { readonly configs: number; readonly spins: number; readonly formatCoinsCalls: number };
+    slotStats: () => SlotModelStats & { readonly configs: number; readonly spins: number; readonly formatCoinsCalls: number; readonly fitTextCalls: number };
     /**
      * TEMPORARY DEBUG HANDLE — the last spin, or null.
      *
@@ -372,6 +372,8 @@ window.slotStats = () => ({
   ...spinSourceStats(),
   // Step 20: §9.5's "format on change" as a count. See `core/money.ts`.
   formatCoinsCalls: formatCoinsCalls(),
+  // Step 21: how many times `fitText` actually MEASURED. See `core/money.ts`.
+  fitTextCalls: fitTextCalls(),
 });
 
 // `null` FROM THE START, not `undefined`. The handle's whole job is to answer
@@ -1524,6 +1526,19 @@ export class GameScreen implements Screen {
         // numbers in sequence and NO ARITHMETIC — never `current + totalWin`,
         // which gives the same answer on every honest payload and is therefore
         // a bug nobody could see. Test C proves the endpoint is the payload's.
+        //
+        // STEP 21 — THIS TRANSITION IS NOW VISIBLE, AS §9.6's DEBIT. There is no
+        // optimistic debit yet, so the model going from the old balance to
+        // `balanceAfterBet` HERE is the bet leaving, and the pill counts it down
+        // in `rollup.debit` (250 ms) with the neutral pop. On a loss it plays in
+        // full; on a win the credit below begins in the same tick and §9.6 rule
+        // 2 lands the debit on its target and rolls up from there, so the bet
+        // barely shows — "the bet leaving is not an event". §12.2 calls this
+        // moment a SNAP, and that word describes the world AFTER step 22: once
+        // the client has already predicted `balanceAfterBet` on the press, this
+        // assignment carries the number the pill is already showing, and it
+        // becomes the invisible reconciliation §12.2 means. Step 22 moves the
+        // visible debit to the press.
         this.#onServerBalance(result.balanceAfterBet);
 
         // §12.4's DISPATCH, ONCE PER RESULT (step 19). Every event is read here,

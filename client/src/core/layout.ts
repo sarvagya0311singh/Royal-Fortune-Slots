@@ -73,7 +73,17 @@ export const topBar = {
   // Centred at 301 because that is where the mock puts it: the pill spans
   // 136–386 and the coin sits at its left, so the number is not centred in the
   // pill, it is centred in what the coin leaves behind.
-  balanceText: { x: 301, y: 33, maxWidth: 186 } as TextBox,
+  //
+  // maxWidth WAS 186 UNTIL STEP 21, and it was wrong in a way nothing could see
+  // until something shrank to it. 186 centred on 301 reaches x 394, and the
+  // pill ENDS at 386 — so the first string `fitText` shrank to exactly 186
+  // (`100,000,000,000,000`, at 16.6 px) ran 7.98 px off the pill's right end
+  // while every "fits in maxWidth" check passed. Corrected on the owner's
+  // ruling to the widest box centred on the mock's 301 that stays INSIDE the
+  // pill: 2 × (386 − 301) = 170. It also stays 39 px clear of the coin, which
+  // ends at 177. The full-size crossover moves from one trillion to one
+  // hundred billion, which is what §9.5 said it would be.
+  balanceText: { x: 301, y: 33, maxWidth: 170 } as TextBox,
 
   store: { x: 590, y: 33 },
   storeIcon: { x: 528, y: 33 },
@@ -667,6 +677,21 @@ export const game = {
     x: stage.width / 2,
     y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2,
   },
+
+  /**
+   * How far the win box's text keeps from each end of the box, so `fitText`
+   * shrinks it before it reaches the art's rounded ends. Step 21.
+   *
+   * 20, BORROWED ON THE OWNER'S RULING: no document gives the win box a text
+   * inset, and the only padding design brief §1.5 gives any text box in the
+   * bottom bar is the bet value's — "padding 0 20". The text may therefore use
+   * `bar.winBox`'s width minus 20 at each end: 320 − 40 = 280 today.
+   *
+   * A PADDING, NOT A SIZE, which is why it can live here: the box's own 320
+   * still comes from the manifest, and the scene subtracts this from it. If
+   * the art changes width, the text room follows it without an edit here.
+   */
+  winBoxTextInset: 20,
 
   /**
    * The spin button, `bar.spin.idle` — design brief §1.5 item 5.

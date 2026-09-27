@@ -4,9 +4,10 @@
 //
 // Today: builds the same sixteen things `TopBarDomView` builds, from the same
 // `core/layout.ts` positions and the same manifest ids, and re-renders the same
-// four that can change. Later: unchanged in shape. Step 21's `fitText` replaces
-// the balance's fixed type size in BOTH views at once, which is the property
-// this file exists to have.
+// four that can change. Since step 21 the balance is a COUNTER: it rolls toward
+// the model's number (§9.6) with a flash on the pill, and its type is fitted to
+// its box (§9.5). Later: unchanged in shape; step 22's optimistic debit arrives
+// as one more model change and this file animates it like any other.
 //
 // IT IMPORTS PIXI, WHICH IS THE WHOLE OF ITS PLACEMENT PROBLEM. It is reachable
 // from exactly one place — `game/GameScene.ts`, which is itself reachable only
@@ -44,7 +45,10 @@
 import { BitmapText, Container, Sprite } from 'pixi.js';
 import type { Assets } from '../../core/assets';
 import { topBar } from '../../core/layout';
-import { formatCoins } from '../../core/money';
+import { createCounter } from '../../core/counter';
+import type { Counter } from '../../core/counter';
+import { createTextFitter, formatCoins } from '../../core/money';
+import { timing } from '../../core/timing';
 import { bitmapFontFamily, frameTexture, pixiSprite } from '../pixiAssets';
 import type { TopBarIntents, TopBarView } from './TopBarView';
 import type { TopBarState } from './TopBarModel';
@@ -77,6 +81,42 @@ const INK_BADGE = 0xffffff;
 const DISABLED_TINT = 0x8c8c8c;
 const DISABLED_ALPHA = 0.65;
 
+/** The balance's full type size — the size step 08 solved from the mock. */
+const BALANCE_SIZE = 20;
+
+/**
+ * STEP 21 — THE TWO FLASHES, AND WHY THEY ARE A TINT AND A SCALE.
+ *
+ * §9.6: credit is "a gold glow on the pill lasting exactly as long as the
+ * number moves"; debit is "a quick neutral pop on the pill". The manifest has
+ * NO glow or pop art (step 21's report swept both manifests), and CLAUDE.md is
+ * explicit that nothing an artist will draw is ever a `Graphics` call — so
+ * there is no glow LAYER here. What there is: the existing `topbar.balancePill`
+ * sprite, MODULATED. A tint toward gold for the credit, a scale pulse for the
+ * debit. Neither draws anything; both return to exactly their resting values
+ * (tint 0xffffff, scale 1 — ASSIGNED, not computed) the moment the flash ends.
+ * A real glow layer is art, and is debt.
+ *
+ * THE POP IS NOT "STRETCHING". §1.5's "nothing stretches" is about SIZING TO
+ * CONTENT — a box grown to fit a long number, so the bar reflows. The pop is a
+ * uniform scale about the pill's own centre for 250 ms, independent of what the
+ * pill holds, returning to exactly 1; nothing is laid out against it, and the
+ * text and coin do not move. Test F measures the return to 1.
+ *
+ * Both numbers are FEEL, placeholders to be tuned by playing (§11.3's words),
+ * and are named here rather than in `timing` because `timing` holds durations.
+ */
+const POP_PEAK_SCALE = 1.06;
+const GLOW_TINT = 0xffd24a;
+const REST_TINT = 0xffffff;
+
+/** One channel-wise blend of two 0xRRGGBB colours, `k` in 0..1. No allocation. */
+function mixTint(from: number, to: number, k: number): number {
+  const ch = (shift: number): number =>
+    Math.round(((from >> shift) & 0xff) + ((((to >> shift) & 0xff) - ((from >> shift) & 0xff)) * k));
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+
 /**
  * The Pixi bar, plus one debug handle.
  *
@@ -89,21 +129,31 @@ const DISABLED_ALPHA = 0.65;
 export interface TopBarPixiView extends TopBarView {
   measure(): { label: string; x: number; y: number; width: number; height: number }[];
   /**
-   * STEP 20 — show THIS number in the balance text instead of the model's, until
-   * called with `null`. DISPLAY ONLY: the model is not touched and still holds
-   * the latest server number, which is what §9.6's counter is rolling TOWARD.
+   * STEP 21 — ADVANCE THE PILL's COUNTER AND ITS FLASH by this many ms of the
+   * SCALED clock. The scene calls it from the same tick, with the same
+   * `deltaMS / motion.timeScale()`, as the presentation — so the balance's
+   * credit and the win box's count-up start and finish on one clock (§9.6), and
+   * turbo scales the counters with everything else (§11.3), from ONE multiplier.
    *
-   * It exists because §12.2's rollup ("snap to `balanceAfterBet`, then roll up
-   * to `balance` during Stage A") needs the text to show numbers in between two
-   * server values without the model ever holding one. The alternative — writing
-   * each in-between number into the model — would make the one place the
-   * client keeps a balance hold numbers the server never sent.
-   *
-   * Only this view has it: the DOM bar is hidden whenever a game is on screen,
-   * and a game is the only thing that rolls money. Step 21 replaces this with
-   * the pill's own counter and its flashes.
+   * It REPLACED step 20's display-only balance override, which let the
+   * presentation push in-between numbers into the text. The counter now lives
+   * here and rolls toward the MODEL's balance, which only ever holds server
+   * numbers — the property the stopgap was protecting, kept.
    */
-  holdBalance(coins: number | null): void;
+  advance(scaledMs: number): void;
+  /** TEMPORARY DEBUG: the pill's counter, its flash, and the fitted type. */
+  money(): {
+    displayed: number;
+    target: number;
+    rolling: boolean;
+    flash: { kind: 'credit' | 'debit'; elapsedMs: number; durationMs: number } | null;
+    pillScale: number;
+    pillTint: number;
+    text: string;
+    fontSize: number;
+    width: number;
+    tabular: boolean;
+  };
 }
 
 /**
@@ -165,9 +215,11 @@ export async function createTopBarPixiView(
   root.addChild(await pixiSprite(assets, 'topbar.avatar.default', topBar.avatar));
 
   // --- balance: pill + coin + number -------------------------------------
-  root.addChild(await pixiSprite(assets, 'topbar.balancePill', topBar.balancePill));
+  // The pill is kept as a handle as of step 21: the flashes modulate it.
+  const pill = await pixiSprite(assets, 'topbar.balancePill', topBar.balancePill);
+  root.addChild(pill);
   root.addChild(await pixiSprite(assets, 'topbar.coin', topBar.coin));
-  const balanceText = label(bold, topBar.balanceText, 20, INK_BALANCE);
+  const balanceText = label(bold, topBar.balanceText, BALANCE_SIZE, INK_BALANCE);
   balanceText.label = 'topbar.balanceText';
   root.addChild(balanceText);
 
@@ -234,19 +286,74 @@ export async function createTopBarPixiView(
   // the last render left behind.
   const fillFullWidth = fillFrame.width;
 
-  /** Step 20's display override, or null. See `holdBalance`. */
-  let heldBalance: number | null = null;
-  /** The model's balance as last rendered, for when the hold is released. */
-  let modelBalance = 0;
+  // ---------------------------------------------------------------------
+  // STEP 21 — THE BALANCE AS A COUNTER, FITTED TO ITS BOX.
+  //
+  // THE RULER: an off-stage `BitmapText` in the same family, never drawn.
+  // Its `width` is the `.fnt` advance sum at the given size, exactly — step
+  // 21's report settled debt 6: Pixi's bounds are displaced in Y only
+  // (`BitmapText.mjs` `minX = -anchor.x * width`, no offset term), so width is
+  // a ruler that can be trusted. One object, reused; nothing allocated per call.
+  const ruler = new BitmapText({ text: '', style: { fontFamily: bold, fontSize: BALANCE_SIZE } });
+  const fitter = createTextFitter(topBar.balanceText.maxWidth, BALANCE_SIZE, (text, size) => {
+    ruler.text = text;
+    ruler.style.fontSize = size;
+    return ruler.width;
+  });
+
+  /**
+   * Put a displayed number in the pill. FORMAT ON CHANGE (§9.5): the counter
+   * calls this only when its displayed INTEGER changes, and the fitter measures
+   * only when the string's SHAPE changes (see `createTextFitter`).
+   */
+  const showBalance = (coins: number): void => {
+    const text = formatCoins(coins);
+    if (text === balanceText.text) return;
+    balanceText.text = text;
+    const size = fitter.fit(text);
+    if (size !== balanceText.style.fontSize) balanceText.style.fontSize = size;
+  };
+
+  /**
+   * §9.6's counter. Created on the FIRST render, at that balance, so entering a
+   * game SNAPS to the model rather than counting up from nothing. After that
+   * its target is always the model's latest number (rule 1).
+   */
+  let counter: Counter | null = null;
+
+  /** The flash in progress, or null. ONE slot: a new flash REPLACES it. */
+  let flash: { kind: 'credit' | 'debit'; elapsed: number; duration: number } | null = null;
+
+  const restPill = (): void => {
+    pill.scale.set(1, 1);
+    pill.tint = REST_TINT;
+  };
+
+  /**
+   * START A FLASH — and it RESTARTS, never queues (§9.6 rule 2, applied to the
+   * flash as well as the number: "a flash always matches its own rollup", so a
+   * rollup that restarts takes its flash with it). The previous flash's effect
+   * is cleared first, so a credit that interrupts a debit's pop starts from a
+   * pill at scale exactly 1. The duration is `timing.flash`, never restated.
+   */
+  const startFlash = (kind: 'credit' | 'debit'): void => {
+    restPill();
+    flash = { kind, elapsed: 0, duration: timing.flash[kind] };
+  };
 
   return {
     render(state: TopBarState): void {
-      modelBalance = state.balance;
-      // WHILE A ROLLUP HOLDS THE TEXT, THE MODEL DOES NOT OVERWRITE IT. The
-      // presentation sets the hold BEFORE it writes the server's `balance` into
-      // the model, so this render is the one that would otherwise flash the
-      // final number for a frame before the count-up began.
-      if (heldBalance === null) balanceText.text = formatCoins(state.balance);
+      // THE BALANCE: a new SERVER number becomes the counter's target. Up is a
+      // credit (500 ms, the glow), down is a debit (250 ms, the pop) — §9.6's
+      // two rollups, told apart by direction alone, because a model that only
+      // holds server numbers is all this view is ever given.
+      if (counter === null) {
+        counter = createCounter(state.balance, showBalance);
+      } else if (state.balance !== counter.target()) {
+        const kind = state.balance > counter.target() ? 'credit' : 'debit';
+        counter.rollTo(state.balance, timing.rollup[kind]);
+        startFlash(kind);
+      }
       badgeText.text = String(state.level);
 
       // Guard xpToNext: a zero would make this Infinity and blow the bar out.
@@ -295,9 +402,35 @@ export async function createTopBarPixiView(
       });
     },
 
-    holdBalance(coins: number | null): void {
-      heldBalance = coins;
-      balanceText.text = formatCoins(coins ?? modelBalance);
+    advance(scaledMs: number): void {
+      counter?.advance(scaledMs);
+      if (flash === null) return;
+      flash.elapsed = Math.min(flash.duration, flash.elapsed + scaledMs);
+      if (flash.elapsed >= flash.duration) {
+        // ENDS ON EXACT REST VALUES, assigned — not the last computed frame.
+        restPill();
+        flash = null;
+        return;
+      }
+      // One smooth hump, 0 → 1 → 0 across the flash.
+      const k = Math.sin((Math.PI * flash.elapsed) / flash.duration);
+      if (flash.kind === 'debit') pill.scale.set(1 + (POP_PEAK_SCALE - 1) * k);
+      else pill.tint = mixTint(REST_TINT, GLOW_TINT, k);
+    },
+
+    money() {
+      return {
+        displayed: counter?.displayed() ?? 0,
+        target: counter?.target() ?? 0,
+        rolling: counter?.rolling() ?? false,
+        flash: flash === null ? null : { kind: flash.kind, elapsedMs: flash.elapsed, durationMs: flash.duration },
+        pillScale: pill.scale.x,
+        pillTint: pill.tint,
+        text: balanceText.text,
+        fontSize: balanceText.style.fontSize,
+        width: balanceText.width,
+        tabular: fitter.tabular,
+      };
     },
 
     destroy(): void {
@@ -320,6 +453,8 @@ export async function createTopBarPixiView(
       // The BITMAP FONTS are likewise not unloaded. Shared, cached by URL, and
       // the next entry expects them.
       root.destroy({ children: true, texture: true, textureSource: false });
+      // The ruler was never on the stage, so `root`'s sweep does not reach it.
+      ruler.destroy();
     },
   };
 }

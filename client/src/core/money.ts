@@ -1,8 +1,9 @@
 // client/src/core/money.ts — Tier 1, kernel. The one money formatter.
 //
-// Today: formatCoins only. Later: step 21 adds fitText(text, maxWidth), tabular
-// figures and the credit/debit counters, all of which call through here so the
-// separator rule holds in exactly one place. None of that is here yet.
+// Today: `formatCoins`, and (step 21) `fitText` — the one formatter and the one
+// fitter, used by the balance, the win box and (at step 22) the bet value, so the
+// separator rule and the no-stretch rule each hold in exactly one place. Later:
+// unchanged in shape; step 22 applies `fitText` to the bet value.
 //
 // It is kernel because the balance, the bet value and the win box must all
 // print a number the same way (§9.5); a formatter living inside any one of them
@@ -50,4 +51,88 @@ export function formatCoins(coins: number): string {
   }
   formatCalls += 1;
   return COIN_FORMAT.format(coins);
+}
+
+// ---------------------------------------------------------------------------
+// `fitText` — §9.5 and §1.5: THE BOX NEVER GROWS; THE TYPE SHRINKS. Step 21.
+// ---------------------------------------------------------------------------
+//
+// ONE FITTER, like one formatter, and it lives beside the formatter for §9.5's
+// reason: the balance, the bet value and the win box must all obey the rule the
+// same way, and three private fitters would be three rules within a step.
+//
+// IT IS HANDED A RULER RATHER THAN OWNING ONE. The kernel imports no renderer,
+// and the two renderers measure differently: the Pixi bar's `BitmapText.width`
+// is the `.fnt` file's advance sum, exactly (step 21's finding on debt 6 — the
+// displacement is in Y only), and the DOM bar's is the web font through a
+// canvas `measureText`. Each view passes its own `measure`; the rule is here.
+
+/** How wide `text` renders at `size` px, in logical pixels. Supplied per renderer. */
+export type MeasureText = (text: string, size: number) => number;
+
+/**
+ * TEMPORARY DEBUG, step 21: how many times `fitText` has actually measured.
+ * §9.5 says format on change; this step extends it to measuring, and the count
+ * is how that is shown rather than said. Read through `window.slotStats()`.
+ */
+let fitCalls = 0;
+export function fitTextCalls(): number {
+  return fitCalls;
+}
+
+/**
+ * The largest type size, no bigger than `fullSize`, at which `text` fits in
+ * `maxWidth`. **It never returns a size larger than `fullSize`, and it never
+ * widens anything** — the box is fixed art, and the only thing that moves is
+ * the type (§1.5, §9.5).
+ *
+ * The first guess is proportional, which is EXACT for a bitmap font (every
+ * advance scales linearly with size). A web font's hinting can make it a hair
+ * off, so the guess is checked and stepped down a quarter pixel at a time until
+ * it fits — bounded, so a ruler that lies cannot hang the caller.
+ */
+export function fitText(text: string, maxWidth: number, fullSize: number, measure: MeasureText): number {
+  fitCalls += 1;
+  const full = measure(text, fullSize);
+  if (full <= maxWidth) return fullSize;
+  let size = Math.floor(((fullSize * maxWidth) / full) * 100) / 100;
+  for (let i = 0; i < 40 && measure(text, size) > maxWidth; i++) size -= 0.25;
+  return size;
+}
+
+/**
+ * `fitText`, cached — for anything that re-fits on every change, like a
+ * counter. §9.5's "never call the formatter inside the ticker" applied to
+ * measuring: a rollup changes its string every frame, and measuring sixty times
+ * a second would be worse than formatting.
+ *
+ * **KEYED ON THE STRING'S SHAPE, NOT THE STRING, WHEN THE DIGITS ARE TABULAR.**
+ * If every digit has the same advance, then `53,659,060` and `53,660,000` are
+ * the same width by construction, so they need the same size, and the cache key
+ * replaces every digit with `0`. A 940,000 rollup then measures once per DIGIT
+ * COUNT rather than once per frame. It checks this itself instead of trusting
+ * it: `0123456789` and `0000000000` must measure the same, once, when the fitter
+ * is made — otherwise the key is the plain string and every change measures.
+ */
+export function createTextFitter(
+  maxWidth: number,
+  fullSize: number,
+  measure: MeasureText,
+): { fit: (text: string) => number; tabular: boolean } {
+  const tabular = measure('0123456789', fullSize) === measure('0000000000', fullSize);
+  const cache = new Map<string, number>();
+  return {
+    tabular,
+    fit(text: string): number {
+      const key = tabular ? text.replace(/[0-9]/g, '0') : text;
+      const hit = cache.get(key);
+      if (hit !== undefined) return hit;
+      const size = fitText(text, maxWidth, fullSize, measure);
+      // Bounded: the keys are string SHAPES, a few dozen at most in practice;
+      // this only stops an adversarial stream of distinct strings growing it.
+      if (cache.size >= 64) cache.clear();
+      cache.set(key, size);
+      return size;
+    },
+  };
 }

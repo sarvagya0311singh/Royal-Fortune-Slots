@@ -25,7 +25,7 @@
 // pulled from the atlas (§6.4); the only CSS colours are text colours, which
 // are type, not art.
 import { topBar } from '../../core/layout';
-import { formatCoins } from '../../core/money';
+import { fitText, formatCoins } from '../../core/money';
 import type { Assets } from '../../core/assets';
 import { applySprite } from '../domAssets';
 import type { TopBarIntents, TopBarView } from './TopBarView';
@@ -44,6 +44,27 @@ const INK_BALANCE = '#ffecba';
 const INK_STORE = '#462402';
 const INK_CAPTION = '#c4b4e0';
 const INK_BADGE = '#ffffff';
+
+/** The balance's full type size and weight — step 02's, solved from the mock. */
+const BALANCE_SIZE = 20;
+const BALANCE_WEIGHT = 700;
+/** The font stack every label is set in; the canvas ruler must use the same one. */
+const FONT_STACK = "Poppins, system-ui, -apple-system, 'Segoe UI', sans-serif";
+
+/**
+ * STEP 21 — THE DOM BAR's RULER for `fitText`. A canvas 2D `measureText` in the
+ * same web font, weight and size the element uses, so the size `fitText` picks
+ * is the size that fits THIS renderer's glyphs (the `.woff2` metrics are not the
+ * bitmap font's: step 08 measured `50,000,000` at 115.77 here against 118.75 in
+ * Pixi). One canvas, made on first use, reused; it is never on the page.
+ */
+let rulerContext: CanvasRenderingContext2D | null = null;
+function measureDom(text: string, size: number): number {
+  rulerContext ??= document.createElement('canvas').getContext('2d');
+  if (rulerContext === null) return 0;
+  rulerContext.font = `${String(BALANCE_WEIGHT)} ${String(size)}px ${FONT_STACK}`;
+  return rulerContext.measureText(text).width;
+}
 
 /** Position an element so `point` lands on the asset's own anchor. */
 function place(el: HTMLElement, assets: Assets, id: string, point: { x: number; y: number }): void {
@@ -77,7 +98,7 @@ function label(
   // until it is laid out, and step 21's fitText will change it again.
   el.style.transform = align === 'centre' ? 'translate(-50%, -50%)' : 'translate(0, -50%)';
   el.style.whiteSpace = 'nowrap';
-  el.style.fontFamily = "Poppins, system-ui, -apple-system, 'Segoe UI', sans-serif";
+  el.style.fontFamily = FONT_STACK;
   el.style.fontWeight = String(weight);
   el.style.fontSize = `${String(size)}px`;
   el.style.color = colour;
@@ -118,6 +139,8 @@ export class TopBarDomView implements TopBarView {
   readonly #fillClip: HTMLDivElement;
   readonly #caption: HTMLDivElement;
   readonly #trackWidth: number;
+  /** The last state rendered, so the balance can be re-fitted when the web font arrives. */
+  #last: TopBarState | null = null;
 
   constructor(mount: HTMLElement, assets: Assets, intents: TopBarIntents) {
     const root = document.createElement('div');
@@ -156,7 +179,7 @@ export class TopBarDomView implements TopBarView {
     // --- balance: pill + coin + number -----------------------------------
     root.appendChild(sprite(assets, 'topbar.balancePill', topBar.balancePill));
     root.appendChild(sprite(assets, 'topbar.coin', topBar.coin));
-    this.#balanceText = label(topBar.balanceText, 20, 700, INK_BALANCE);
+    this.#balanceText = label(topBar.balanceText, BALANCE_SIZE, BALANCE_WEIGHT, INK_BALANCE);
     root.appendChild(this.#balanceText);
 
     // --- store: pill + icon + live label ---------------------------------
@@ -212,6 +235,14 @@ export class TopBarDomView implements TopBarView {
     );
 
     mount.appendChild(root);
+
+    // RE-FIT ONCE THE WEB FONT HAS ARRIVED. A canvas measures with whatever
+    // font is loaded at that moment, and before Poppins arrives that is the
+    // fallback — so a size fitted on the first render could be fitted to the
+    // wrong glyphs. One re-render when `document.fonts` settles closes that.
+    void document.fonts.ready.then(() => {
+      if (this.#last !== null) this.render(this.#last);
+    });
   }
 
   /**
@@ -221,7 +252,15 @@ export class TopBarDomView implements TopBarView {
    * level numbers — never read from a stored percentage.
    */
   render(state: TopBarState): void {
-    this.#balanceText.textContent = formatCoins(state.balance);
+    this.#last = state;
+    // STEP 21 — THE PILL NEVER GROWS; THE TYPE SHRINKS (§9.5). The same kernel
+    // `fitText` the Pixi bar uses, fed this renderer's own ruler. Called
+    // directly rather than through a cached fitter: the lobby bar renders only
+    // when the model changes, never from a ticker, so there is nothing to cache.
+    const text = formatCoins(state.balance);
+    this.#balanceText.textContent = text;
+    const size = fitText(text, topBar.balanceText.maxWidth, BALANCE_SIZE, measureDom);
+    this.#balanceText.style.fontSize = `${String(size)}px`;
 
     this.#badgeText.textContent = String(state.level);
 

@@ -61,6 +61,7 @@ import { createApp } from '../core/app';
 import type { BootedApp } from '../core/app';
 import type { Assets } from '../core/assets';
 import { game } from '../core/layout';
+import { createTextFitter } from '../core/money';
 import { bitmapFontFamily, frameTexture, pixiSprite } from '../ui/pixiAssets';
 import { createTopBarPixiView } from '../ui/topbar/TopBarPixiView';
 import type { TopBarPixiView } from '../ui/topbar/TopBarPixiView';
@@ -93,6 +94,10 @@ const IDLE_MESSAGE = 'PRESS SPIN TO PLAY';
  * which is where a size becomes a function of the box it has to fit in. Until
  * then this is a constant that has been measured to fit — 198 of the win box's
  * 320 logical pixels — rather than one that is guaranteed to.
+ *
+ * STEP 21: IT IS NOW THE FULL SIZE, NOT THE ONLY SIZE. Every string the box
+ * shows goes through `fitText` against the box's text room (see `setWinText`),
+ * so 20 is what a string gets when it fits and the ceiling when it does not.
  */
 const IDLE_MESSAGE_SIZE = 20;
 
@@ -220,6 +225,17 @@ export interface GameScene {
    * frozen, and a test of "turbo moves both" could not be taken by hand.
    */
   step(deltaMs: number): void;
+
+  /**
+   * TEMPORARY DEBUG, step 21: the pill's counter and flash, the win box's
+   * fitted type, and the top bar's measured elements (for "the bar did not
+   * reflow").
+   */
+  money(): {
+    pill: ReturnType<TopBarPixiView['money']>;
+    winBox: { text: string; fontSize: number; width: number; maxWidth: number; tabular: boolean };
+    topBarMeasure: ReturnType<TopBarPixiView['measure']>;
+  };
 
   /** TEMPORARY DEBUG: the win overlay, for measuring frames and pool counts. */
   winOverlay(): WinOverlay;
@@ -393,6 +409,26 @@ export async function createGameScene(
   // — `PRESS SPIN TO PLAY` until the first win, then the total.
   const winMessage = await idleMessage(shell, winBox);
   root.addChild(winMessage);
+
+  // STEP 21 — THE WIN BOX's TEXT IS FITTED (§9.5, debt 33's display half).
+  // The box is fixed art; the type shrinks. Room = the box's own width from
+  // the manifest, minus `game.winBoxTextInset` at each end (280 today). The
+  // ruler is an off-stage `BitmapText` in the message's own family — its
+  // `width` is the `.fnt` advance sum exactly (debt 6: Pixi's bounds are
+  // displaced in Y only). Cached by string SHAPE, so a count-up measures once
+  // per digit count, not once per frame.
+  const winRuler = new BitmapText({ text: '', style: { fontFamily: winMessage.style.fontFamily, fontSize: IDLE_MESSAGE_SIZE } });
+  const winFitter = createTextFitter(winBox.width - 2 * game.winBoxTextInset, IDLE_MESSAGE_SIZE, (text, size) => {
+    winRuler.text = text;
+    winRuler.style.fontSize = size;
+    return winRuler.width;
+  });
+  const setWinText = (text: string): void => {
+    if (text === winMessage.text) return;
+    winMessage.text = text;
+    const size = winFitter.fit(text);
+    if (size !== winMessage.style.fontSize) winMessage.style.fontSize = size;
+  };
 
 
   // ---------------------------------------------------------------------
@@ -588,7 +624,12 @@ export async function createGameScene(
   // stale: the reels and the stages divide by the same number, always.
   let presentationAdvance: ((scaledMs: number) => void) | null = null;
   const presentationTick = (): void => {
-    presentationAdvance?.(app.ticker.deltaMS / motion.timeScale());
+    const scaled = app.ticker.deltaMS / motion.timeScale();
+    presentationAdvance?.(scaled);
+    // STEP 21: the pill's counter and flash, on the SAME scaled delta, in the
+    // same tick — one clock for the win box and the balance (§9.6), and one
+    // multiplier for the reels, the presentation and the counters (§11.3).
+    bar.advance(scaled);
   };
 
   // THE MOTION, AND IT DRAWS THE FIRST GRID AS A SIDE EFFECT OF EXISTING.
@@ -633,10 +674,7 @@ export async function createGameScene(
           overlay.clear();
         },
         setBoxText: (text) => {
-          winMessage.text = text;
-        },
-        holdBalance: (coins) => {
-          bar.holdBalance(coins);
+          setWinText(text);
         },
       };
     },
@@ -646,8 +684,24 @@ export async function createGameScene(
     },
 
     step(deltaMs): void {
-      presentationAdvance?.(deltaMs / motion.timeScale());
+      const scaled = deltaMs / motion.timeScale();
+      presentationAdvance?.(scaled);
+      bar.advance(scaled);
       motion.step(deltaMs);
+    },
+
+    money() {
+      return {
+        pill: bar.money(),
+        winBox: {
+          text: winMessage.text,
+          fontSize: winMessage.style.fontSize,
+          width: winMessage.width,
+          maxWidth: winBox.width - 2 * game.winBoxTextInset,
+          tabular: winFitter.tabular,
+        },
+        topBarMeasure: bar.measure(),
+      };
     },
 
     winOverlay(): WinOverlay {
@@ -776,6 +830,8 @@ export async function createGameScene(
       // nothing may tick into a scene that is coming apart.
       app.ticker.remove(presentationTick);
       presentationAdvance = null;
+      // Step 21's off-stage ruler; `root`'s sweep never reaches it.
+      winRuler.destroy();
 
       reels.destroy();
 
