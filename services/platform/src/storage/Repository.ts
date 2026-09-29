@@ -1,7 +1,8 @@
 // services/platform/src/storage/Repository.ts — the interfaces, and only the
 // interfaces.
 //
-// Today: sessions, wallets, and — since step 14 — ROUND RECORDS. Step 04 wrote
+// Today: sessions, wallets, and — since step 14 — ROUND RECORDS, which since
+// step 23 can also FENCE an id that has no record (`RoundRepository.fence`). Step 04 wrote
 // the first two and promised the third by name; this is that promise being kept,
 // and the promise's real test was whether keeping it required changing the first
 // two. It did not: `SessionRepository` and `WalletRepository` are byte-identical
@@ -158,15 +159,19 @@ export interface RoundSettlement {
 
 /**
  * The answer to `reserve`: whether THIS call created the round, and the record
- * that now exists either way.
+ * that now exists either way — or, since step 23, that the id is FENCED.
  *
  * `created` is the whole point of the method. A caller that had to ask "does it
  * exist?" and then "create it" would have two calls and therefore a gap.
+ *
+ * `fenced` (step 23): a recovery query already answered `UNKNOWN` for this id,
+ * so the round is closed without ever having happened. There is no record to
+ * return, and the caller must refuse the spin — see `fence`.
  */
-export interface RoundReservation {
-  readonly created: boolean;
-  readonly round: RoundRecord;
-}
+export type RoundReservation =
+  | { readonly created: true; readonly round: RoundRecord }
+  | { readonly created: false; readonly round: RoundRecord }
+  | { readonly created: false; readonly fenced: true };
 
 /**
  * Round records. Step 04 named this file's third repository and step 14 wrote it.
@@ -230,6 +235,41 @@ export interface RoundRepository {
    * It is NOT a rollback of a settled round, and there is no method that is.
    */
   release(sessionId: string, clientRoundId: string): Promise<void>;
+
+  /**
+   * CLOSE A ROUND ID THAT HAS NO RECORD, SO THAT IT CAN NEVER HAPPEN. Atomic.
+   * Step 23, on the owner's ruling.
+   *
+   * Returns the record if one exists — the caller reports it (`SETTLED`,
+   * `OPEN`) and nothing is fenced. Otherwise it marks the id FENCED and returns
+   * `null`, and every later `reserve` of that id answers `{ fenced: true }`.
+   * Fencing an already-fenced id is a no-op, so the query that calls it stays
+   * idempotent.
+   *
+   * **WHY IT EXISTS: `UNKNOWN` WAS AN OBSERVATION, AND IT HAS TO BE A PROMISE.**
+   * Step 23's test A2 swallowed a spin request, recovery asked and was told
+   * `UNKNOWN`, the client returned the untouched balance and said "your bet was
+   * not taken" — and then the browser silently re-sent the abandoned POST
+   * (debt 46) and the platform ran it as a fresh spin and charged it. §7.6's
+   * `UNKNOWN` ("it never reached the server") is only safe if the request can
+   * never arrive AFTER the answer. The fence makes that true on the server,
+   * which is the only place it can be made true: a request delayed anywhere in
+   * the network arrives to find the id closed.
+   *
+   * **IT IS A MARK, NOT A THIRD `RoundState`.** Step 14 kept `OPEN → SETTLED` as
+   * the only two states "so the two states in the architecture are the only
+   * two that exist". A fenced id is not a round — it has no bet, no game, no
+   * roundId, no seed — so it is not written as a `RoundRecord` with fields made
+   * up. `find` still answers `undefined` for it, and the round query still
+   * answers `UNKNOWN`, which is now simply true for ever.
+   *
+   * THE RACE, BOTH WAYS. Fence first: a spin that arrives afterwards is refused
+   * at `reserve`, rolled nowhere and debited nothing. Reserve first: the fence
+   * finds the record and returns it, and the query answers `OPEN` (the round
+   * is still settling) until it settles or is released. There is no order in
+   * which a round is both reported `UNKNOWN` and then charged.
+   */
+  fence(sessionId: string, clientRoundId: string): Promise<RoundRecord | null>;
 }
 
 /** Everything the service persists, handed over as one object. */

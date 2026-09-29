@@ -1,7 +1,8 @@
 // services/platform/src/config.ts — the service's few tunable numbers.
 //
-// Today: the port, the starting bankroll, and which browser origins may call
-// in. Later: the heartbeat and idle-timeout intervals (§7.2) at step 26.
+// Today: the port, the starting bankroll, which browser origins may call in,
+// and (step 23) how long the platform waits for a slot service. Later: the
+// heartbeat and idle-timeout intervals (§7.2) at step 26.
 //
 // (Until step 22 this header also promised "the §9.3 ceiling assertion at step
 // 22". It was never going to live here: §9.3 computes it from `paytable.json`
@@ -34,6 +35,32 @@ export const PORT = Number(process.env.PORT ?? 4000);
  * §9.4: part 1 gives every session a fresh bankroll and persists nothing.
  */
 export const STARTING_BANKROLL = 50_000_000;
+
+/**
+ * How long the platform waits for a slot service before giving up. Step 23,
+ * debt 11 ("the platform proxy has no upstream timeout, on either route",
+ * named for step 23 since step 14). Both proxies — config and spin — use it.
+ *
+ * **5,000 ms, AND THE NUMBER IS CHOSEN AGAINST THE CLIENT's 8,000.** The client
+ * gives a spin `timing.spinTimeout` = 8 s of wall clock before it fails the
+ * round and asks what happened. This must be SHORTER, so that when the slot
+ * service is the thing that is stuck the platform always answers FIRST — a
+ * clean 504 with the round released and nothing debited — and the client's
+ * timeout is left for what only it can see, a network that lost the reply. A
+ * proxy that waited longer than its own client would turn a definite "the maths
+ * did not answer" into an ambiguous silence, and pay for it with a recovery.
+ *
+ * It is two orders of magnitude above a healthy slot service (a few ms locally)
+ * and leaves room for step 24's Lambda cold start, which is the only slow
+ * answer a working slot service will ever give. No environment override: it is
+ * a property of the contract with the client's number, not of a deployment.
+ */
+export const UPSTREAM_TIMEOUT_MS = 5_000;
+
+/** True for the error `AbortSignal.timeout` rejects a `fetch` (or its body) with. */
+export function isUpstreamTimeout(error: unknown): boolean {
+  return error instanceof Error && error.name === 'TimeoutError';
+}
 
 /**
  * Browser origins allowed to call this service.

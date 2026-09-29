@@ -170,7 +170,7 @@ export type SpinFace = 'idle' | 'stop' | 'auto';
 
 export interface GameScene {
   /**
-   * The reels in motion — start, land, abort, and where they are resting.
+   * The reels in motion — start, land, snap back (step 23; was `abort`), and where they are resting.
    *
    * REPLACED `setGrid` AT STEP 16. Until now the only way anything on this
    * screen changed was a rectangle of symbol ids handed in from above. That

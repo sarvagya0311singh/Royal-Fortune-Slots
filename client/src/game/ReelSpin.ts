@@ -865,23 +865,29 @@ export class ReelSpin {
   }
 
   /**
-   * The request failed and there are no stops to land on. Bring the reels back
-   * to where they started.
+   * THE ROUND NEVER HAPPENED: SNAP THE REELS BACK TO THE GRID BEFORE THE PRESS.
+   * Step 23 — §7.6's `UNKNOWN`: "it never reached the server. Snap the reels
+   * back to the previous grid, show that balance."
    *
-   * §7.5's rule for the balance is "on a failed request the client asks the
-   * server, it never reverts", and the reels are the same shape of problem with
-   * a simpler answer: there is only one grid a failed spin can honestly show,
-   * and it is the one that was on screen before the press. Step 15's failure
-   * tests asserted `gridUnchanged: true`, and this keeps that true — the
-   * difference is that the grid is now unchanged *after the reels land* rather
-   * than instantly.
+   * **IT REPLACED `abort()`, AND THAT IS A REVERSAL OF STEP 16.** `abort()` ran
+   * the full 3.4 s profile and landed the reels on their old stops the moment a
+   * request failed (debt 20), because at step 16 a failure had nowhere else to
+   * go. §7.6 says the opposite: the reels "are still spinning behind the
+   * overlay — which is honest, because the round genuinely is unresolved." So a
+   * failure no longer stops them at all. They stop when RECOVERY says where: on
+   * the round's real offsets (`landOn`, via `RESULT_FOUND → STOPPING`) when it
+   * settled, or HERE when the server has no such round.
    *
-   * It runs the full profile rather than stopping short, because stopping short
-   * is a behaviour (§11.1's slam) that belongs to step 18's STOP intent, and
-   * what a failure should look like on screen is step 23's subject.
+   * A SNAP, not a landing: `#stops` is not written until a landing finishes,
+   * so mid-spin it still holds the grid from before the press, and `placeAt` puts
+   * the reels there at rest in one frame. Easing onto a grid would present a
+   * result the server never produced as though one had arrived.
    */
-  abort(): Promise<void> {
-    return this.landOn(this.#stops);
+  snapBack(): void {
+    const pending = this.#settle;
+    this.#settle = null;
+    this.placeAt(this.#stops);
+    pending?.();
   }
 
   destroy(): void {

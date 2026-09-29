@@ -16,6 +16,15 @@
 // through `#onServerBalance` (the authority) and replaces it. A failed request
 // ASKS the server for the balance (`#askBalance`) and never reverts.
 //
+// STEP 23 MADE A FAILED SPIN RECOVER. The press arms an 8 s WALL-CLOCK watchdog
+// (`timing.spinTimeout`); a failure or a timeout sends `REQUEST_FAILED`, and the
+// reels KEEP SPINNING (step 16's `abort()` is reversed). `ERROR` shows the
+// message in the win box and sends `RECOVER`; `RECOVERING` asks §7.6's round
+// question (`Recovery.ts`), retrying until it is answered, and sends
+// `RESULT_FOUND` (the reels land on the round's real offsets) or `NO_ROUND`
+// (they snap back and the untouched balance returns). `ERROR` is no longer
+// terminal.
+//
 // STEP 13 ADDED NO LOAD AND NO LIFETIME. The symbols atlas rides along inside
 // the asset pack this screen already fetched (`core/assets.ts`'s `loadGamePack`
 // now asks for one atlas instead of none), and the reels are owned by
@@ -128,6 +137,9 @@ import type { Autoplay } from './Autoplay';
 import { attachSpinButton, intentFor, SPIN_BUTTON_INTENTS } from './SpinButtonIntents';
 // Step 19. Pixi-free and imports only a contracts TYPE — §12.4's dispatch.
 import { readWins } from './payloadEvents';
+// Step 23. Pixi-free: a contracts TYPE and the kernel's timing, nothing else.
+import { recoverRound } from './Recovery';
+import type { Recovery, RecoveryAttempt } from './Recovery';
 import type { WinReading } from './payloadEvents';
 import type { Gesture, Intent, SpinButtonRecogniser } from './SpinButtonIntents';
 
@@ -178,7 +190,7 @@ declare global {
      * GAP between them is the measurement: fetches minus models is how many
      * entries were abandoned mid-load.
      */
-    slotStats: () => SlotModelStats & { readonly configs: number; readonly spins: number; readonly balanceAsks: number; readonly formatCoinsCalls: number; readonly fitTextCalls: number };
+    slotStats: () => SlotModelStats & { readonly configs: number; readonly spins: number; readonly balanceAsks: number; readonly roundQueries: number; readonly formatCoinsCalls: number; readonly fitTextCalls: number };
     /**
      * TEMPORARY DEBUG HANDLE — the bet stepper, or null when no game is up.
      * Step 22.
@@ -225,6 +237,15 @@ declare global {
       busy: () => boolean;
       /** Press the button from the console, bypassing the sprite but not the table. */
       press: () => void;
+      /**
+       * Step 23: the round in flight — its id, the bet taken at the press, how
+       * it failed and how recovery answered — or null once it has resolved.
+       */
+      round: () => RoundInFlight | null;
+      /** Step 23: recovery's asks so far, and the timers it still holds. */
+      recovery: () => { attempts: readonly RecoveryAttempt[]; pendingTimers: number; finished: boolean } | null;
+      /** Step 23: is the 8 s watchdog armed right now? */
+      watchdogArmed: () => boolean;
     } | null;
     /**
      * TEMPORARY DEBUG HANDLE — §10's spin FSM, or null when no game is up.
@@ -433,6 +454,45 @@ window.bet = null;
 window.game = null;
 
 /**
+ * THE ROUND IN FLIGHT — from the press until it RESOLVES (`EVALUATING`, or
+ * `NO_ROUND`). Step 23.
+ *
+ * It exists because recovery needs the SAME `clientRoundId` the failed spin
+ * carried (§7.6: "every spin carries its own id"), and because the watchdog,
+ * the request's continuation and recovery must all agree on WHICH round they
+ * are talking about: a late reply to a round the watchdog has already failed
+ * must not drive the machine, and it can only know that by identity.
+ */
+export interface RoundInFlight {
+  readonly clientRoundId: string;
+  readonly level: number;
+  readonly coins: number;
+  /** `performance.now()` at the press — the watchdog's and the tests' zero. */
+  readonly pressedAt: number;
+  /** How it failed, if it did: the reason and the wall-clock ms after the press. */
+  failure: { readonly reason: 'timeout' | 'request failed'; readonly afterMs: number } | null;
+  /** How recovery answered, if it has. */
+  recovered: { readonly state: 'SETTLED' | 'UNKNOWN'; readonly balance: number; readonly afterMs: number } | null;
+  /**
+   * Aborts the spin's request when the watchdog gives up on it, so the browser
+   * cannot re-send it later (owner's ruling, step 23; the platform's fence is
+   * the other half).
+   */
+  readonly abandon: AbortController;
+}
+
+/**
+ * THE THREE FAILURE MESSAGES, in the win box. Step 23, ruling 4.
+ *
+ * §7.6 says `REQUEST_FAILED` "raises the overlay", and neither manifest has
+ * overlay art (step 23's report), so the message goes in the fixed-size box
+ * that already takes live text and already fits it. Full words, no
+ * abbreviation, like every string in the game. Placeholders for copy.
+ */
+const NOTICE_CHECKING = 'CHECKING YOUR SPIN';
+const NOTICE_NOT_TAKEN = 'YOUR BET WAS NOT TAKEN';
+
+/**
  * What every control on the bar may do right now. §10.3's two columns, plus —
  * since step 22 — the bet column split into its two buttons at the ladder's two
  * ends. ONE shape, returned by ONE function (`enablementFor` in `#boot`).
@@ -632,6 +692,19 @@ export class GameScreen implements Screen {
 
   /** The last §7.5 ask and what it returned. Step 22, debug only. */
   #lastAsk: { balance: number | null; error: string | null } | null = null;
+
+  /** The round in flight, or null when none is unresolved. Step 23. See `RoundInFlight`. */
+  #round: RoundInFlight | null = null;
+
+  /**
+   * The spin's 8 s watchdog (`timing.spinTimeout`), armed at the press and
+   * cleared by the answer, the failure, or teardown. Step 23. A WALL-CLOCK
+   * `setTimeout` — see `timing.spinTimeout` for why not the spin clock.
+   */
+  #watchdog: ReturnType<typeof setTimeout> | null = null;
+
+  /** §7.6's recovery, while one is asking. Step 23. Cancelled by teardown. */
+  #recovery: Recovery | null = null;
 
   /**
    * Where the press's PREDICTION goes. §7.5, step 22, and one line in `main.ts`
@@ -1373,6 +1446,12 @@ export class GameScreen implements Screen {
         press: () => {
           fsm.send('SPIN_PRESSED');
         },
+        round: () => this.#round,
+        recovery: () => {
+          const r = this.#recovery;
+          return r === null ? null : { attempts: r.attempts(), pendingTimers: r.pendingTimers(), finished: r.finished() };
+        },
+        watchdogArmed: () => this.#watchdog !== null,
       };
       // TEMPORARY DEBUG HANDLE — the machine. §10.6's overlay is the picture;
       // this is the instrument. It is how the 7 x 11 legality matrix is taken,
@@ -1595,10 +1674,32 @@ export class GameScreen implements Screen {
         // debit, one roll, one record).
         const clientRoundId = newClientRoundId();
 
+        // ───────────────────────────────────────────────────────────────
+        // THE ROUND IN FLIGHT, AND ITS WATCHDOG (step 23).
+        //
+        // §7.6: "After 8 seconds with no answer the client fires
+        // `REQUEST_FAILED`." Armed HERE, on the press, on the WALL clock — a
+        // turbo spin gets the same 8,000 ms a normal one does (ruling 1; the
+        // reason is written beside `timing.spinTimeout`). `#lastResult` is
+        // cleared so that nothing below can land on the PREVIOUS round's stops.
+        // ───────────────────────────────────────────────────────────────
+        const round: RoundInFlight = {
+          clientRoundId,
+          level,
+          coins,
+          pressedAt: performance.now(),
+          failure: null,
+          recovered: null,
+          abandon: new AbortController(),
+        };
+        this.#round = round;
+        this.#lastResult = null;
+        this.#armWatchdog(round, fsm);
+
         try {
           // `level` IS AN INDEX, read at the press above — the stepper's, since
           // step 22. What it costs is the server's answer (§9.4, §7.4).
-          const result = await this.#spins.requestSpin(level, clientRoundId);
+          const result = await this.#spins.requestSpin(level, clientRoundId, round.abandon.signal);
           if (!mine()) {
             // LEFT MID-SPIN (step 22). The round's continuation still returns
             // without driving anything — but it hands the SERVER's final balance
@@ -1611,6 +1712,18 @@ export class GameScreen implements Screen {
             this.#onServerBalance(result.balance);
             return;
           }
+
+          // A LATE REPLY (step 23). The watchdog already failed this round and
+          // recovery owns it now; recovery will be told the same result by the
+          // server, so this copy drives nothing. Without this check a reply at
+          // 8.1 s would send `READY_TO_STOP` into `RECOVERING` (ignored by the
+          // table — but it would also have overwritten `#lastResult` under
+          // recovery's feet).
+          if (this.#round !== round || round.failure !== null) {
+            console.warn(`[game] a reply arrived for round ${clientRoundId} after it had failed; recovery owns it.`);
+            return;
+          }
+          this.#clearWatchdog();
 
           // RECORDED BEFORE THE REELS LAND, deliberately: the headline test
           // logs `result.reelStops` here and reads the grid off the display
@@ -1663,14 +1776,21 @@ export class GameScreen implements Screen {
           // BEFORE the `mine()` check, deliberately: the wallet is the page's,
           // not this screen's, and a player who left mid-spin still has a guess
           // on the lobby's bar that only a server number may replace.
-          void this.#askBalance();
-          if (!mine()) return;
-          // NO RETRY, NO ROLLBACK. §7.5: the client cannot tell a lost request
-          // from a lost reply. What happened to the ROUND is still step 23's
-          // question — `GET /round?clientRoundId=` — and nothing here asks it.
+          //
+          // STEP 23: ONLY FOR A LEFT SCREEN NOW. On a live screen the failure
+          // goes to `RECOVERING`, whose round query carries the balance in every
+          // answer — so the recovery's own number replaces the prediction, and
+          // a separate ask here would be a second request for the same fact
+          // (debt 43's answer). A left screen has no recovery, so it still asks.
+          if (!mine()) {
+            void this.#askBalance();
+            return;
+          }
+          // Already failed by the watchdog: recovery owns the round.
+          if (this.#round !== round || round.failure !== null) return;
           console.error('[game] spin failed:', error);
           this.#lastError = error instanceof Error ? error.message : String(error);
-          fsm.send('REQUEST_FAILED');
+          this.#failRound(round, 'request failed', fsm);
         }
         return;
       }
@@ -1678,16 +1798,16 @@ export class GameScreen implements Screen {
       case 'STOPPING': {
         const result = this.#lastResult;
         if (result === null) {
-          // ONLY REACHABLE BY HAND at this step: `RECOVERING → STOPPING` is
-          // `RESULT_FOUND`, and the thing that would find a result — the
-          // round-state query — is step 23's. Rather than invent a landing,
-          // this says so and leaves the machine where it is. It is a refusal,
-          // not a fallback: landing the reels on stops nobody fetched would be
-          // the client deciding an outcome.
+          // ONLY REACHABLE BY HAND. Since step 23 both real routes here carry a
+          // result: `READY_TO_STOP` is sent after `#lastResult` is set, and
+          // recovery's `RESULT_FOUND` is sent after it sets the recovered one.
+          // `#lastResult` is cleared at every press, so a `RESULT_FOUND` typed
+          // into the console lands here rather than on the PREVIOUS round's
+          // stops. It is a refusal, not a fallback: landing the reels on stops
+          // nobody fetched would be the client deciding an outcome.
           console.warn(
-            '[fsm] STOPPING was entered with no result to land on. RESULT_FOUND was sent ' +
-              'by hand; the round-state query that would actually find one is step 23. ' +
-              'The reels are left turning.',
+            '[fsm] STOPPING was entered with no result to land on — RESULT_FOUND was sent ' +
+              'by hand, not by recovery. The reels are left turning.',
           );
           return;
         }
@@ -1700,6 +1820,9 @@ export class GameScreen implements Screen {
       }
 
       case 'EVALUATING': {
+        // The round RESOLVES here, whichever way it arrived — straight from
+        // `SPINNING`, or late through `RECOVERING` (step 23).
+        this.#round = null;
         const result = this.#lastResult;
         if (result === null) {
           console.warn('[fsm] EVALUATING was entered with no result. Sending NO_WINS.');
@@ -1782,38 +1905,92 @@ export class GameScreen implements Screen {
       }
 
       case 'ERROR': {
-        // THE REELS COME BACK DOWN. Step 16's behaviour, unchanged: they
-        // started on the press and a failure produced no stops, so the only
-        // grid a failure can honestly show is the one that was there before.
-        await scene.motion().abort();
+        // ─────────────────────────────────────────────────────────────────
+        // THE REELS KEEP SPINNING. STEP 23 — A REVERSAL OF STEP 16.
+        //
+        // Step 16 called `motion().abort()` here and ran the reels down onto the
+        // grid from before the press, because a failure had nowhere else to go
+        // (debt 20). §7.6: "The reels are still spinning behind the overlay —
+        // which is honest, because the round genuinely is unresolved." So
+        // nothing touches the motion. The reels stop when recovery says WHERE:
+        // on the round's real offsets if it settled (`RESULT_FOUND → STOPPING`),
+        // or snapped back if the server never saw it (`NO_ROUND`).
+        //
+        // WHAT THIS STATE DOES, ON ENTRY (§10.2: entering starts the work):
+        //   - AUTOPLAY IS ALREADY OFF. §10.4's controller cancels itself on
+        //     `REQUEST_FAILED` (`Autoplay.ts`, step 18) — confirmed, not rebuilt.
+        //   - THE SPIN BUTTON AND THE STEPPER ARE ALREADY DARK: §10.3 lists
+        //     neither `ERROR` nor `RECOVERING`, and `applyEnablement` ran on the
+        //     transition. No guard is added.
+        //   - THE MESSAGE goes in the win box (ruling 4: there is no overlay art).
+        //   - `RECOVER` IS SENT. From inside `REQUEST_FAILED`'s notification, so
+        //     run-to-completion QUEUES it and the drain enters `RECOVERING` after
+        //     every listener has heard about `ERROR` — the second sender from
+        //     inside a notification since run-to-completion landed (the first is
+        //     autoplay's `SPIN_PRESSED`). `assertIsRow` is watched for it.
+        //
+        // **`ERROR` IS NO LONGER TERMINAL. THAT CLOSES DEBT 23.** Step 17 left
+        // `RECOVER` unfired on purpose, because the thing that would answer it
+        // did not exist, and an event that asserts what nobody established is
+        // a check that cannot fail. It exists now: `RECOVERING` asks.
+        // ─────────────────────────────────────────────────────────────────
+        this.#presentation?.notice(NOTICE_CHECKING);
+        fsm.send('RECOVER');
+        return;
+      }
 
+      case 'RECOVERING': {
         // ─────────────────────────────────────────────────────────────────
-        // AND THEN NOTHING. `ERROR` IS TERMINAL AT STEP 17.
+        // §7.6's QUESTION: "what is the state of round <clientRoundId>?"
+        // Step 23, ruling 3.
         //
-        // Its only row is `RECOVER: 'RECOVERING'`, and what `RECOVERING` does —
-        // `GET /round?clientRoundId=` and the 8 s timeout that would have got us
-        // here in the first place — is step 23's entire subject.
+        //   SETTLED → "the spin did happen. Land the reels on those offsets,
+        //              play the presentation, show that balance." → STOPPING
+        //   UNKNOWN → "it never reached the server. Snap the reels back to the
+        //              previous grid, show that balance." → IDLE
         //
-        // (THE BALANCE HALF MOVED TO STEP 22, on the owner's ruling: the ask
-        // happens in `SPINNING`'s `catch`, on the failure itself, because step
-        // 22's prediction is what made a failed spin's balance wrong. The
-        // BALANCE is therefore right in `ERROR`; the ROUND is still unresolved —
-        // the reels come back down to the old grid even when the round did
-        // settle, and step 23 is what plays it late.)
-        //
-        // **`RECOVER` IS NOT FIRED AUTOMATICALLY, AND `NO_ROUND` IS NOT SENT
-        // AFTER IT.** `NO_ROUND` asserts a fact — *the server says there is no
-        // round* — and sending it without having asked the server would be an
-        // event that cannot be wrong. This project has now caught seven checks
-        // that could not fail; an event that asserts something nobody
-        // established is the same animal wearing a different hat, and it would
-        // quietly make step 23's recovery look finished.
-        //
-        // The escape hatch is real and honest: leaving the game and coming back
-        // builds a fresh machine at `IDLE` (`#fsm` is per-screen). By hand,
-        // `window.fsm.send('RECOVER')` and then either row of `RECOVERING` can
-        // be driven from the console. Debt item.
+        // `recoverRound` keeps asking, on `timing.recoveryBackoff`, while the
+        // question cannot be answered — the query failed, timed out, or the
+        // round was `OPEN` — and the machine STAYS HERE while it does. No new
+        // row: §10.1 gives `RECOVERING` two exits, and retrying is not a third.
         // ─────────────────────────────────────────────────────────────────
+        const round = this.#round;
+        if (round === null) {
+          // Only reachable by hand (`window.fsm.send` along a made-up path).
+          // There is no round to ask about, and inventing an answer would be
+          // the client deciding an outcome.
+          console.warn('[fsm] RECOVERING was entered with no round in flight. Nothing to ask about.');
+          return;
+        }
+        this.#recovery?.cancel();
+        this.#recovery = recoverRound((abandon) => this.#spins.roundState(round.clientRoundId, abandon), {
+          settled: (answer) => {
+            if (!mine()) return;
+            round.recovered = { state: 'SETTLED', balance: answer.balance, afterMs: Math.round(performance.now() - round.pressedAt) };
+            // THE STORED PAYLOAD, byte for byte what the lost reply carried
+            // (step 14 records the answer, not the ingredients). `STOPPING`
+            // lands on its `reelStops`; `EVALUATING` reconciles its
+            // `balanceAfterBet` and plays its events. §10.1.1: "a recovered round
+            // lands the reels on its real offsets rather than re-spinning,
+            // because the spin already happened."
+            this.#lastResult = answer.result;
+            fsm.send('RESULT_FOUND');
+          },
+          unknown: (answer) => {
+            if (!mine()) return;
+            round.recovered = { state: 'UNKNOWN', balance: answer.balance, afterMs: Math.round(performance.now() - round.pressedAt) };
+            // THE AUTHORITY: the server's untouched balance replaces the
+            // press's prediction (debt 43's answer — the recovery's own
+            // balance, not a separate ask).
+            this.#onServerBalance(answer.balance);
+            scene.motion().snapBack();
+            this.#round = null;
+            fsm.send('NO_ROUND');
+            // AFTER the send: `IDLE`'s entry work ends the presentation, which
+            // clears any notice, and this one should outlive that.
+            this.#presentation?.notice(NOTICE_NOT_TAKEN);
+          },
+        });
         return;
       }
 
@@ -1853,19 +2030,49 @@ export class GameScreen implements Screen {
         this.#presentation?.end();
         return;
 
-      case 'RECOVERING':
-        // ─────────────────────────────────────────────────────────────────
-        // ONE STATE WITH NO ENTRY WORK — listed rather than swept into a
-        // `default:` so that adding a state to the table without deciding what
-        // entering it does is a compile error, not a silent no-op.
-        //
-        //  - `RECOVERING` — step 23, as above.
-        //
-        // (THREE until step 19 gave `PRESENTING` entry work, TWO until step 20
-        // gave `IDLE` some — ending a win the machine has moved past.)
-        // ─────────────────────────────────────────────────────────────────
-        return;
+      // EVERY STATE NOW HAS ENTRY WORK. `RECOVERING` was the last one without
+      // (THREE until step 19, TWO until step 20, ONE until step 23). The switch
+      // still has no `default:`, so adding a state to the table without
+      // deciding what entering it does remains a compile error.
     }
+  }
+
+  /**
+   * Arm the spin's watchdog. Step 23. `timing.spinTimeout` of WALL-CLOCK time
+   * after the press, and if the round is still waiting in `SPINNING` then, it
+   * has failed. Identity-checked on firing, like every continuation here: the
+   * same machine, the same round, still in `SPINNING`.
+   */
+  #armWatchdog(round: RoundInFlight, fsm: SpinFsm): void {
+    this.#clearWatchdog();
+    this.#watchdog = setTimeout(() => {
+      this.#watchdog = null;
+      if (this.#fsm !== fsm || this.#round !== round || fsm.state !== 'SPINNING') return;
+      this.#lastError = `no answer in ${String(timing.spinTimeout)} ms (timing.spinTimeout, wall clock)`;
+      this.#failRound(round, 'timeout', fsm);
+      // ABANDON THE REQUEST (owner's ruling). After `#failRound`, so the
+      // rejection it causes finds `round.failure` already set and is ignored.
+      // Without this the fetch stays pending, and a connection reset later
+      // makes the browser re-send it — to a round recovery may already have
+      // declared UNKNOWN (test A2).
+      round.abandon.abort();
+    }, timing.spinTimeout);
+  }
+
+  #clearWatchdog(): void {
+    if (this.#watchdog !== null) clearTimeout(this.#watchdog);
+    this.#watchdog = null;
+  }
+
+  /**
+   * THE ROUND FAILED — by a failed request or by the watchdog, whichever came
+   * first. Step 23. Records how, then `REQUEST_FAILED`. Called once per round:
+   * both callers check `round.failure` first.
+   */
+  #failRound(round: RoundInFlight, reason: 'timeout' | 'request failed', fsm: SpinFsm): void {
+    this.#clearWatchdog();
+    round.failure = { reason, afterMs: Math.round(performance.now() - round.pressedAt) };
+    fsm.send('REQUEST_FAILED');
   }
 
   /**
@@ -2138,6 +2345,29 @@ export class GameScreen implements Screen {
     this.#intents = null;
     this.#autoplay?.destroy();
     this.#autoplay = null;
+    // STEP 23's TWO TIMERS, beside step 18's: the watchdog and recovery's retry
+    // (and its ask's deadline). Both are identity-guarded, but a guard is not a
+    // reason to leave a timer armed — the ten-lap test counts them at zero.
+    this.#clearWatchdog();
+    this.#recovery?.cancel();
+    this.#recovery = null;
+    // AN UNRESOLVED ROUND STILL HANDS A SERVER BALANCE OUT (step 22's rule,
+    // extended to the states step 23 made reachable). The press put a
+    // prediction in the page-level bar; if the round has not resolved, nothing
+    // left on this screen will ever replace it. So: if the result is already
+    // known (left in `STOPPING`), its `balance` is the server's number; if not
+    // (left in `SPINNING` with a reply that may never come, or in `ERROR` /
+    // `RECOVERING`, whose recovery was just cancelled), ask once. Neither
+    // drives the screen, which is going.
+    const unresolved = this.#round;
+    this.#round = null;
+    if (unresolved !== null) {
+      const known = this.#lastResult;
+      // `#lastResult` is cleared at the press, so a non-null one belongs to
+      // THIS round — delivered directly, or recovered as `SETTLED`.
+      if (known !== null) this.#onServerBalance(known.balance);
+      else void this.#askBalance();
+    }
     this.#unsubscribeFsm?.();
     this.#unsubscribeFsm = null;
     this.#fsm = null;

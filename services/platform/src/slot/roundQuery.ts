@@ -2,10 +2,12 @@
 // §7.6's recovery question, answered.
 //
 // Today: reads one round record and says SETTLED, OPEN or UNKNOWN, with the
-// wallet's current balance in every case. Later: step 23 is the step that ASKS
-// it — the 8-second spin timeout, `ERROR`, `RECOVERING` and the
-// ask-don't-revert balance rule all sit on the client side of this endpoint and
-// none of them is built here.
+// wallet's current balance in every case. Since step 23 it has its client —
+// `RECOVERING` asks it after a spin fails or times out (`client/src/game/
+// Recovery.ts`) — and it FENCES an id it answers `UNKNOWN` for, so that answer
+// can never be made false by the same request arriving late (see
+// `RoundRepository.fence`). The timeout, `ERROR` and `RECOVERING` are all on
+// the client side; the fence is the one piece of step 23 that had to be here.
 //
 // **IT IS BUILT AT STEP 14 BECAUSE THE RECORD IS BUILT AT STEP 14.** An endpoint
 // written next to the thing it reports cannot report a field the record does not
@@ -116,9 +118,16 @@ export async function queryRound(
   }
 
   // The key is (session, id), so another session's round is simply not found.
-  const round = await storage.rounds.find(session.id, request.clientRoundId);
+  //
+  // STEP 23: `fence`, NOT `find`. It returns the record exactly as `find` did
+  // when there is one; when there is none it CLOSES the id before answering
+  // `UNKNOWN`, so the answer cannot be made false afterwards by the same
+  // request arriving late (see `RoundRepository.fence`). This is the one GET in
+  // the platform that writes, and it writes idempotently: asking twice fences
+  // once and answers `UNKNOWN` twice.
+  const round = await storage.rounds.fence(session.id, request.clientRoundId);
 
-  if (round === undefined) {
+  if (round === null) {
     const body: RoundStateResponse = {
       schemaVersion: SCHEMA_VERSION,
       state: 'UNKNOWN',

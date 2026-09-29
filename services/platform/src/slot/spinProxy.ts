@@ -111,7 +111,7 @@ import type {
 import { SCHEMA_VERSION } from '@rfs/contracts';
 
 import { slotServiceOrigin } from '../catalog/slotServices.js';
-import { CRASH_AFTER_SETTLE, CRASH_ENV } from '../config.js';
+import { CRASH_AFTER_SETTLE, CRASH_ENV, isUpstreamTimeout, UPSTREAM_TIMEOUT_MS } from '../config.js';
 import type { Storage } from '../storage/index.js';
 
 /** What the transport has already extracted. No headers, no socket, no Node. */
@@ -337,6 +337,22 @@ async function runSpin(
     forcedOffsets: parsed.forcedOffsets,
   });
 
+  if ('fenced' in reservation) {
+    // STEP 23: A RECOVERY QUERY ALREADY ANSWERED `UNKNOWN` FOR THIS ID. The
+    // client was told the round never happened and returned the player's
+    // untouched balance; running it now would make that answer false and
+    // charge a spin the player was told was not taken. Nothing is rolled and
+    // nothing is debited. This is how a late copy of the request — the
+    // browser's own silent re-send (debt 46), or one delayed anywhere else —
+    // is turned away.
+    return bad(
+      409,
+      `round '${parsed.clientRoundId}' was declared UNKNOWN by a recovery query and is closed`,
+      'GET /round answered UNKNOWN for this id, so it can no longer be played: nothing was ' +
+        'rolled and nothing was debited. A new spin needs a new clientRoundId.',
+    );
+  }
+
   if (!reservation.created) {
     const known = reservation.round;
     if (known.state === 'SETTLED' && known.result !== null) {
@@ -369,12 +385,22 @@ async function runSpin(
 
     let response: Response;
     try {
+      // STEP 23: A DEADLINE ON THE UPSTREAM (debt 11). `AbortSignal.timeout`
+      // covers the headers AND the body read below, so a slot service that
+      // accepts the connection and never finishes answering is given up on
+      // at `UPSTREAM_TIMEOUT_MS` — before the client's own 8 s — rather than
+      // held open forever with the round reserved. See `../config.ts`.
       response = await fetch(upstream, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(ask),
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
     } catch (cause) {
+      if (isUpstreamTimeout(cause)) {
+        await storage.rounds.release(session.id, parsed.clientRoundId);
+        return upstreamTimedOut(request.gameId, upstream);
+      }
       console.error(`[platform] slot service unreachable at ${upstream}:`, cause);
       await storage.rounds.release(session.id, parsed.clientRoundId);
       return bad(
@@ -383,12 +409,23 @@ async function runSpin(
         `Nothing answered at ${upstream}. The game EXISTS — this platform has an address for it ` +
           '— but the process serving it is not running. Start it with `pnpm slot`. THE ROUND WAS ' +
           'RELEASED: nothing was rolled and nothing was debited, so the same clientRoundId may be ' +
-          'sent again. There is no retry and no upstream timeout (step 23).',
+          'sent again. The platform does not retry; the client recovers (step 23).',
       );
     }
 
     if (!response.ok) {
-      const detail = await response.text();
+      // The body read can time out too (the signal covers it). Caught here so
+      // the round is RELEASED — nothing has been debited yet — rather than
+      // escaping to the outer `catch`, which leaves a round OPEN on purpose
+      // for the case where money may have moved.
+      let detail: string;
+      try {
+        detail = await response.text();
+      } catch (cause) {
+        await storage.rounds.release(session.id, parsed.clientRoundId);
+        if (isUpstreamTimeout(cause)) return upstreamTimedOut(request.gameId, upstream);
+        throw cause;
+      }
       await storage.rounds.release(session.id, parsed.clientRoundId);
       // A 400 UPSTREAM IS THE CALLER'S FAULT, NOT A BAD GATEWAY. The slot
       // service answers 400 for a bet level that is not an index and for
@@ -422,8 +459,9 @@ async function runSpin(
     try {
       outcome = (await response.json()) as SlotSpinOutcome;
     } catch (cause) {
-      console.error(`[platform] slot service ${upstream} returned non-JSON:`, cause);
       await storage.rounds.release(session.id, parsed.clientRoundId);
+      if (isUpstreamTimeout(cause)) return upstreamTimedOut(request.gameId, upstream);
+      console.error(`[platform] slot service ${upstream} returned non-JSON:`, cause);
       return bad(
         502,
         `the slot service for '${request.gameId}' answered with something that is not JSON`,
@@ -541,6 +579,26 @@ async function runSpin(
         `${parsed.clientRoundId}. It is NOT re-rolled on a retry.`,
     );
   }
+}
+
+/**
+ * The slot service did not answer inside `UPSTREAM_TIMEOUT_MS`. Step 23.
+ *
+ * 504, not 502: the upstream was reached, or at least not refused, and did not
+ * answer in time — which is what Gateway Timeout means, and it tells whoever
+ * reads the log to look at a slow process rather than a dead one. The round has
+ * already been RELEASED by the caller: nothing was rolled into the ledger and
+ * nothing was debited, so the same clientRoundId may be sent again, and a
+ * recovery query for it answers `UNKNOWN`.
+ */
+function upstreamTimedOut(gameId: string, upstream: string): SpinProxyResult {
+  console.error(`[platform] slot service ${upstream} gave no answer in ${String(UPSTREAM_TIMEOUT_MS)} ms`);
+  return bad(
+    504,
+    `the slot service for '${gameId}' did not answer within ${String(UPSTREAM_TIMEOUT_MS)} ms`,
+    `Asked ${upstream} and gave up after ${String(UPSTREAM_TIMEOUT_MS)} ms (UPSTREAM_TIMEOUT_MS). ` +
+      'THE ROUND WAS RELEASED: nothing was rolled and nothing was debited.',
+  );
 }
 
 /** `JSON.parse` that never throws — an upstream body is quoted, not trusted. */

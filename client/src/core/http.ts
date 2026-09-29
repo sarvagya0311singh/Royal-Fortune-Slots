@@ -78,6 +78,12 @@ export async function requestJson<T>(
   method: 'GET' | 'POST' = 'GET',
   headers?: Readonly<Record<string, string>>,
   body?: unknown,
+  /**
+   * STEP 23: an optional way for the caller to ABANDON the request. The spin's
+   * watchdog aborts it at 8 s so the browser cannot re-send it later (debt 46)
+   * and no socket is left open. Absent, nothing changes.
+   */
+  signal?: AbortSignal,
 ): Promise<T> {
   const url = `${PLATFORM_URL}${path}`;
 
@@ -86,17 +92,23 @@ export async function requestJson<T>(
   // nothing is a request the platform's body reader waits on.
   const init: RequestInit =
     body === undefined
-      ? { method, headers }
+      ? { method, headers, signal }
       : {
           method,
           headers: { ...headers, 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
+          signal,
         };
 
   let response: Response;
   try {
     response = await fetch(url, init);
   } catch (cause) {
+    // An ABANDONED request (step 23) is not "could not reach": say so, so a
+    // console reader does not go looking for a dead platform.
+    if (signal?.aborted === true) {
+      throw new Error(`platform: ${method} ${url} was abandoned by the caller.`, { cause });
+    }
     throw new Error(
       `platform: could not reach ${url}. Is the platform service running?\n` +
         '  pnpm --filter @rfs/platform start\n' +

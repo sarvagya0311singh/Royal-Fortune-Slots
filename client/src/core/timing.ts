@@ -1,11 +1,18 @@
 // client/src/core/timing.ts — Tier 1, kernel. ARCHITECTURE §11.3's ONE object.
 //
 // Today: step 16 reads the reel half of it — `spinUp`, `minSpin`, `reelStagger`,
-// `stopEase`, `timeScale` and the three numbers in `reel` below. Later: step 17
-// reads `spinTimeout`, step 18 reads `slamSettle` and flips `timeScale` between
-// its two values, steps 20 and 21 read `stageA`, `stageB`, `autoPause`, `rollup`
-// and `flash`. NOTHING IS ADDED THEN — the numbers are already here, which is
-// the whole point of §11.3 being one object rather than a number per file.
+// `stopEase`, `timeScale` and the three numbers in `reel` below. Later: step 18
+// reads `slamSettle` and flips `timeScale` between its two values, steps 20 and
+// 21 read `stageA`, `stageB`, `autoPause`, `rollup` and `flash`, and step 23
+// reads `spinTimeout` (not step 17, as this line once predicted — step 17 built
+// the states and left the timer to the step that built what it fires into).
+// NOTHING WAS ADDED FOR THOSE — the numbers were already here, which is the
+// whole point of §11.3 being one object rather than a number per file.
+//
+// STEP 23 ADDED ONE NUMBER §11.3 DOES NOT HAVE: `recoveryBackoff`. Ruling 3
+// makes the round query retry, and a retry needs an interval; §11.3 predates
+// the ruling. It sits beside `spinTimeout` because it is the same KIND of
+// number — wall-clock, about the network, not about feel.
 //
 // ---------------------------------------------------------------------------
 // WHY THE KERNEL, AND WHY BESIDE `core/layout.ts` (§11.3 does not say)
@@ -121,16 +128,43 @@ export const timing = {
   flash: { credit: 500, debit: 250 },
 
   /**
-   * No answer by here → `REQUEST_FAILED` → `ERROR`.
+   * No answer by here → `REQUEST_FAILED` → `ERROR`. Read by `GameScreen` since
+   * step 23 (step 16 deliberately left it unread: a timeout that fires into a
+   * client with nowhere to go is worse than none, and step 23 built the where).
    *
-   * **NOTHING READS THIS YET, AND STEP 16 DELIBERATELY DID NOT MAKE IT WORK.**
-   * §11.3 calls it "the one number here that is not about feel", and what
-   * happens when it fires — the `ERROR` and `RECOVERING` states, the round-state
-   * query, the ask-don't-revert balance rule — is step 23's entire subject. A
-   * timeout that fires into a client with nowhere to go would be worse than no
-   * timeout at all.
+   * ─────────────────────────────────────────────────────────────────────────
+   * WALL-CLOCK MILLISECONDS. NOT DIVIDED BY `timeScale`. DO NOT "FIX" THIS.
+   * ─────────────────────────────────────────────────────────────────────────
+   *
+   * Every other duration in this object is on the SPIN clock and shrinks by
+   * 0.71 in turbo, and restoring that symmetry here would give a turbo spin a
+   * 5,680 ms network timeout. §11.3: "`spinTimeout` is the one number here that
+   * is not about feel. Everything else gets tuned by playing." A network does
+   * not answer faster because the player pressed turbo.
+   *
+   * THE CLOCK IS THE BROWSER'S TIMER (`setTimeout`, measured with
+   * `performance.now()`), NOT `ReelSpin`'s `#wall`. `#wall` is unscaled, but it
+   * is advanced by the renderer's ticker, so it stops whenever frames stop — a
+   * hidden tab, a stalled renderer, a debug-stepped clock. A network timeout
+   * that paused when the picture paused would be measuring the picture.
    */
   spinTimeout: 8000,
+
+  /**
+   * THE RECOVERY QUERY's BACKOFF — how long to wait before asking again after
+   * an attempt that could not answer (the query failed, or the round was still
+   * `OPEN`). Step 23, ruling 3. WALL-CLOCK, for `spinTimeout`'s reason.
+   *
+   * The first ask is immediate; then 500, 1,000, 2,000, 4,000, and every 8,000
+   * after that for as long as it takes. BOUNDED IN THE INTERVAL, NOT THE COUNT:
+   * "what happened to round X?" stays a correct question however long the
+   * answer takes, so there is no attempt after which giving up would be right
+   * — only an interval past which asking faster would be rude. The cap is
+   * `spinTimeout` itself, so a player who waits never waits longer between
+   * checks than a spin is allowed to take. Placeholder numbers, tuned the day a
+   * real network is involved (part 2).
+   */
+  recoveryBackoff: [500, 1000, 2000, 4000, 8000],
 
   /**
    * §10.4's hold: "hold 600 ms in `IDLE` → autoplay on". Step 18.

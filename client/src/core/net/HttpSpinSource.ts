@@ -11,7 +11,7 @@
 // ---------------------------------------------------------------------------
 //
 // `core/http.ts` knows how to ask and names no route (its own header says so).
-// This file names the routes (three since step 22) and the two methods, and
+// This file names the routes (four since step 23) and the two methods, and
 // everything above it is typed against `SpinSource`. `GameScreen` does not know
 // it is HTTP; nor does `SlotModel`, nor the scene, nor the reels.
 //
@@ -35,7 +35,7 @@
 // socket carries lobby AND slot traffic, and a browser that also spoke to the
 // slot service directly would force a second socket or a hybrid at exactly the
 // step that exists to avoid one.
-import type { BalanceResponse, SlotConfig, SpinRequest, SpinResult } from '@rfs/contracts';
+import type { BalanceResponse, RoundStateResponse, SlotConfig, SpinRequest, SpinResult } from '@rfs/contracts';
 import { SCHEMA_VERSION } from '@rfs/contracts';
 
 import { assertSchemaVersion, requestJson } from '../http';
@@ -71,14 +71,21 @@ let spins = 0;
  * moved on a good spin would be the client doubting a payload it had.
  */
 let balanceAsks = 0;
+/**
+ * STEP 23: how many times recovery asked §7.6's round question. Zero on every
+ * good spin; one or more per failed one — more while the platform cannot
+ * answer, on `timing.recoveryBackoff`.
+ */
+let roundQueries = 0;
 
 /** The counts above, for the debug handle and the ten-lap tables. */
 export function spinSourceStats(): {
   readonly configs: number;
   readonly spins: number;
   readonly balanceAsks: number;
+  readonly roundQueries: number;
 } {
-  return { configs, spins, balanceAsks };
+  return { configs, spins, balanceAsks, roundQueries };
 }
 
 /**
@@ -101,6 +108,15 @@ function spinPath(gameId: string): string {
  * round id, because this is not §7.6's round query — see `SpinSource.balance`.
  */
 const BALANCE_PATH = '/balance';
+/**
+ * Step 14's route, step 23's first client. No game id in the path, because a
+ * round is the platform's ledger entry and the slot service has never heard of
+ * it (see `services/platform/src/index.ts`). The id is the client's own and may
+ * contain anything, so it is percent-encoded.
+ */
+function roundPath(clientRoundId: string): string {
+  return `/round?clientRoundId=${encodeURIComponent(clientRoundId)}`;
+}
 
 /**
  * `SpinSource` over HTTP.
@@ -224,7 +240,7 @@ export class HttpSpinSource implements SpinSource {
    * differently is exactly as bad as the reverse. The platform refuses a
    * mismatch with a 400 naming both numbers.
    */
-  async requestSpin(betLevel: number, clientRoundId: string): Promise<SpinResult> {
+  async requestSpin(betLevel: number, clientRoundId: string, abandon?: AbortSignal): Promise<SpinResult> {
     spins += 1;
     const { sessionId } = await this.#session;
     const gameId = this.#gameId;
@@ -254,6 +270,8 @@ export class HttpSpinSource implements SpinSource {
       'POST',
       sessionHeader(sessionId),
       request,
+      // Step 23: the watchdog's abandon signal, straight to `fetch`.
+      abandon,
     );
 
     assertSchemaVersion(path, body.schemaVersion, SCHEMA_VERSION);
@@ -313,6 +331,35 @@ export class HttpSpinSource implements SpinSource {
       );
     }
     return body.balance;
+  }
+
+  /**
+   * §7.6's round question — `GET /round?clientRoundId=`. Step 23.
+   *
+   * Like `balance()` it needs no `join`: a round belongs to the session, and
+   * recovery must still be able to ask after the game that sent it has been
+   * left. Checked the way every answer is — the version, the state being one of
+   * the three the contract names, and a whole-number balance — because a
+   * malformed answer here would land the reels on nothing or return money that
+   * was never counted.
+   */
+  async roundState(clientRoundId: string, abandon?: AbortSignal): Promise<RoundStateResponse> {
+    roundQueries += 1;
+    const { sessionId } = await this.#session;
+    const path = roundPath(clientRoundId);
+    const body = await requestJson<RoundStateResponse>(path, 'GET', sessionHeader(sessionId), undefined, abandon);
+    assertSchemaVersion(path, body.schemaVersion, SCHEMA_VERSION);
+    const state: string = body.state;
+    if (state !== 'SETTLED' && state !== 'OPEN' && state !== 'UNKNOWN') {
+      throw new Error(`round: ${path} answered with state ${JSON.stringify(state)}, which §7.6 does not name.`);
+    }
+    if (!Number.isInteger(body.balance)) {
+      throw new Error(`round: ${path} answered without an integer balance (got ${String(body.balance)}).`);
+    }
+    if (body.state === 'SETTLED' && !Array.isArray(body.result.reelStops)) {
+      throw new Error(`round: ${path} said SETTLED with no reelStops to land on.`);
+    }
+    return body;
   }
 
   /**

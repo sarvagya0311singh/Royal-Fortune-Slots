@@ -321,6 +321,9 @@ export async function createTopBarPixiView(
    */
   let counter: Counter | null = null;
 
+  /** Whether the last number rendered was the model's PREDICTION. Step 23, debt 44. */
+  let lastPredicted = false;
+
   /** The flash in progress, or null. ONE slot: a new flash REPLACES it. */
   let flash: { kind: 'credit' | 'debit'; elapsed: number; duration: number } | null = null;
 
@@ -354,13 +357,37 @@ export async function createTopBarPixiView(
       // the shown number first drops, and the server's `balanceAfterBet` at
       // `EVALUATING` arrives equal to the target already here, so this branch
       // is not taken and the reconciliation is invisible (§12.2).
+      //
+      // STEP 23 — DEBT 44: A PREDICTION WITHDRAWN UPWARD IS NOT A CREDIT.
+      //
+      // Direction alone used to decide the flash, so the bet coming BACK after
+      // a failed spin (recovery's `UNKNOWN`: the untouched balance replaces the
+      // press's guess) rolled up with the credit's gold glow — the same glow a
+      // win gets, while the reels snapped back showing no win. §9.6 gives the
+      // glow to the credit ("drawn to the balance for precisely the duration of
+      // the change") and in this game the credit is Stage A: money WON. A guess
+      // corrected by the server is not money won, whichever way it moves. So an
+      // upward move that WITHDRAWS a prediction plays as the NEUTRAL change —
+      // `rollup.debit`'s 250 ms and its pop — and the gold stays reserved for a
+      // credit the player can see the reason for. The other reading (keep the
+      // glow: the number did go up, and §9.6 names two kinds by direction) was
+      // weighed and lost on exactly that sentence: the glow is there to draw
+      // the eye to a win, and there is none.
+      //
+      // The same rule covers step 22's test C (a part-2 reconciliation that
+      // comes back HIGHER than predicted): neutral too, which is right for the
+      // same reason. A win's own credit (Stage A) never withdraws a prediction —
+      // `EVALUATING` already replaced it — so it keeps its glow.
+      const withdrawn = lastPredicted && !state.predicted;
       if (counter === null) {
         counter = createCounter(state.balance, showBalance);
       } else if (state.balance !== counter.target()) {
-        const kind = state.balance > counter.target() ? 'credit' : 'debit';
+        const up = state.balance > counter.target();
+        const kind = up && !withdrawn ? 'credit' : 'debit';
         counter.rollTo(state.balance, timing.rollup[kind]);
         startFlash(kind);
       }
+      lastPredicted = state.predicted;
       badgeText.text = String(state.level);
 
       // Guard xpToNext: a zero would make this Infinity and blow the bar out.

@@ -36,6 +36,7 @@
 import type { SlotConfig, SlotDefinition } from '@rfs/contracts';
 
 import { slotServiceOrigin } from '../catalog/slotServices.js';
+import { isUpstreamTimeout, UPSTREAM_TIMEOUT_MS } from '../config.js';
 import type { Storage } from '../storage/index.js';
 
 /** What the transport has already extracted. No headers, no socket, no Node. */
@@ -167,8 +168,13 @@ export async function proxySlotConfig(
 
   let response: Response;
   try {
-    response = await fetch(upstream);
+    // STEP 23: THE SAME DEADLINE AS THE SPIN ROUTE (debt 11). A config request
+    // is what the game screen waits on at entry; one held open forever by a
+    // stuck slot service would leave the screen loading with no failure to
+    // show. `AbortSignal.timeout` covers the headers and the body read below.
+    response = await fetch(upstream, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
   } catch (cause) {
+    if (isUpstreamTimeout(cause)) return configTimedOut(request.gameId, upstream);
     // IT IS A SECOND PROCESS AND IT WILL BE DOWN. This is the failure that
     // actually happens in development, and the one most easily mistaken for a
     // missing game, so it names the process and the command that starts it.
@@ -180,13 +186,19 @@ export async function proxySlotConfig(
         hint:
           `Nothing answered at ${upstream}. The game EXISTS — this platform has an address ` +
           'for it — but the process serving it is not running. Start it with `pnpm slot`. ' +
-          'There is no retry (step 23) and no cached copy of the maths.',
+          'There is no retry and no cached copy of the maths.',
       },
     };
   }
 
   if (!response.ok) {
-    const detail = await response.text();
+    let detail: string;
+    try {
+      detail = await response.text();
+    } catch (cause) {
+      if (isUpstreamTimeout(cause)) return configTimedOut(request.gameId, upstream);
+      throw cause;
+    }
     console.error(
       `[platform] slot service ${upstream} returned HTTP ${String(response.status)}: ${detail}`,
     );
@@ -208,6 +220,7 @@ export async function proxySlotConfig(
   try {
     definition = (await response.json()) as SlotDefinition;
   } catch (cause) {
+    if (isUpstreamTimeout(cause)) return configTimedOut(request.gameId, upstream);
     console.error(`[platform] slot service ${upstream} returned non-JSON:`, cause);
     return {
       status: 502,
@@ -275,4 +288,21 @@ export async function proxySlotConfig(
   // with itself.
   const config: SlotConfig = { ...definition, balance };
   return { status: 200, body: config };
+}
+
+/**
+ * The slot service did not answer the config request inside
+ * `UPSTREAM_TIMEOUT_MS`. Step 23, debt 11. 504 for `spinProxy`'s reason: a slow
+ * process, not a dead one. Nothing is held and nothing is released — a config
+ * request reserves nothing.
+ */
+function configTimedOut(gameId: string, upstream: string): ConfigProxyResult {
+  console.error(`[platform] slot service ${upstream} gave no answer in ${String(UPSTREAM_TIMEOUT_MS)} ms`);
+  return {
+    status: 504,
+    body: {
+      error: `the slot service for '${gameId}' did not answer within ${String(UPSTREAM_TIMEOUT_MS)} ms`,
+      hint: `Asked ${upstream} and gave up after ${String(UPSTREAM_TIMEOUT_MS)} ms (UPSTREAM_TIMEOUT_MS).`,
+    },
+  };
 }

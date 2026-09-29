@@ -94,6 +94,13 @@ class InMemoryRoundRepository implements RoundRepository {
   readonly #rounds = new Map<string, RoundRecord>();
 
   /**
+   * Step 23: round ids a recovery query declared `UNKNOWN`. Keyed exactly like
+   * `#rounds`. A Set rather than a record in `#rounds` because a fenced id is
+   * not a round (see `RoundRepository.fence`).
+   */
+  readonly #fenced = new Set<string>();
+
+  /**
    * `\u0000` as the separator, not `:` or `|`.
    *
    * A session id is a UUID and a `clientRoundId` is whatever the client sent —
@@ -122,6 +129,11 @@ class InMemoryRoundRepository implements RoundRepository {
    */
   reserve(round: NewRound): Promise<RoundReservation> {
     const key = InMemoryRoundRepository.#key(round.sessionId, round.clientRoundId);
+    if (this.#fenced.has(key)) {
+      // Step 23. Checked in the same synchronous turn as the `get` and the
+      // `set` below, so a fence and a reservation cannot interleave.
+      return Promise.resolve({ created: false, fenced: true });
+    }
     const existing = this.#rounds.get(key);
     if (existing !== undefined) {
       return Promise.resolve({ created: false, round: existing });
@@ -189,6 +201,19 @@ class InMemoryRoundRepository implements RoundRepository {
     }
     this.#rounds.delete(key);
     return Promise.resolve();
+  }
+
+  /**
+   * THE FENCE (step 23). A `get` and an `add` with no `await` between them —
+   * the same test-and-set argument as `reserve`, so the two cannot interleave:
+   * whichever runs first decides, and the other sees its result.
+   */
+  fence(sessionId: string, clientRoundId: string): Promise<RoundRecord | null> {
+    const key = InMemoryRoundRepository.#key(sessionId, clientRoundId);
+    const existing = this.#rounds.get(key);
+    if (existing !== undefined) return Promise.resolve(existing);
+    this.#fenced.add(key);
+    return Promise.resolve(null);
   }
 }
 

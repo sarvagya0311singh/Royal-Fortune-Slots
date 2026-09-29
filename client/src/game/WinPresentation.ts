@@ -5,7 +5,9 @@
 // box 0 → `totalWin` while the pill's own counter rolls the balance
 // `balanceAfterBet` → `balance` on the same 500 ms, holds for 400 ms, then either cycles the lines forever (manual) or
 // waits `autoPause` and reports `PRESENTATION_DONE` (autoplay). Given a loss it
-// puts the next of §11.2's four messages in the box. Later: step 21 adds the
+// puts the next of §11.2's four messages in the box. Since step 23 it also
+// carries a NOTICE — the failure and recovery messages (§7.6's "the overlay",
+// which has no art; see `notice`). Later: step 21 adds the
 // flashes to the counters it drives; big-win tiers (§10.5, "a phase inside
 // PRESENTING") would be another phase here, when art exists.
 //
@@ -99,6 +101,20 @@ export interface WinPresentation {
   /** A loss: the next message in the box, no frames. */
   loss(): void;
   /**
+   * A NOTICE in the box, no frames — step 23's failure and recovery messages.
+   *
+   * §7.6 says `REQUEST_FAILED` "raises the overlay", and there is no overlay art
+   * in either manifest (step 23's report). Nothing an artist will draw is a
+   * `Graphics` call, so the message goes where there IS art that takes live
+   * text: the fixed-size win box, fitted like everything else in it. It goes
+   * THROUGH this file rather than around it because this file is the box's one
+   * writer; a second writer would be two things racing for one line of text.
+   *
+   * Unlike a loss message it is CLEARED by `end()` — the next press — because
+   * "checking your spin" left on screen during the next spin would be a lie.
+   */
+  notice(text: string): void;
+  /**
    * The win is over — the press, or the machine leaving `PRESENTING` any other
    * way. Money in flight LANDS on its target (§9.6 rule 2: interruptible,
    * never queued), the frames go, and the box empties. A loss message is left
@@ -123,6 +139,8 @@ export function createWinPresentation(
   let line: number | null = null;
   let lit = 0;
   let winShown = false;
+  /** Step 23: a notice is in the box, and `end()` should clear it. */
+  let noticeShown = false;
   let lossIndex = 0;
   let destroyed = false;
 
@@ -262,6 +280,15 @@ export function createWinPresentation(
       lossIndex += 1;
     },
 
+    notice(text): void {
+      if (destroyed) return;
+      api.end();
+      surface.clearFrames();
+      lit = 0;
+      surface.setBoxText(text);
+      noticeShown = true;
+    },
+
     end(): void {
       phase = 'none';
       inPhase = 0;
@@ -271,6 +298,10 @@ export function createWinPresentation(
         box.finish();
         surface.clearFrames();
         lit = 0;
+        surface.setBoxText('');
+      }
+      if (noticeShown) {
+        noticeShown = false;
         surface.setBoxText('');
       }
     },
