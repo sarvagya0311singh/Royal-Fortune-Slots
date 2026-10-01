@@ -14,6 +14,12 @@
 //                THIS IS THE FILE THAT GETS DELETED FOR LAMBDA, and replaced by
 //                whatever adapter the runtime wants.
 //
+//   lambda.ts    THAT ADAPTER (step 24). A Function URL event in, `handle()`,
+//                `{statusCode, headers, body}` out. `pnpm deploy` packages it
+//                and everything it reaches — which is this file, `spin.ts`,
+//                `math.ts`, `rng.ts`, `config.ts`, and NOT `index.ts` or
+//                `gate.ts`. This file did not change to gain a second caller.
+//
 // The test for whether the seam is in the right place: if a change to how the
 // response TRAVELS forces an edit here, the seam has moved and should be moved
 // back. Headers, status-code-to-socket mapping and caching are all "how it

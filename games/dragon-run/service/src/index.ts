@@ -12,7 +12,9 @@
 // THIS FILE IS THE PART THAT GETS DELETED FOR LAMBDA. Everything specific to
 // being a long-running process on a port is here and only here: the port, the
 // socket, the headers, the startup gate, the log lines. `handler.ts` is the
-// function that ships.
+// function that ships. Since step 24 that is literal: `pnpm deploy` packages
+// what `lambda.ts` reaches, this file is not among it, and the deploy prints it
+// under "left behind". `pnpm slot` still runs this file, unchanged.
 //
 // ---------------------------------------------------------------------------
 // NO FRAMEWORK — same reasoning as `services/platform`, restated because the

@@ -22,3 +22,9 @@ tools/assetgen/.venv/
 
 # Python bytecode from running the generator.
 __pycache__/
+
+# `pnpm deploy`'s output (step 24): the Lambda package tree for each game slot
+# service. A BUILD PRODUCT, rebuilt from the repo on every deploy and deleted
+# first, so it is never a record of anything — `LAMBDA.json` inside it names
+# the commit it was built from.
+.lambda/

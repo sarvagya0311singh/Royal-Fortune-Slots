@@ -44,11 +44,16 @@
 //     protects the process you start with `pnpm slot`. It is not deployable.
 //
 // That last cost is not a compromise; it is the seam being honest. **A Lambda
-// has no "start".** Its equivalent gate is a DEPLOY-TIME check, which belongs
-// to step 24 ("slot service packaged as a Lambda handler"), and this file is in
-// the half that gets deleted for Lambda precisely because it is about starting.
-// Raised in the step doc so step 24 inherits the requirement rather than
-// rediscovering it.
+// has no "start".** Its equivalent gate is a DEPLOY-TIME check, and step 24
+// built it: `pnpm deploy` (tools/slot-deploy) spawns the SAME validator with the
+// SAME flags, once on this folder before it packages anything and once on the
+// copy it packaged. Same program, same files, same verdict — so this gate and
+// that one cannot disagree; they differ only in when they run. This file is
+// left out of the Lambda package because nothing `lambda.ts` imports reaches
+// it. WHICH PATH USES WHICH: `pnpm slot` → this gate, then module load.
+// `pnpm deploy` → the deploy gate, then module load in a smoke invocation.
+// A Lambda (and `pnpm slot:lambda`) → module load only, which is where §9.3's
+// ceiling lives (math.ts).
 
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';

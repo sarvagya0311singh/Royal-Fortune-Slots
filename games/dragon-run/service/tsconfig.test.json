@@ -1,0 +1,12 @@
+{
+  "// what this is": "The golden test, typechecked but never emitted (step 24). The same shape as packages/math-engine/tsconfig.test.json and for the same reasons: `node --experimental-strip-types` ERASES types without checking them, so without this a test full of type errors would run; the build config covers src/ only, so tests never land in dist/; rootDir widens to the package root because nothing is emitted.",
+  "// why allowImportingTsExtensions": "The test imports its helper as `./golden.ts` WITH the extension, because strip-types resolves specifiers literally. The test imports the SERVICE as `../dist/*.js` — the built output, which is what ships — and TypeScript resolves those to the emitted `.d.ts` files beside them.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
+  },
+  "include": ["test"]
+}

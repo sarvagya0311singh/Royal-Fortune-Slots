@@ -4,8 +4,9 @@
 //
 // Today: `POST /slot/dragon-run/spin` — validate, roll (or accept §8.7's forced
 // offsets), evaluate, answer. Later: nothing structural. Step 19 onward leans on
-// the forced-offsets path constantly; step 24 packages this function, unchanged,
-// as a Lambda.
+// the forced-offsets path constantly. Step 24 packages this function as a Lambda
+// with its behaviour unchanged, and gave it one defaulted parameter — the seed
+// source — so the golden test can drive it (see `spin` below).
 //
 // ---------------------------------------------------------------------------
 // WHAT THIS FILE DOES **NOT** TOUCH, and why the list is the design (§5.2)
@@ -139,8 +140,23 @@ function acceptForced(raw: unknown): number[] | ServiceResponse {
  * **The maths it reads is the module-scope constant loaded at startup.** §5's
  * `M -.->|read at load| S`: the maths a round was evaluated against must not be
  * able to change halfway through a round, and nothing here opens a file.
+ *
+ * **`drawSeed` (step 24) is the one thing a caller may replace, and only the
+ * golden test does.** It defaults to `newSeed` — 128 CSPRNG bits — so the
+ * handler, the HTTP wrapper and the Lambda adapter all call `spin(body)` and
+ * get production behaviour unchanged. The golden test passes seeds derived from
+ * its own recorded seed, which lets it drive THIS function 100,000 times rather
+ * than a copy of its insides: the validation, the per-round `SeededRng`, the
+ * roll, the `evaluateSpin` wiring and the outcome assembly are then all inside
+ * the hash. A golden that re-composed `rollOffsets` + `evaluateSpin` itself
+ * would not notice this function wiring them wrongly — passing `ROWS` for the
+ * wrong thing, say — which is exactly "changing reel code" (§13 row 24).
+ *
+ * A seed source, not an `Rng`: the round record carries a SEED (§8.6), so the
+ * thing being replaced is where the seed comes from, and everything after it is
+ * the production path.
  */
-export function spin(body: unknown): ServiceResponse {
+export function spin(body: unknown, drawSeed: () => string = newSeed): ServiceResponse {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     return refuse(
       'the spin request body is not a JSON object',
@@ -198,8 +214,9 @@ export function spin(body: unknown): ServiceResponse {
   } else {
     // §8.6, reading (B): a fresh 128-bit CSPRNG seed per round, expanded
     // deterministically, and RECORDED — so the round is reproducible from its
-    // own record. `rng.ts` argues the reading out in full.
-    seed = newSeed();
+    // own record. `rng.ts` argues the reading out in full. `drawSeed` is
+    // `newSeed` everywhere except the golden test (see above).
+    seed = drawSeed();
     reelStops = rollOffsets(STRIPS, new SeededRng(seed));
   }
 
