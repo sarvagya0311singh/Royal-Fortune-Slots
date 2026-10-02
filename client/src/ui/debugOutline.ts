@@ -50,6 +50,7 @@ import { game, lobby } from '../core/layout';
 import type { Assets } from '../core/assets';
 import type { ReservedRegion } from '../core/layoutAudit';
 import { auditReservedSizes, describeMismatch } from '../core/layoutAudit';
+import { log } from '../core/log';
 
 /** The class the outlines hang off, and the string test B greps for. */
 const DEBUG_CLASS = 'rfs-debug-layout';
@@ -201,8 +202,9 @@ function outline(
   // close. Both `lobby.bandCloses` and `game.gridCloses` are computed in
   // core/layout.ts and throw there if they ever stop being true, so reading them
   // here is reporting, not re-checking.
-  console.info(
-    `[debug] layout outlines on — ${String(regions.length)} regions.\n` +
+  if (import.meta.env.DEV) log.scene(
+    () =>
+      `[debug] layout outlines on — ${String(regions.length)} regions.\n` +
       `${closes}\n` +
       '        Remove ?debug=layout to turn them off; nothing should move.',
   );
@@ -221,12 +223,13 @@ function outline(
   // because a wrong anchor is a code defect rather than a stale asset.
   const mismatches = auditReservedSizes(regions, packs);
   if (mismatches.length === 0) {
-    console.info(
-      `[debug] region sizes: all ${String(regions.length)} regions agree with their art ` +
+    if (import.meta.env.DEV) log.scene(
+      () =>
+        `[debug] region sizes: all ${String(regions.length)} regions agree with their art ` +
         '(or have none, or have art this manifest does not carry).',
     );
   } else {
-    console.warn(
+    log.warn(
       `[debug] STALE ASSET — ${String(mismatches.length)} reserved region(s) do not match ` +
         'their art:\n' +
         mismatches.map((m) => `        ${describeMismatch(m)}`).join('\n') +

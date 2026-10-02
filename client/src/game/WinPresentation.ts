@@ -41,6 +41,11 @@ import { createCounter } from '../core/counter';
 import { formatCoins } from '../core/money';
 import { timing } from '../core/timing';
 import type { WinReading } from './payloadEvents';
+// THE `present` CHANNEL (logging pass): Stage A, each phase change, Stage B's
+// line changes, losses and notices. Per-frame phase ticks are `present.trace`,
+// behind `log.present.tracing`. Numbers via toLocaleString, never formatCoins —
+// step 21 counts formatCoins calls.
+import { log } from '../core/log';
 
 /**
  * §11.2's four, in its own order, and no fifth. "Loss messages must not
@@ -178,6 +183,10 @@ export function createWinPresentation(
     line = n;
     surface.frame(lines[n].cells);
     lit = lines[n].cells.length;
+    if (import.meta.env.DEV) log.present(() => {
+      const e = lines[n];
+      return `Stage B ${String(n + 1)}/${String(lines.length)} · line ${String(e.line)} · ${e.symbol} ×${String(e.count)} · win ${e.win.toLocaleString('en-US')} · cells ${e.cells.map((c) => `[${c.join(',')}]`).join(' ')}`;
+    });
   };
 
 
@@ -187,6 +196,7 @@ export function createWinPresentation(
     switch (phase) {
       case 'rolling':
         phase = 'holding';
+        if (import.meta.env.DEV) log.present(() => `Stage A rollup done · holding ${String(HOLD_MS)} ms`);
         return;
       case 'holding':
       case 'autoPause':
@@ -196,12 +206,14 @@ export function createWinPresentation(
         if (hooks.autoplay()) {
           if (phase === 'holding') {
             phase = 'autoPause';
+            if (import.meta.env.DEV) log.present(() => `autoplay: no Stage B · autoPause ${String(timing.autoPause)} ms`);
             return;
           }
           // "Stage A plays, the total shows, PRESENTATION_DONE fires, and the
           // next spin begins." The phase goes to `none` BEFORE the hook, because
           // the hook sends an event that makes the screen call `end()`.
           phase = 'none';
+          if (import.meta.env.DEV) log.present(() => 'autoPause done → PRESENTATION_DONE');
           hooks.presentationDone();
           return;
         }
@@ -269,6 +281,7 @@ export function createWinPresentation(
 
       phase = 'rolling';
       inPhase = 0;
+      if (import.meta.env.DEV) log.present(() => `Stage A · total ${wins.totalWin.toLocaleString('en-US')} · ${String(lines.length)} lines · ${String(union.length)} cells lit · rolling ${String(ROLL_MS)} ms${balances === null ? '' : ` · balance → ${balances.balance.toLocaleString('en-US')}`}`);
     },
 
     loss(): void {
@@ -277,6 +290,7 @@ export function createWinPresentation(
       surface.clearFrames();
       lit = 0;
       surface.setBoxText(LOSS_MESSAGES[lossIndex % LOSS_MESSAGES.length]);
+      if (import.meta.env.DEV) log.present(() => `loss · "${LOSS_MESSAGES[lossIndex % LOSS_MESSAGES.length]}"`);
       lossIndex += 1;
     },
 
@@ -287,13 +301,16 @@ export function createWinPresentation(
       lit = 0;
       surface.setBoxText(text);
       noticeShown = true;
+      if (import.meta.env.DEV) log.present(() => `notice · "${text}"`);
     },
 
     end(): void {
+      const was = phase; // for the log line: `phase` is reset on the next line
       phase = 'none';
       inPhase = 0;
       line = null;
       if (winShown) {
+        if (import.meta.env.DEV) log.present(() => `ended in ${was} · the win is cleared`);
         winShown = false;
         box.finish();
         surface.clearFrames();
@@ -312,6 +329,7 @@ export function createWinPresentation(
 
       // Carry the remainder across phase boundaries, so a long frame does not
       // stretch a stage: the stage lengths are exact on the scaled clock.
+      if (import.meta.env.DEV && log.present.tracing) log.present.trace(() => `${phase} ${inPhase.toFixed(0)} ms in · +${deltaMs.toFixed(1)} ms · line ${String(line)} · lit ${String(lit)}`);
       let left = deltaMs;
       // (`as` because TypeScript narrowed `phase` at the early return above and
       // cannot see that `next()` changes it.)

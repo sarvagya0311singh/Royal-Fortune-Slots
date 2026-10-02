@@ -16,6 +16,7 @@
 import type { SessionOpenResponse } from '@rfs/contracts';
 import { SCHEMA_VERSION } from '@rfs/contracts';
 import { assertSchemaVersion, requestJson } from './http';
+import { log } from './log';
 
 /**
  * How many times `openSession` has been called on this page load.
@@ -51,7 +52,7 @@ export function sessionOpenCount(): number {
 export async function openSession(): Promise<SessionOpenResponse> {
   opens += 1;
   if (opens > 1) {
-    console.error(
+    log.error(
       `[session] openSession() has now been called ${String(opens)} times on this page load. ` +
         'There is ONE session for the whole site (see the header of this file): the lobby ' +
         'opens it and the game screen uses the same one. A second call is a second wallet, ' +

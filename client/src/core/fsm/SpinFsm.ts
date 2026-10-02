@@ -34,6 +34,10 @@
 // would sit between the owner and the concept he is learning."
 import type { SpinEvent, SpinState } from './transitions';
 import { transitions } from './transitions';
+// THE `fsm` CHANNEL (logging pass). §10.2's ignored-event line goes through it
+// with its text BYTE-IDENTICAL; the transport changed, which §10.2's code block
+// shows as `console.debug` — a recorded divergence, see docs/maintenance/logging.md.
+import { log } from '../log';
 
 /** One thing that happened. What the debug overlay lists (§10.6). */
 export interface SpinTransition {
@@ -118,7 +122,7 @@ export function assertIsRow(from: SpinState, event: SpinEvent, to: SpinState): v
     'notification must describe one real transition; a triple that is not a row means a ' +
     'send was nested inside a notification or a listener was handed a state it did not enter.';
   if (import.meta.env.DEV) throw new Error(message);
-  console.error(message);
+  log.error(message);
 }
 
 export class SpinFsm {
@@ -259,7 +263,7 @@ export class SpinFsm {
    */
   send(event: SpinEvent): SendResult {
     if (this.#disposed) {
-      console.debug(`[fsm] ignored ${event}: this machine was disposed with its screen`);
+      if (import.meta.env.DEV) log.fsm(() => `[fsm] ignored ${event}: this machine was disposed with its screen`);
       return 'ignored';
     }
     if (this.#draining) {
@@ -304,7 +308,7 @@ export class SpinFsm {
     if (next === undefined) {
       this.#ignored += 1;
       this.#ignoredTotal += 1;
-      console.debug(`[fsm] ignored ${event} in ${this.#state}`);
+      if (import.meta.env.DEV) log.fsm(() => `[fsm] ignored ${event} in ${this.#state}`);
       for (const listener of [...this.#ignoredListeners]) listener();
       return 'ignored';
     }
@@ -312,6 +316,7 @@ export class SpinFsm {
     const from = this.#state;
     this.#state = next;
     this.#ignored = 0;
+    if (import.meta.env.DEV) log.fsm(() => `${from} --${event}--> ${next}`);
 
     this.#history.push({ from, event, to: next, at: Math.round(performance.now()) });
     if (this.#history.length > HISTORY_LIMIT) this.#history.shift();

@@ -36,6 +36,10 @@ import type { BalanceResponse } from '@rfs/contracts';
 import { SCHEMA_VERSION } from '@rfs/contracts';
 
 import type { Storage } from '../storage/index.js';
+// THE LOGGER (logging pass): this file's faults through `log.error`, text unchanged.
+import { createLogger } from '@rfs/server-log';
+
+const log = createLogger('platform');
 
 /** What the transport has already extracted. No headers, no socket, no Node. */
 export interface BalanceQueryRequest {
@@ -88,7 +92,7 @@ export async function queryBalance(
 
   const balance = await storage.wallets.balance(session.id);
   if (balance === undefined) {
-    console.error(`[platform] session ${session.id} has no wallet — /session/open's invariant broke`);
+    log.error(`[platform] session ${session.id} has no wallet — /session/open's invariant broke`);
     return { status: 500, body: { error: 'that session has no wallet' } };
   }
 

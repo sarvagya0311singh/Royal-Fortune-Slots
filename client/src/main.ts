@@ -78,6 +78,7 @@ import type { ResolveScreen } from './router/Router';
 import { TopBarModel } from './ui/topbar/TopBarModel';
 import { TopBarController } from './ui/topbar/TopBarController';
 import { TopBarDomView } from './ui/topbar/TopBarDomView';
+import { log } from './core/log';
 
 const mount = document.getElementById('stage-root');
 
@@ -365,5 +366,5 @@ try {
   // promise, so on a hard refresh onto a game URL a session failure is reported
   // twice — once here, and once as the game screen's loud on-screen failure —
   // which is correct: they are two different things that could not happen.
-  console.error('[main] could not open a session:', error);
+  log.error('[main] could not open a session:', error);
 }

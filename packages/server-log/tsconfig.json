@@ -1,0 +1,10 @@
+{
+  "// what this is": "Server-only: it reads process.env, so it names Node's types explicitly, like the two services that import it. Nothing in client/ may import it — it would bundle `process` into a browser.",
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"]
+  },
+  "include": ["src"]
+}

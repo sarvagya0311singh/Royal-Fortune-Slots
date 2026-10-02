@@ -2,7 +2,7 @@
 // test: "changing reel code moves the hash; changing easing does not."
 //
 // Today: three tests. (1) Every module the golden run loads is the slot
-// service's or one of its two workspace packages — so `client/` (where easing
+// service's or one of its workspace packages — so `client/` (where easing
 // lives) is SHOWN not to reach the hash, by listing what does. (2) The seed in
 // `golden.json`, rolled 100,000 times through the production `spin()`, gives
 // the committed spin hash against the committed maths hash. (3) A second run in
@@ -52,9 +52,12 @@ const ALLOWED = [
   'games/dragon-run/service/test/',
   'packages/contracts/',
   'packages/math-engine/',
+  // The server logger (logging pass): `spin.ts` writes its `rng` line through it.
+  // It reads only `process.env.LOG` — nothing that could move a hash.
+  'packages/server-log/',
 ].map((p) => p.split('/').join(sep));
 
-test('the golden loads only the slot service and its two packages — nothing from client/', () => {
+test('the golden loads only the slot service and its workspace packages — nothing from client/', () => {
   const files: string[] = [];
   const builtins: string[] = [];
   for (const url of loaded) {
@@ -71,7 +74,7 @@ test('the golden loads only the slot service and its two packages — nothing fr
   assert.deepEqual(
     outside,
     [],
-    'the golden run loaded a file outside the slot service and its two workspace packages. ' +
+    'the golden run loaded a file outside the slot service and its workspace packages. ' +
       'Whatever it is can now move the hash — if it is under client/, "changing easing does not ' +
       'move the hash" has stopped being true.',
   );

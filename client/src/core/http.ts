@@ -43,6 +43,12 @@
 // and the game screen (step 06+) uses the same one. Same argument that puts
 // `SpinSource` in core/ rather than inside a game.
 
+// THE `net` CHANNEL (logging pass): every request and its answer, summarised
+// from what was SENT and what ARRIVED (`netSummary.ts`). This function is the
+// client's one network seam, so one set of lines here covers every route.
+import { log } from './log';
+import { describeNoReply, describeReply, describeRequest } from './netSummary';
+
 /**
  * Where the platform service lives.
  *
@@ -86,6 +92,8 @@ export async function requestJson<T>(
   signal?: AbortSignal,
 ): Promise<T> {
   const url = `${PLATFORM_URL}${path}`;
+  const started = performance.now();
+  if (import.meta.env.DEV) log.net(() => describeRequest(method, path, body));
 
   // THE CONTENT TYPE IS SET ONLY WHEN THERE IS A BODY, and the two are built
   // together so they cannot disagree. A request that declares JSON and sends
@@ -104,6 +112,7 @@ export async function requestJson<T>(
   try {
     response = await fetch(url, init);
   } catch (cause) {
+    if (import.meta.env.DEV) log.net(() => describeNoReply(method, path, body, Math.round(performance.now() - started), signal?.aborted === true));
     // An ABANDONED request (step 23) is not "could not reach": say so, so a
     // console reader does not go looking for a dead platform.
     if (signal?.aborted === true) {
@@ -125,19 +134,31 @@ export async function requestJson<T>(
     // The service sends a JSON body with an `error` field even on 404 and 500,
     // so surface it rather than reporting a bare number.
     const detail = await response.text();
+    if (import.meta.env.DEV) log.net(
+      () => describeReply(method, path, body, response.status, Math.round(performance.now() - started), parsedOrText(detail)),
+      () => parsedOrText(detail),
+    );
     throw new Error(
       `platform: ${method} ${url} returned HTTP ${String(response.status)}.\n  ${detail}`,
     );
   }
 
   const text = await response.text();
+  let parsed: T;
   try {
-    return JSON.parse(text) as T;
+    parsed = JSON.parse(text) as T;
   } catch {
+    if (import.meta.env.DEV) log.net(() => `← ${String(response.status)} ${method} ${path.split('?')[0]}  a body that is NOT JSON: ${text.slice(0, 80)}`);
     throw new Error(
       `platform: ${method} ${url} returned a body that is not JSON:\n  ${text.slice(0, 200)}`,
     );
   }
+  // OUTSIDE the try, so nothing the logger does can be mistaken for a bad body.
+  if (import.meta.env.DEV) log.net(
+    () => describeReply(method, path, body, response.status, Math.round(performance.now() - started), parsed),
+    () => parsed,
+  );
+  return parsed;
 }
 
 /**
@@ -159,5 +180,14 @@ export function assertSchemaVersion(what: string, got: number, expected: number)
         `but this client understands ${String(expected)}. ` +
         'The client and the platform service are out of step — rebuild and restart both.',
     );
+  }
+}
+
+/** For the log only: an error body as the object it is, or the text it was. */
+function parsedOrText(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
   }
 }

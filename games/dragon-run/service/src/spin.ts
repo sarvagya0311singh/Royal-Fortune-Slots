@@ -50,6 +50,12 @@ import type { ServiceResponse } from './handler.js';
 import { DEFINITION, ROWS, STRIPS, WILD } from './math.js';
 import type { Rng } from './rng.js';
 import { newSeed, SeededRng } from './rng.js';
+// THE `rng` CHANNEL (logging pass): the seed and the stops it produced — or the
+// forced stops — once per spin. The platform's `round` line prints the same seed
+// and stops beside the clientRoundId, which is how the two terminals pair.
+import { createLogger } from '@rfs/server-log';
+
+const log = createLogger(`slot:${GAME_ID}`);
 
 /**
  * Roll one offset per reel.
@@ -209,6 +215,7 @@ export function spin(body: unknown, drawSeed: () => string = newSeed): ServiceRe
     if (!Array.isArray(accepted)) return accepted;
     reelStops = accepted;
     forced = true;
+    log.rng(() => `FORCED [${accepted.join(',')}] · §8.7, no seed · level ${String(level)}`);
     // seed stays null. A seed that did not produce these offsets would be a
     // record that lies to whoever replays it — see `SlotSpinOutcome.seed`.
   } else {
@@ -218,6 +225,9 @@ export function spin(body: unknown, drawSeed: () => string = newSeed): ServiceRe
     // `newSeed` everywhere except the golden test (see above).
     seed = drawSeed();
     reelStops = rollOffsets(STRIPS, new SeededRng(seed));
+    const rolled = reelStops;
+    const usedSeed = seed;
+    log.rng(() => `seed ${usedSeed} → stops [${rolled.join(',')}] · level ${String(level)}`);
   }
 
   // -- the score -----------------------------------------------------------

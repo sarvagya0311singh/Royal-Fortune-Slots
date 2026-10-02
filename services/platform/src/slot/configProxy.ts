@@ -38,6 +38,10 @@ import type { SlotConfig, SlotDefinition } from '@rfs/contracts';
 import { slotServiceOrigin } from '../catalog/slotServices.js';
 import { isUpstreamTimeout, UPSTREAM_TIMEOUT_MS } from '../config.js';
 import type { Storage } from '../storage/index.js';
+// THE LOGGER (logging pass): this file's faults through `log.error`, text unchanged.
+import { createLogger } from '@rfs/server-log';
+
+const log = createLogger('platform');
 
 /** What the transport has already extracted. No headers, no socket, no Node. */
 export interface ConfigProxyRequest {
@@ -178,7 +182,7 @@ export async function proxySlotConfig(
     // IT IS A SECOND PROCESS AND IT WILL BE DOWN. This is the failure that
     // actually happens in development, and the one most easily mistaken for a
     // missing game, so it names the process and the command that starts it.
-    console.error(`[platform] slot service unreachable at ${upstream}:`, cause);
+    log.error(`[platform] slot service unreachable at ${upstream}:`, cause);
     return {
       status: 502,
       body: {
@@ -199,7 +203,7 @@ export async function proxySlotConfig(
       if (isUpstreamTimeout(cause)) return configTimedOut(request.gameId, upstream);
       throw cause;
     }
-    console.error(
+    log.error(
       `[platform] slot service ${upstream} returned HTTP ${String(response.status)}: ${detail}`,
     );
     return {
@@ -221,7 +225,7 @@ export async function proxySlotConfig(
     definition = (await response.json()) as SlotDefinition;
   } catch (cause) {
     if (isUpstreamTimeout(cause)) return configTimedOut(request.gameId, upstream);
-    console.error(`[platform] slot service ${upstream} returned non-JSON:`, cause);
+    log.error(`[platform] slot service ${upstream} returned non-JSON:`, cause);
     return {
       status: 502,
       body: {
@@ -271,7 +275,7 @@ export async function proxySlotConfig(
     // make impossible (it seeds the wallet in the same call). Reaching here
     // means that invariant broke, which is a defect in this service and not
     // something the caller did — hence 500, and hence no advice.
-    console.error(`[platform] session ${session.id} has no wallet — /session/open's invariant broke`);
+    log.error(`[platform] session ${session.id} has no wallet — /session/open's invariant broke`);
     return {
       status: 500,
       body: { error: 'that session has no wallet' },
@@ -297,7 +301,7 @@ export async function proxySlotConfig(
  * request reserves nothing.
  */
 function configTimedOut(gameId: string, upstream: string): ConfigProxyResult {
-  console.error(`[platform] slot service ${upstream} gave no answer in ${String(UPSTREAM_TIMEOUT_MS)} ms`);
+  log.error(`[platform] slot service ${upstream} gave no answer in ${String(UPSTREAM_TIMEOUT_MS)} ms`);
   return {
     status: 504,
     body: {

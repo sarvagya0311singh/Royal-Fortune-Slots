@@ -67,6 +67,11 @@ import { queryRound } from './slot/roundQuery.js';
 import { settleSpin } from './slot/spinProxy.js';
 import { createStorage } from './storage/index.js';
 import { queryBalance } from './wallet/balanceQuery.js';
+// THE LOGGER (logging pass): `http` for every request in and out, `boot` for the
+// banner. Errors go through `log.error` with their text unchanged and always print.
+import { createLogger, LOG_SUMMARY, rid } from '@rfs/server-log';
+
+const log = createLogger('platform');
 
 // The interface, not the class. See storage/index.ts — nothing in this file
 // can name the in-memory implementation, which is what makes step 28 a
@@ -181,6 +186,22 @@ function sessionOf(request: IncomingMessage): string | null {
 
 const server = createServer((request, response) => {
   applyCors(request, response);
+
+  // ONE `http` LINE PER REQUEST, written when the response has gone. A listener
+  // on `finish` changes nothing about the answer; the line is built only if the
+  // channel is on. The round id is the query's, for `/round`; a spin's id is on
+  // its `round` lines, which read the body.
+  const started = performance.now();
+  response.on('finish', () => {
+    log.http(() => {
+      const q = /[?&]clientRoundId=([^&]*)/.exec(request.url ?? '');
+      return (
+        `${request.method ?? '?'} ${(request.url ?? '/').split('?')[0]} → ${String(response.statusCode)} · ` +
+        `${String(Math.round(performance.now() - started))} ms` +
+        (q === null ? '' : ` · [${rid(decodeURIComponent(q[1]))}]`)
+      );
+    });
+  });
 
   // Preflight. `POST /session/open` sends no body and no Content-Type today,
   // which makes it a "simple" request that browsers do not preflight — but the
@@ -336,7 +357,7 @@ async function openSession(response: ServerResponse): Promise<void> {
     // said something I could not parse". A 500 with a JSON body does that;
     // letting the exception escape would drop the socket and look like a
     // network failure, which is a different problem with a different fix.
-    console.error('[platform] /session/open failed:', error);
+    log.error('[platform] /session/open failed:', error);
     sendJson(response, 500, { error: 'could not open a session' });
   }
 }
@@ -364,7 +385,7 @@ async function serveSlotConfig(
     const result = await proxySlotConfig({ gameId, sessionId }, storage);
     sendJson(response, result.status, result.body);
   } catch (error) {
-    console.error('[platform] /slot/:gameId/config failed:', error);
+    log.error('[platform] /slot/:gameId/config failed:', error);
     sendJson(response, 500, { error: 'could not assemble the slot config' });
   }
 }
@@ -394,7 +415,7 @@ async function serveSpin(
     const result = await settleSpin({ gameId, sessionId, body }, storage);
     sendJson(response, result.status, result.body);
   } catch (error) {
-    console.error('[platform] /slot/:gameId/spin failed:', error);
+    log.error('[platform] /slot/:gameId/spin failed:', error);
     sendJson(response, 500, { error: 'could not settle that spin' });
   }
 }
@@ -409,7 +430,7 @@ async function serveRoundState(
     const result = await queryRound({ sessionId, clientRoundId }, storage);
     sendJson(response, result.status, result.body);
   } catch (error) {
-    console.error('[platform] /round failed:', error);
+    log.error('[platform] /round failed:', error);
     sendJson(response, 500, { error: 'could not read that round' });
   }
 }
@@ -420,23 +441,23 @@ async function serveBalance(response: ServerResponse, sessionId: string | null):
     const result = await queryBalance({ sessionId }, storage);
     sendJson(response, result.status, result.body);
   } catch (error) {
-    console.error('[platform] /balance failed:', error);
+    log.error('[platform] /balance failed:', error);
     sendJson(response, 500, { error: 'could not read that balance' });
   }
 }
 
 server.listen(PORT, () => {
-  console.log(`[platform] listening on http://localhost:${String(PORT)}`);
-  console.log(`[platform] catalog: ${String(CATALOG.length)} game(s) — ${CATALOG.map((g) => g.id).join(', ')}`);
-  console.log(`[platform] starting bankroll: ${STARTING_BANKROLL.toLocaleString('en-US')} coins`);
-  console.log(`[platform] cors allows: ${ALLOWED_ORIGINS.join(', ')} (+ ${SESSION_HEADER} header)`);
+  log.boot(() => `listening on http://localhost:${String(PORT)}`);
+  log.boot(() => `catalog: ${String(CATALOG.length)} game(s) — ${CATALOG.map((g) => g.id).join(', ')}`);
+  log.boot(() => `starting bankroll: ${STARTING_BANKROLL.toLocaleString('en-US')} coins`);
+  log.boot(() => `cors allows: ${ALLOWED_ORIGINS.join(', ')} (+ ${SESSION_HEADER} header)`);
+  log.boot(() => LOG_SUMMARY);
   // THE COUNT, NOT THE ADDRESSES. See `catalog/slotServices.ts` — the whole
   // point of proxying is that a slot service's address is not public, and a
   // startup banner is a public place. The number is enough to catch a
   // SLOT_SERVICES that parsed to nothing.
-  console.log(
-    `[platform] slot services configured: ${String(slotServiceCount())} ` +
-      '(addresses deliberately not printed)',
+  log.boot(
+    () => `slot services configured: ${String(slotServiceCount())} (addresses deliberately not printed)`,
   );
   // THE FAULT INJECTOR SHOUTS WHEN IT IS ARMED, for the same reason the slot
   // service's debug gate does: the failure to guard against is not somebody
@@ -444,7 +465,7 @@ server.listen(PORT, () => {
   // anything — the worst it can do is stop this process — but a service that
   // exits after every spin and does not say why is an afternoon lost.
   if (CRASH_AFTER_SETTLE) {
-    console.warn(
+    log.warn(
       `[platform] *** ${CRASH_ENV} — THIS PROCESS WILL EXIT AFTER THE NEXT SETTLED SPIN ***\n` +
         '  The round will be recorded and the wallet moved; the reply will never be written.\n' +
         '  That is §7.4 being demonstrated rather than believed. Development only.',

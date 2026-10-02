@@ -31,6 +31,11 @@
 // stands, the authority otherwise). Nothing reads the guess back as money.
 
 /** Which screen is showing. The router owns this from step 05. */
+
+// THE `money` CHANNEL (logging pass): every prediction and every server balance,
+// as the model receives them. toLocaleString, never formatCoins (step 21 counts it).
+import { log } from '../../core/log';
+
 export type Route = 'lobby' | 'game';
 
 /** A snapshot handed to a view. Everything a view needs, nothing it doesn't. */
@@ -105,6 +110,7 @@ export class TopBarModel {
     // clears it, and one that equals the OLD balance (a spin that never
     // happened) still puts the old balance back on screen.
     const hadPrediction = this.#prediction !== null;
+    if (import.meta.env.DEV) log.money(() => `server balance ${value.toLocaleString('en-US')} (model had ${this.#balance.toLocaleString('en-US')}${hadPrediction ? `, prediction ${String(this.#prediction?.toLocaleString('en-US'))} dropped` : ''})`);
     this.#prediction = null;
     if (value === this.#balance && !hadPrediction) return;
     this.#balance = value;
@@ -134,6 +140,7 @@ export class TopBarModel {
     //   produces a number to DISPLAY. `set balance` above is the authority that
     //   replaces it.
     this.#prediction = this.#balance - bet;
+    if (import.meta.env.DEV) log.money(() => `prediction ${String(this.#prediction?.toLocaleString('en-US'))} = ${this.#balance.toLocaleString('en-US')} − bet ${bet.toLocaleString('en-US')} (shown, not kept)`);
     this.#emit();
   }
 

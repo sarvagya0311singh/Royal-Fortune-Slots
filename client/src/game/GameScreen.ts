@@ -142,6 +142,9 @@ import { recoverRound } from './Recovery';
 import type { Recovery, RecoveryAttempt } from './Recovery';
 import type { WinReading } from './payloadEvents';
 import type { Gesture, Intent, SpinButtonRecogniser } from './SpinButtonIntents';
+// THE LOGGER (logging pass): `spin` (the round's life), `scene` (enter/leave),
+// `input` (gestures). Every line is a thunk — see core/log.ts.
+import { log, rid } from '../core/log';
 
 declare global {
   interface Window {
@@ -816,6 +819,7 @@ export class GameScreen implements Screen {
    * the boot's total time the MAXIMUM of three waits instead of their sum.
    */
   async #boot(host: HTMLDivElement): Promise<void> {
+    if (import.meta.env.DEV) log.scene(() => `entering ${this.#gameId}: asking for the asset pack, the slot config and the renderer chunk`);
     try {
       const [module, pack, config] = await Promise.all([
         // THE CHUNK BOUNDARY, and the only edge from the client's static graph
@@ -867,6 +871,7 @@ export class GameScreen implements Screen {
       // further down.
       const slot = new SlotModel(config, `${this.#gameId} · GET /slot/${this.#gameId}/config`);
       this.#slot = slot;
+      if (import.meta.env.DEV) log.scene(() => `${this.#gameId}: all three arrived · asset pack loaded · config held by SlotModel · building the scene`);
       window.slot = slot;
 
       // §7.5, AND THE SECOND OVERWRITING MESSAGE IN THE PROJECT. The first was
@@ -1263,8 +1268,12 @@ export class GameScreen implements Screen {
       // level can move the level onto an end of the ladder.
       stepBet = (delta) => {
         const live = enablementFor(fsm.state, scene.motion().wantsStop());
-        if (delta < 0 ? !live.betMinus : !live.betPlus) return false;
+        if (delta < 0 ? !live.betMinus : !live.betPlus) {
+          if (import.meta.env.DEV) log.input(() => `bet ${delta < 0 ? '−' : '+'} refused in ${fsm.state} (level ${String(betLevel)})`);
+          return false;
+        }
         betLevel += delta;
+        if (import.meta.env.DEV) log.input(() => `bet ${delta < 0 ? '−' : '+'} → level ${String(betLevel)} (${ladder[betLevel].toLocaleString('en-US')})`);
         scene.setBetValue(ladder[betLevel]);
         applyEnablement(fsm.state);
         return true;
@@ -1323,7 +1332,9 @@ export class GameScreen implements Screen {
         onGesture: (gesture) => {
           // §10.4's table, indexed by the machine's CURRENT state — read, never
           // assigned. See `SpinButtonIntents.ts`.
-          perform(intentFor(gesture, fsm.state, { autoplay: autoplay?.running() ?? false }));
+          const intent = intentFor(gesture, fsm.state, { autoplay: autoplay?.running() ?? false });
+          if (import.meta.env.DEV) log.input(() => `${gesture} on SPIN in ${fsm.state} → event ${intent.event ?? 'none'}${intent.autoplay === undefined ? '' : ` · autoplay ${intent.autoplay ? 'ON' : 'OFF'}`}`);
+          perform(intent);
         },
         onHoldProgress: (progress) => {
           scene.setHoldProgress(progress);
@@ -1695,6 +1706,7 @@ export class GameScreen implements Screen {
         this.#round = round;
         this.#lastResult = null;
         this.#armWatchdog(round, fsm);
+        if (import.meta.env.DEV) log.spin(() => `[${rid(clientRoundId)}] press · level ${String(level)} · ${coins.toLocaleString('en-US')} predicted off the bar · reels started · request sent · watchdog ${String(timing.spinTimeout)} ms`);
 
         try {
           // `level` IS AN INDEX, read at the press above — the stepper's, since
@@ -1709,6 +1721,7 @@ export class GameScreen implements Screen {
             // this one would leave the guess on the lobby's bar with no server
             // message coming to replace it. `balance`, not `balanceAfterBet`:
             // there is no Stage A to roll the win, and the money is real.
+            if (import.meta.env.DEV) log.spin(() => `[${rid(clientRoundId)}] reply arrived after the screen was left · balance ${result.balance.toLocaleString('en-US')} handed to the bar`);
             this.#onServerBalance(result.balance);
             return;
           }
@@ -1720,7 +1733,7 @@ export class GameScreen implements Screen {
           // table — but it would also have overwritten `#lastResult` under
           // recovery's feet).
           if (this.#round !== round || round.failure !== null) {
-            console.warn(`[game] a reply arrived for round ${clientRoundId} after it had failed; recovery owns it.`);
+            log.warn(`[game] a reply arrived for round ${clientRoundId} after it had failed; recovery owns it.`);
             return;
           }
           this.#clearWatchdog();
@@ -1730,6 +1743,7 @@ export class GameScreen implements Screen {
           // objects after the animation finishes, so the two sides of the
           // comparison are separated by three and a half seconds of motion.
           this.#lastResult = result;
+          if (import.meta.env.DEV) log.spin(() => `[${rid(clientRoundId)}] result after ${String(Math.round(performance.now() - round.pressedAt))} ms · stops [${result.reelStops.join(',')}] · win ${result.totalWin.toLocaleString('en-US')} · ${String(result.events.length)} events → READY_TO_STOP`);
 
           // ─────────────────────────────────────────────────────────────
           // `READY_TO_STOP` — AND IT FIRES ON ARRIVAL, NOT ON BOTH CONDITIONS
@@ -1788,7 +1802,7 @@ export class GameScreen implements Screen {
           }
           // Already failed by the watchdog: recovery owns the round.
           if (this.#round !== round || round.failure !== null) return;
-          console.error('[game] spin failed:', error);
+          log.error('[game] spin failed:', error);
           this.#lastError = error instanceof Error ? error.message : String(error);
           this.#failRound(round, 'request failed', fsm);
         }
@@ -1805,7 +1819,7 @@ export class GameScreen implements Screen {
           // into the console lands here rather than on the PREVIOUS round's
           // stops. It is a refusal, not a fallback: landing the reels on stops
           // nobody fetched would be the client deciding an outcome.
-          console.warn(
+          log.warn(
             '[fsm] STOPPING was entered with no result to land on — RESULT_FOUND was sent ' +
               'by hand, not by recovery. The reels are left turning.',
           );
@@ -1813,8 +1827,11 @@ export class GameScreen implements Screen {
         }
         // Unchanged from step 16, including the `Math.max` inside it — see
         // `READY_TO_STOP` above for why the budget lives there.
+        const landing = this.#round;
+        if (import.meta.env.DEV) log.spin(() => `[${rid(landing?.clientRoundId)}] landing on [${result.reelStops.join(',')}]${landing?.recovered ? ' — LATE, from recovery' : ''}`);
         await scene.motion().landOn(result.reelStops);
         if (!mine()) return;
+        if (import.meta.env.DEV) log.spin(() => `[${rid(landing?.clientRoundId)}] reels down → REELS_LANDED`);
         fsm.send('REELS_LANDED');
         return;
       }
@@ -1822,10 +1839,11 @@ export class GameScreen implements Screen {
       case 'EVALUATING': {
         // The round RESOLVES here, whichever way it arrived — straight from
         // `SPINNING`, or late through `RECOVERING` (step 23).
+        const resolving = this.#round;
         this.#round = null;
         const result = this.#lastResult;
         if (result === null) {
-          console.warn('[fsm] EVALUATING was entered with no result. Sending NO_WINS.');
+          log.warn('[fsm] EVALUATING was entered with no result. Sending NO_WINS.');
           fsm.send('NO_WINS');
           return;
         }
@@ -1877,6 +1895,7 @@ export class GameScreen implements Screen {
         // in production — rather than only on spins that happened to win.
         const wins = readWins(result);
         this.#wins = wins;
+        if (import.meta.env.DEV) log.spin(() => `[${rid(resolving?.clientRoundId)}] resolved · ${wins.lineWins.length === 0 ? 'a loss' : `win ${wins.totalWin.toLocaleString('en-US')} over ${String(wins.lineWins.length)} lines`} · balanceAfterBet ${result.balanceAfterBet.toLocaleString('en-US')} → balance ${result.balance.toLocaleString('en-US')}`);
 
         // THE ONE DECISION THIS STATE MAKES, AND IT IS READ OFF THE PAYLOAD.
         // §12.2: `events` is "an ordered list of things that happened", one
@@ -1959,14 +1978,16 @@ export class GameScreen implements Screen {
           // Only reachable by hand (`window.fsm.send` along a made-up path).
           // There is no round to ask about, and inventing an answer would be
           // the client deciding an outcome.
-          console.warn('[fsm] RECOVERING was entered with no round in flight. Nothing to ask about.');
+          log.warn('[fsm] RECOVERING was entered with no round in flight. Nothing to ask about.');
           return;
         }
         this.#recovery?.cancel();
+        if (import.meta.env.DEV) log.spin(() => `[${rid(round.clientRoundId)}] recovering — asking the platform what happened to this round (GET /round)`);
         this.#recovery = recoverRound((abandon) => this.#spins.roundState(round.clientRoundId, abandon), {
           settled: (answer) => {
             if (!mine()) return;
             round.recovered = { state: 'SETTLED', balance: answer.balance, afterMs: Math.round(performance.now() - round.pressedAt) };
+            if (import.meta.env.DEV) log.spin(() => `[${rid(round.clientRoundId)}] recovery: SETTLED after ${String(round.recovered?.afterMs)} ms · the round happened · stops [${answer.result.reelStops.join(',')}] · win ${answer.result.totalWin.toLocaleString('en-US')} → RESULT_FOUND, landing late`);
             // THE STORED PAYLOAD, byte for byte what the lost reply carried
             // (step 14 records the answer, not the ingredients). `STOPPING`
             // lands on its `reelStops`; `EVALUATING` reconciles its
@@ -1979,6 +2000,7 @@ export class GameScreen implements Screen {
           unknown: (answer) => {
             if (!mine()) return;
             round.recovered = { state: 'UNKNOWN', balance: answer.balance, afterMs: Math.round(performance.now() - round.pressedAt) };
+            if (import.meta.env.DEV) log.spin(() => `[${rid(round.clientRoundId)}] recovery: UNKNOWN after ${String(round.recovered?.afterMs)} ms · the platform never saw it · reels snap back · balance ${answer.balance.toLocaleString('en-US')} → NO_ROUND`);
             // THE AUTHORITY: the server's untouched balance replaces the
             // press's prediction (debt 43's answer — the recovery's own
             // balance, not a separate ask).
@@ -1990,7 +2012,7 @@ export class GameScreen implements Screen {
             // clears any notice, and this one should outlive that.
             this.#presentation?.notice(NOTICE_NOT_TAKEN);
           },
-        });
+        }, round.clientRoundId);
         return;
       }
 
@@ -2011,7 +2033,7 @@ export class GameScreen implements Screen {
           // Only reachable by hand (`window.fsm.send` along a made-up path).
           // Refused rather than invented: there is nothing the server said to
           // show.
-          console.warn('[fsm] PRESENTING was entered with no line wins read. Nothing to show.');
+          log.warn('[fsm] PRESENTING was entered with no line wins read. Nothing to show.');
           return;
         }
         const result = this.#lastResult;
@@ -2072,6 +2094,7 @@ export class GameScreen implements Screen {
   #failRound(round: RoundInFlight, reason: 'timeout' | 'request failed', fsm: SpinFsm): void {
     this.#clearWatchdog();
     round.failure = { reason, afterMs: Math.round(performance.now() - round.pressedAt) };
+    if (import.meta.env.DEV) log.spin(() => `[${rid(round.clientRoundId)}] FAILED: ${reason} after ${String(round.failure?.afterMs)} ms → REQUEST_FAILED (the reels keep turning)`);
     fsm.send('REQUEST_FAILED');
   }
 
@@ -2103,7 +2126,7 @@ export class GameScreen implements Screen {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.#lastAsk = { balance: null, error: message };
-      console.error('[game] could not ask the server for the balance (§7.5):', error);
+      log.error('[game] could not ask the server for the balance (§7.5):', error);
     }
   }
 
@@ -2198,7 +2221,7 @@ export class GameScreen implements Screen {
     // error box naming the WRONG cause is worse than one naming none. The
     // console is where a person with devtools open looks, and it can afford to
     // list everything that was asked for without asserting which one failed.
-    console.error(
+    log.error(
       `[game] could not start '${this.#gameId}'. Three things were asked for:\n` +
         `  asset pack   ${gamePackUrl(this.#gameId)}\n` +
         `  slot config  GET /slot/${this.#gameId}/config (via the platform service)\n` +
@@ -2279,6 +2302,7 @@ export class GameScreen implements Screen {
    * guard, the model by the line above.
    */
   teardown(): void {
+    if (import.meta.env.DEV) log.scene(() => `leaving ${this.#gameId} in ${this.#fsm?.state ?? 'no machine'}${this.#round ? ` · round [${rid(this.#round.clientRoundId)}] still in flight, abandoned to the server` : ''}`);
     const host = this.#host;
     this.#host = null;
     // §7.1's third verb, AND OVER HTTP IT DOES NOTHING. It is called anyway,

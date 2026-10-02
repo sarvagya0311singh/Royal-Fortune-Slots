@@ -113,6 +113,10 @@ import { game } from '../core/layout';
 import { timing } from '../core/timing';
 import type { ReelView } from './ReelView';
 import { REEL_PAD_ROWS, REEL_POOL_DEPTH } from './ReelView';
+// THE `reels` CHANNEL (logging pass): start, landOn, STOP, each landing, snap-back.
+// NOT per frame — per-frame positions are `reels.trace`, behind `log.reels.tracing`
+// so a frame with trace off allocates nothing (step 16's counts are re-measured).
+import { log } from '../core/log';
 
 /** Full speed in rows per MILLISECOND. `timing.reel.speed` is per second. */
 const SPEED = timing.reel.speed / 1000;
@@ -467,6 +471,7 @@ export class ReelSpin {
     this.#landings = [];
     this.#observed = this.#stops.map(() => null);
     this.#draw();
+    if (import.meta.env.DEV) log.reels(() => `start · from [${this.#stops.join(',')}] · timeScale ${String(this.#timeScale)}`);
   }
 
   /**
@@ -531,6 +536,7 @@ export class ReelSpin {
     // earlier moment, and `timing.minSpin` never enters the arithmetic.
     if (this.#wantsStop) this.#scheduleSlam(answeredAt);
     else this.#scheduleProfile(answeredAt);
+    if (import.meta.env.DEV) log.reels(() => `landOn [${stops.join(',')}] at t ${String(Math.round(answeredAt))} · ${this.#wantsStop ? 'SLAM (STOP was pressed)' : 'profile'} · lands at [${(this.#landAt ?? []).map((x) => String(Math.round(x))).join(', ')}]`);
 
     return new Promise<void>((resolve) => {
       this.#settle = resolve;
@@ -823,6 +829,7 @@ export class ReelSpin {
     this.#wantsStop = true;
     this.#stopAt = this.#t;
     if (this.#target !== null) this.#scheduleSlam(this.#t);
+    if (import.meta.env.DEV) log.reels(() => `requestStop at t ${String(Math.round(this.#stopAt ?? 0))} · ${this.#target === null ? 'no result yet: the slam waits for it' : `slammed · lands at [${(this.#landAt ?? []).map((x) => String(Math.round(x))).join(', ')}]`}`);
     return true;
   }
 
@@ -884,6 +891,7 @@ export class ReelSpin {
    * result the server never produced as though one had arrived.
    */
   snapBack(): void {
+    if (import.meta.env.DEV) log.reels(() => `snapBack → [${this.#stops.join(',')}] in one frame (the round never happened)`);
     const pending = this.#settle;
     this.#settle = null;
     this.placeAt(this.#stops);
@@ -925,6 +933,8 @@ export class ReelSpin {
     this.#t += deltaMs / this.#timeScale;
 
     this.#draw();
+    // Checked BEFORE the thunk is built: with trace off a frame allocates nothing.
+    if (import.meta.env.DEV && log.reels.tracing) log.reels.trace(() => `t ${(this.#t ?? 0).toFixed(1)} · positions [${this.sample().map((r) => r.position.toFixed(2)).join(', ')}]`);
 
     const landAt = this.#landAt;
     if (landAt === null) return;
@@ -932,7 +942,10 @@ export class ReelSpin {
     let allDown = true;
     for (let reel = 0; reel < this.#count; reel++) {
       if (this.#t >= landAt[reel]) {
-        if (this.#observed[reel] === null) this.#observed[reel] = this.#wall;
+        if (this.#observed[reel] === null) {
+          this.#observed[reel] = this.#wall;
+          if (import.meta.env.DEV) log.reels(() => `reel ${String(reel + 1)} landed · wall ${String(Math.round(this.#wall))} ms`);
+        }
       } else {
         allDown = false;
       }

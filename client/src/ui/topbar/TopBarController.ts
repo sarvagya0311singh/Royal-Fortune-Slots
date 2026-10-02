@@ -46,6 +46,7 @@
 // ───────────────────────────────────────────────────────────────────────────
 import type { TopBarModel } from './TopBarModel';
 import type { TopBarIntents, TopBarView, TopBarViewHost } from './TopBarView';
+import { log } from '../../core/log';
 
 export class TopBarController implements TopBarIntents, TopBarViewHost {
   readonly #model: TopBarModel;
@@ -156,15 +157,15 @@ export class TopBarController implements TopBarIntents, TopBarViewHost {
   }
 
   profile(): void {
-    console.log('[topbar] profile pressed — inert in v1 (ARCHITECTURE §6.3)');
+    if (import.meta.env.DEV) log.input(() => '[topbar] profile pressed — inert in v1 (ARCHITECTURE §6.3)');
   }
 
   store(): void {
-    console.log('[topbar] store pressed — inert in v1 (ARCHITECTURE §6.3)');
+    if (import.meta.env.DEV) log.input(() => '[topbar] store pressed — inert in v1 (ARCHITECTURE §6.3)');
   }
 
   menu(): void {
-    console.log('[topbar] menu pressed — inert in v1 (ERRATA §1.8)');
+    if (import.meta.env.DEV) log.input(() => '[topbar] menu pressed — inert in v1 (ERRATA §1.8)');
   }
 
   /**

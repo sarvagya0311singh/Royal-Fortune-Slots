@@ -1,0 +1,15 @@
+{
+  "name": "@rfs/server-log",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The SERVER's logger (tooling pass after step 24): plain, greppable, prefixed lines on five channels — http, round, wallet, rng, boot — switched by the LOG environment variable. Imported by services/platform and games/*/service. Deliberately NOT shared with the client, whose logger (client/src/core/log.ts) styles a console instead of writing a terminal; see src/index.ts.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2"
+  }
+}

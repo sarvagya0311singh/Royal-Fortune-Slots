@@ -52,6 +52,8 @@ import { timing } from '../../core/timing';
 import { bitmapFontFamily, frameTexture, pixiSprite } from '../pixiAssets';
 import type { TopBarIntents, TopBarView } from './TopBarView';
 import type { TopBarState } from './TopBarModel';
+// THE `money` CHANNEL (logging pass): each rollup's target, kind and length.
+import { log } from '../../core/log';
 
 // The same four type colours `TopBarDomView` uses, as Pixi's 0xRRGGBB. Sampled
 // from docs/reference/mock-lobby.png; see that file's header for how the type
@@ -384,6 +386,7 @@ export async function createTopBarPixiView(
       } else if (state.balance !== counter.target()) {
         const up = state.balance > counter.target();
         const kind = up && !withdrawn ? 'credit' : 'debit';
+        if (import.meta.env.DEV) log.money(() => `pill rollup → ${state.balance.toLocaleString('en-US')} · ${kind} ${String(timing.rollup[kind])} ms${withdrawn ? ' (a prediction withdrawn upward: neutral, no glow)' : ''}`);
         counter.rollTo(state.balance, timing.rollup[kind]);
         startFlash(kind);
       }

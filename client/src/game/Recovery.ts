@@ -43,6 +43,8 @@
 import type { RoundStateResponse, RoundStateSettled, RoundStateUnknown } from '@rfs/contracts';
 
 import { timing } from '../core/timing';
+// THE `spin` CHANNEL (logging pass): one line per ask and per scheduled retry.
+import { log, rid } from '../core/log';
 
 /** One ask, as it happened. For the debug handle and step 23's test E. */
 export interface RecoveryAttempt {
@@ -101,6 +103,8 @@ export function recoverRound(
    */
   ask: (abandon: AbortSignal) => Promise<RoundStateResponse>,
   answers: RecoveryAnswers,
+  /** The round being asked about, for the log only (logging pass). Nothing here reads it. */
+  clientRoundId?: string,
 ): Recovery {
   const started = performance.now();
   const attempts: RecoveryAttempt[] = [];
@@ -121,6 +125,7 @@ export function recoverRound(
     if (done) return;
     const delays = timing.recoveryBackoff;
     const delay = delays[Math.min(attempts.length - 1, delays.length - 1)];
+    if (import.meta.env.DEV) log.spin(() => `[${rid(clientRoundId)}] recovery: ask #${String(attempts.length + 1)} in ${String(delay)} ms`);
     timer = setTimeout(() => {
       timer = null;
       void attempt();
@@ -133,6 +138,7 @@ export function recoverRound(
     const atMs = Math.round(performance.now() - started);
     const record = (outcome: RecoveryAttempt['outcome'], detail: string | null = null): void => {
       attempts.push({ n, atMs, outcome, detail });
+      if (import.meta.env.DEV) log.spin(() => `[${rid(clientRoundId)}] recovery: ask #${String(n)} (at ${String(atMs)} ms) → ${outcome}${detail === null ? '' : ` · ${detail}`}`);
     };
 
     let answer: RoundStateResponse | 'timed out';

@@ -38,6 +38,12 @@
 // and again on the copy it packaged. See `tools/slot-deploy/index.ts`.
 
 import { handle } from './handler.js';
+// THE LOGGER (logging pass): one `http` line per invocation, as `index.ts` writes
+// one per request. In AWS these lines would reach the function's log stream.
+import { createLogger } from '@rfs/server-log';
+import { GAME_ID } from './config.js';
+
+const log = createLogger(`slot:${GAME_ID}`);
 
 /**
  * The fields of a Function URL event this adapter reads. Declared here rather
@@ -86,10 +92,15 @@ function reply(statusCode: number, body: unknown): FunctionUrlResult {
 export async function handler(event: FunctionUrlEvent): Promise<FunctionUrlResult> {
   const method = event.requestContext?.http?.method ?? 'GET';
   const path = event.rawPath ?? '/';
+  const started = performance.now();
+  const answered = (result: FunctionUrlResult): FunctionUrlResult => {
+    log.http(() => `${method} ${path} → ${String(result.statusCode)} · ${String(Math.round(performance.now() - started))} ms (Lambda)`);
+    return result;
+  };
 
   if (method !== 'POST') {
     const result = handle({ method, path });
-    return reply(result.status, result.body);
+    return answered(reply(result.status, result.body));
   }
 
   const raw = event.body ?? '';
@@ -98,11 +109,11 @@ export async function handler(event: FunctionUrlEvent): Promise<FunctionUrlResul
   try {
     body = text === '' ? undefined : JSON.parse(text);
   } catch (error) {
-    return reply(400, {
+    return answered(reply(400, {
       error: 'the request body is not valid JSON',
       hint: `${String(error)}. Sent ${String(Buffer.byteLength(text))} bytes.`,
-    });
+    }));
   }
   const result = handle({ method, path, body });
-  return reply(result.status, result.body);
+  return answered(reply(result.status, result.body));
 }

@@ -60,6 +60,12 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { MATH_DIR, REPO_ROOT } from './config.js';
+// THE LOGGER (logging pass): the pass line on `boot`; the refusal through
+// `log.error`, text unchanged and always printed — a silenced 'THE MATH IS
+// INVALID' would be a behaviour change.
+import { createLogger } from '@rfs/server-log';
+
+const log = createLogger('slot:gate');
 
 const VALIDATOR = join(REPO_ROOT, 'tools', 'math-validate', 'index.ts');
 
@@ -74,7 +80,7 @@ const VALIDATOR = join(REPO_ROOT, 'tools', 'math-validate', 'index.ts');
  */
 export function gateOrExit(): void {
   if (!existsSync(VALIDATOR)) {
-    console.error(
+    log.error(
       `[slot:gate] cannot find the math validator at ${VALIDATOR}\n` +
         '  This service refuses to start unvalidated: serving maths nothing has checked is\n' +
         '  how a wild in strip 1 reaches a player. If you are running from a package that\n' +
@@ -92,20 +98,20 @@ export function gateOrExit(): void {
   const ms = Date.now() - started;
 
   if (result.error !== undefined) {
-    console.error(`[slot:gate] could not run the validator: ${String(result.error)}`);
+    log.error(`[slot:gate] could not run the validator: ${String(result.error)}`);
     process.exit(1);
   }
 
   if (result.status === 0) {
     const rules = /(\d+) rules checked/.exec(result.stdout)?.[1] ?? '?';
-    console.log(`[slot:gate] math validated — ${rules} rules, all pass (${String(ms)} ms)`);
+    log.boot(() => `math validated — ${rules} rules, all pass (${String(ms)} ms)`);
     return;
   }
 
-  console.error('[slot:gate] THE MATH IS INVALID. This service will not start.\n');
+  log.error('[slot:gate] THE MATH IS INVALID. This service will not start.\n');
   process.stderr.write(result.stdout);
   if (result.stderr.length > 0) process.stderr.write(result.stderr);
-  console.error(
+  log.error(
     '[slot:gate] Nothing is being served. Fix the data, or run `pnpm math:validate` to see\n' +
       '            this again without starting the service.',
   );

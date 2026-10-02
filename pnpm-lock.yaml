@@ -44,6 +44,9 @@ importers:
       '@rfs/math-engine':
         specifier: workspace:*
         version: link:../../../packages/math-engine
+      '@rfs/server-log':
+        specifier: workspace:*
+        version: link:../../../packages/server-log
     devDependencies:
       '@types/node':
         specifier: ^22.10.2
@@ -61,11 +64,20 @@ importers:
         specifier: ^22.10.2
         version: 22.20.1
 
+  packages/server-log:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.1
+
   services/platform:
     dependencies:
       '@rfs/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@rfs/server-log':
+        specifier: workspace:*
+        version: link:../../packages/server-log
     devDependencies:
       '@types/node':
         specifier: ^22.10.2

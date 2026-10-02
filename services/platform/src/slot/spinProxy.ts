@@ -113,6 +113,13 @@ import { SCHEMA_VERSION } from '@rfs/contracts';
 import { slotServiceOrigin } from '../catalog/slotServices.js';
 import { CRASH_AFTER_SETTLE, CRASH_ENV, isUpstreamTimeout, UPSTREAM_TIMEOUT_MS } from '../config.js';
 import type { Storage } from '../storage/index.js';
+// THE LOGGER (logging pass): `round` for the round's life — open, replay,
+// refusal, release, settle — and `wallet` for every debit and credit with the
+// balance either side. Every line carries the clientRoundId's first 8 characters,
+// the same 8 the client prints, so a Chrome line and a terminal line pair by eye.
+import { createLogger, rid } from '@rfs/server-log';
+
+const log = createLogger('platform');
 
 /** What the transport has already extracted. No headers, no socket, no Node. */
 export interface SpinProxyRequest {
@@ -337,7 +344,10 @@ async function runSpin(
     forcedOffsets: parsed.forcedOffsets,
   });
 
+  const id = rid(parsed.clientRoundId);
+
   if ('fenced' in reservation) {
+    log.round(() => `[${id}] REFUSED 409 · a recovery query already answered UNKNOWN for this id (the fence) · nothing rolled, nothing debited`);
     // STEP 23: A RECOVERY QUERY ALREADY ANSWERED `UNKNOWN` FOR THIS ID. The
     // client was told the round never happened and returned the player's
     // untouched balance; running it now would make that answer false and
@@ -356,11 +366,13 @@ async function runSpin(
   if (!reservation.created) {
     const known = reservation.round;
     if (known.state === 'SETTLED' && known.result !== null) {
+      log.round(() => `[${id}] REPLAY of SETTLED ${known.result?.roundId ?? '?'} · the stored payload, no roll, no debit`);
       // THE REPLAY. The stored payload, not a recomputed one — see
       // `RoundRecord`. No second roll, no second debit, and the bytes are the
       // ones the client may already have half-received.
       return { status: 200, body: known.result };
     }
+    log.round(() => `[${id}] REFUSED 409 · already OPEN and never settled · not re-rolled`);
     // OPEN, and not in this process's in-flight table — so the process that
     // opened it died before settling it. Answering 409 rather than rolling
     // again is the only safe move: this round may already have been paid for.
@@ -372,6 +384,18 @@ async function runSpin(
         `twice. Ask GET /round?clientRoundId=${parsed.clientRoundId} for its state.`,
     );
   }
+
+  log.round(
+    () =>
+      `[${id}] OPEN ${roundId} · ${request.gameId} · level ${String(parsed.betLevel)}` +
+      (parsed.forcedOffsets === null ? '' : ` · FORCED [${parsed.forcedOffsets.join(',')}]`) +
+      ' · asking the slot service',
+  );
+  /** Every release, with its reason. Released first, then said. */
+  const releaseRound = async (why: string): Promise<void> => {
+    await storage.rounds.release(session.id, parsed.clientRoundId);
+    log.round(() => `[${id}] RELEASED ${roundId} · ${why} · nothing rolled into the ledger, nothing debited`);
+  };
 
   // ------ from here on, every exit either SETTLES or RELEASES the round ----
   try {
@@ -398,11 +422,11 @@ async function runSpin(
       });
     } catch (cause) {
       if (isUpstreamTimeout(cause)) {
-        await storage.rounds.release(session.id, parsed.clientRoundId);
+        await releaseRound(`the slot service gave no answer in ${String(UPSTREAM_TIMEOUT_MS)} ms`);
         return upstreamTimedOut(request.gameId, upstream);
       }
-      console.error(`[platform] slot service unreachable at ${upstream}:`, cause);
-      await storage.rounds.release(session.id, parsed.clientRoundId);
+      log.error(`[platform] slot service unreachable at ${upstream}:`, cause);
+      await releaseRound('the slot service could not be reached');
       return bad(
         502,
         `the slot service for '${request.gameId}' did not answer`,
@@ -422,11 +446,11 @@ async function runSpin(
       try {
         detail = await response.text();
       } catch (cause) {
-        await storage.rounds.release(session.id, parsed.clientRoundId);
+        await releaseRound("the slot service's refusal could not be read");
         if (isUpstreamTimeout(cause)) return upstreamTimedOut(request.gameId, upstream);
         throw cause;
       }
-      await storage.rounds.release(session.id, parsed.clientRoundId);
+      await releaseRound(`the slot service answered HTTP ${String(response.status)}`);
       // A 400 UPSTREAM IS THE CALLER'S FAULT, NOT A BAD GATEWAY. The slot
       // service answers 400 for a bet level that is not an index and for
       // forcedOffsets with the gate shut — both are facts about the REQUEST, and
@@ -444,7 +468,7 @@ async function runSpin(
           },
         };
       }
-      console.error(
+      log.error(
         `[platform] slot service ${upstream} returned HTTP ${String(response.status)}: ${detail}`,
       );
       return bad(
@@ -459,9 +483,9 @@ async function runSpin(
     try {
       outcome = (await response.json()) as SlotSpinOutcome;
     } catch (cause) {
-      await storage.rounds.release(session.id, parsed.clientRoundId);
+      await releaseRound('the slot service answered with a body that could not be read as JSON');
       if (isUpstreamTimeout(cause)) return upstreamTimedOut(request.gameId, upstream);
-      console.error(`[platform] slot service ${upstream} returned non-JSON:`, cause);
+      log.error(`[platform] slot service ${upstream} returned non-JSON:`, cause);
       return bad(
         502,
         `the slot service for '${request.gameId}' answered with something that is not JSON`,
@@ -471,7 +495,7 @@ async function runSpin(
 
     const complaint = checkOutcome(outcome, request.gameId, upstream);
     if (complaint !== null) {
-      await storage.rounds.release(session.id, parsed.clientRoundId);
+      await releaseRound("the slot service's outcome failed the platform's checks");
       return complaint;
     }
 
@@ -482,14 +506,14 @@ async function runSpin(
     // everything above it could have been done for a player who does not exist.
     const before = await storage.wallets.balance(session.id);
     if (before === undefined) {
-      console.error(
+      log.error(
         `[platform] session ${session.id} has no wallet — /session/open's invariant broke`,
       );
-      await storage.rounds.release(session.id, parsed.clientRoundId);
+      await releaseRound('the session has no wallet');
       return { status: 500, body: { error: 'that session has no wallet' } };
     }
     if (before < outcome.totalBet) {
-      await storage.rounds.release(session.id, parsed.clientRoundId);
+      await releaseRound(`the wallet holds ${before.toLocaleString('en-US')} and the spin costs ${outcome.totalBet.toLocaleString('en-US')}`);
       return bad(
         402,
         `that spin costs ${outcome.totalBet.toLocaleString('en-US')} coins and this wallet holds ` +
@@ -501,10 +525,14 @@ async function runSpin(
     }
 
     const balanceAfterBet = await storage.wallets.debit(session.id, outcome.totalBet);
+    log.wallet(() => `[${id}] debit ${outcome.totalBet.toLocaleString('en-US')} · ${before.toLocaleString('en-US')} → ${balanceAfterBet.toLocaleString('en-US')}`);
     const balance =
       outcome.totalWin > 0
         ? await storage.wallets.credit(session.id, outcome.totalWin)
         : balanceAfterBet;
+    if (outcome.totalWin > 0) {
+      log.wallet(() => `[${id}] credit ${outcome.totalWin.toLocaleString('en-US')} · ${balanceAfterBet.toLocaleString('en-US')} → ${balance.toLocaleString('en-US')}`);
+    }
 
     // -- THE PAYLOAD ------------------------------------------------------
     //
@@ -541,8 +569,9 @@ async function runSpin(
     // It is NOT the session id. That is the bearer credential for a wallet
     // (see `configProxy`'s SESSION_HEADER note on keeping it out of logs); the
     // round id identifies the round without identifying the player.
-    console.log(
-      `[platform] round ${roundId} SETTLED · ${request.gameId} · ` +
+    log.round(
+      () =>
+        `[${id}] ${roundId} SETTLED · ${request.gameId} · ` +
         `bet ${String(outcome.totalBet)} · win ${String(outcome.totalWin)} · ` +
         `stops ${JSON.stringify(outcome.reelStops)} · ` +
         (outcome.seed === null
@@ -554,7 +583,7 @@ async function runSpin(
       // The seam, made visible. Everything above has happened: the wallet has
       // moved and the round says SETTLED. Nothing below has: the client sees a
       // dropped socket, which is exactly what a lost reply looks like.
-      console.error(
+      log.error(
         `[platform] ${CRASH_ENV} — EXITING between settle and send.\n` +
           `  round ${roundId} (clientRoundId ${parsed.clientRoundId}) is SETTLED: ` +
           `bet ${String(outcome.totalBet)}, win ${String(outcome.totalWin)}, ` +
@@ -570,7 +599,7 @@ async function runSpin(
     // NOT released: an exception between the debit and the settle would mean the
     // money moved, and releasing then would erase the only record of it. An OPEN
     // round is recoverable (§7.6); a deleted one is not.
-    console.error(`[platform] spin ${roundId} failed after its round was opened:`, error);
+    log.error(`[platform] spin ${roundId} failed after its round was opened:`, error);
     return bad(
       500,
       'that spin failed after its round was opened',
@@ -592,7 +621,7 @@ async function runSpin(
  * recovery query for it answers `UNKNOWN`.
  */
 function upstreamTimedOut(gameId: string, upstream: string): SpinProxyResult {
-  console.error(`[platform] slot service ${upstream} gave no answer in ${String(UPSTREAM_TIMEOUT_MS)} ms`);
+  log.error(`[platform] slot service ${upstream} gave no answer in ${String(UPSTREAM_TIMEOUT_MS)} ms`);
   return bad(
     504,
     `the slot service for '${gameId}' did not answer within ${String(UPSTREAM_TIMEOUT_MS)} ms`,

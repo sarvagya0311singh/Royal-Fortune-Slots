@@ -50,6 +50,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { DEBUG_ENABLED, DEBUG_ENV, GAME_ID, PORT } from './config.js';
 import { gateOrExit } from './gate.js';
+// THE LOGGER (logging pass): `boot` for the banner, `http` for every request in
+// and out. Faults go through `log.error`, text unchanged, always printed.
+import { createLogger, LOG_SUMMARY } from '@rfs/server-log';
+
+const log = createLogger(`slot:${GAME_ID}`);
 
 // ---------------------------------------------------------------------------
 // ORDER MATTERS HERE, and the dynamic import is why.
@@ -110,7 +115,7 @@ function send(response: ServerResponse, status: number, body: unknown): void {
  */
 function explainListenFailure(error: NodeJS.ErrnoException): never {
   if (error.code === 'EADDRINUSE') {
-    console.error(
+    log.error(
       `[slot:${GAME_ID}] port ${String(PORT)} is already in use — another copy of this service ` +
         'is still running.\n' +
         '  THIS MATTERS MORE THAN IT LOOKS: the old process is still answering, and it holds the\n' +
@@ -168,6 +173,14 @@ const server = createServer((request, response) => {
   const path = (request.url ?? '/').split('?')[0];
   const method = request.method ?? 'GET';
 
+  // One `http` line per request, when the answer has gone. No round id: this
+  // service is never told one (step 14's boundary). A spin is matched to the
+  // platform's `round` line by the seed and stops on this service's `rng` line.
+  const started = performance.now();
+  response.on('finish', () => {
+    log.http(() => `${method} ${path} → ${String(response.statusCode)} · ${String(Math.round(performance.now() - started))} ms`);
+  });
+
   // A GET has no body and reading one would mean awaiting a stream that ends
   // immediately — an `await` per config request for nothing. The config route
   // is the hot one on entry, so the fast path stays synchronous, exactly as it
@@ -208,27 +221,24 @@ const server = createServer((request, response) => {
 server.on('error', explainListenFailure);
 
 server.listen(PORT, () => {
-  console.log(`[slot:${GAME_ID}] listening on http://localhost:${String(PORT)}`);
-  console.log(`[slot:${GAME_ID}] ${LOADED_SUMMARY}`);
-  console.log(`[slot:${GAME_ID}] ${CEILING_SUMMARY}`);
-  console.log(`[slot:${GAME_ID}] GET /slot/${GAME_ID}/config`);
-  console.log(`[slot:${GAME_ID}] POST /slot/${GAME_ID}/spin`);
+  log.boot(() => `listening on http://localhost:${String(PORT)}`);
+  log.boot(() => LOADED_SUMMARY);
+  log.boot(() => CEILING_SUMMARY);
+  log.boot(() => `GET /slot/${GAME_ID}/config`);
+  log.boot(() => `POST /slot/${GAME_ID}/spin`);
+  log.boot(() => LOG_SUMMARY);
   // THE BANNER SHOUTS WHEN THE GATE IS OPEN. The failure §8.7's gate guards
   // against is not "somebody turns it on" — that is the point of it — but
   // "somebody leaves it on", and a process nobody can tell the state of by
   // looking at its first three lines is exactly how that happens.
   if (DEBUG_ENABLED) {
-    console.warn(
+    log.warn(
       `[slot:${GAME_ID}] *** DEBUG GATE OPEN (${DEBUG_ENV}) — forcedOffsets IS ACCEPTED ***\n` +
         '  A caller can choose this machine\u2019s reel stops, and five offsets are the entire\n' +
         '  spin (\u00a78.2). That is a caller who can choose their own payout. Development only.',
     );
   } else {
-    console.log(
-      `[slot:${GAME_ID}] debug gate SHUT — forcedOffsets is refused (open it with ${DEBUG_ENV})`,
-    );
+    log.boot(() => `debug gate SHUT — forcedOffsets is refused (open it with ${DEBUG_ENV})`);
   }
-  console.log(
-    `[slot:${GAME_ID}] maths read ONCE at load — edit games/${GAME_ID}/math/*.json then RESTART`,
-  );
+  log.boot(() => `maths read ONCE at load — edit games/${GAME_ID}/math/*.json then RESTART`);
 });

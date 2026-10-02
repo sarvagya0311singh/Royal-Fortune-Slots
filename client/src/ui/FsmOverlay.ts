@@ -35,6 +35,7 @@
 // 07's file for the convenience of step 17's, and debt item 2 (the flag not
 // surviving a navigation) is the owner's to schedule.
 import type { SpinFsm } from '../core/fsm/SpinFsm';
+import { log } from '../core/log';
 
 /** The class the panel hangs off, and the string the test greps for. */
 const OVERLAY_CLASS = 'rfs-debug-fsm';
@@ -121,10 +122,11 @@ export function installFsmOverlay(host: HTMLElement, fsm: SpinFsm): FsmOverlay |
   const unsubscribeIgnored = fsm.onIgnored(render);
   host.appendChild(panel);
 
-  console.info(
-    `[debug] fsm overlay on — ${fsm.state}, ring of 10 (§10.6).\n` +
+  if (import.meta.env.DEV) log.scene(
+    () =>
+      `[debug] fsm overlay on — ${fsm.state}, ring of 10 (§10.6).\n` +
       '        Ignored events are NOT in the ring; they are counted, and every one is\n' +
-      '        logged by SpinFsm.send at console.debug. Remove ?debug=fsm to turn it off.',
+      "        logged by SpinFsm.send on the logger's `fsm` channel. Remove ?debug=fsm to turn it off.",
   );
 
   return {

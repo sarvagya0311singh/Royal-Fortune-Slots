@@ -31,6 +31,7 @@ import type { Assets } from '../core/assets';
 import type { GameCatalogEntry } from '@rfs/contracts';
 import type { ReservedRegion } from '../core/layoutAudit';
 import { applyBackground, applySprite } from '../ui/domAssets';
+import { log } from '../core/log';
 
 /**
  * A region the layout holds open, the element holding it, and the art that will
@@ -187,7 +188,7 @@ export class LobbyDomView {
     const slots = this.#regions.filter((r) => r.label.startsWith('tileSlot'));
 
     if (games.length > slots.length) {
-      console.warn(
+      log.warn(
         `[lobby] the catalog has ${String(games.length)} games but the layout reserves ` +
           `${String(slots.length)} tile slots. Showing the first ${String(slots.length)}; ` +
           'the rest need more reserved space in core/layout.ts, which is a layout change.',

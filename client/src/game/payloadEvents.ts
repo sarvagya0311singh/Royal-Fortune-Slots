@@ -31,6 +31,7 @@
 // payload can be read on its own. **No paytable, no payline table, no strips,
 // and no arithmetic: every number it hands on is one the server wrote.**
 import type { LineWinEvent, SpinResult } from '@rfs/contracts';
+import { log } from '../core/log';
 
 /**
  * What the presentation needs from one result: the total to print and the
@@ -88,5 +89,5 @@ function unhandledEvent(event: unknown): void {
     'name is wrong. The handler registry that would route it arrives with the second real ' +
     'event type — see docs/decisions.md.';
   if (import.meta.env.DEV) throw new Error(message);
-  console.error(message);
+  log.error(message);
 }

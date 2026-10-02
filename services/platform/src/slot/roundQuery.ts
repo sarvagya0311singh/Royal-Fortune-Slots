@@ -47,6 +47,10 @@ import type { RoundStateResponse } from '@rfs/contracts';
 import { SCHEMA_VERSION } from '@rfs/contracts';
 
 import type { Storage } from '../storage/index.js';
+// THE `round` CHANNEL (logging pass): every recovery query, and the fence it sets.
+import { createLogger, rid } from '@rfs/server-log';
+
+const log = createLogger('platform');
 
 /** What the transport has already extracted. No headers, no socket, no Node. */
 export interface RoundQueryRequest {
@@ -113,7 +117,7 @@ export async function queryRound(
 
   const balance = await storage.wallets.balance(session.id);
   if (balance === undefined) {
-    console.error(`[platform] session ${session.id} has no wallet — /session/open's invariant broke`);
+    log.error(`[platform] session ${session.id} has no wallet — /session/open's invariant broke`);
     return { status: 500, body: { error: 'that session has no wallet' } };
   }
 
@@ -128,6 +132,7 @@ export async function queryRound(
   const round = await storage.rounds.fence(session.id, request.clientRoundId);
 
   if (round === null) {
+    log.round(() => `[${rid(request.clientRoundId)}] query → UNKNOWN · the id is now FENCED: a late copy of the spin will be refused 409 · balance ${balance.toLocaleString('en-US')}`);
     const body: RoundStateResponse = {
       schemaVersion: SCHEMA_VERSION,
       state: 'UNKNOWN',
@@ -138,6 +143,7 @@ export async function queryRound(
   }
 
   if (round.state === 'SETTLED' && round.result !== null) {
+    log.round(() => `[${rid(request.clientRoundId)}] query → SETTLED ${round.roundId} · the stored result goes back · balance ${balance.toLocaleString('en-US')}`);
     const body: RoundStateResponse = {
       schemaVersion: SCHEMA_VERSION,
       state: 'SETTLED',
@@ -152,6 +158,7 @@ export async function queryRound(
     return { status: 200, body };
   }
 
+  log.round(() => `[${rid(request.clientRoundId)}] query → OPEN ${round.roundId} · not settled yet; the client will ask again`);
   // OPEN. §7.4's lifecycle has two states and a process can die between them, so
   // this is a real answer and not an internal one — see `RoundStateResponse`.
   const body: RoundStateResponse = {

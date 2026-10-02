@@ -26,6 +26,7 @@ import type { Navigate, Screen } from '../router/Screen';
 import type { HeldRegion } from './LobbyDomView';
 import { LobbyDomView } from './LobbyDomView';
 import { fetchCatalog } from './catalog';
+import { log } from '../core/log';
 
 export class LobbyScreen implements Screen {
   readonly #assets: Assets;
@@ -40,6 +41,7 @@ export class LobbyScreen implements Screen {
   }
 
   mount(container: HTMLElement): void {
+    if (import.meta.env.DEV) log.scene(() => 'entering the lobby: asking for the catalog');
     // The page first, synchronously, exactly as step 04's main.ts did it: the
     // shell is on screen before anything is asked of the network, so a dead
     // platform service costs the tiles and not the lobby.
@@ -101,7 +103,7 @@ export class LobbyScreen implements Screen {
       if (this.#view !== view) return;
       // No retry and no error screen: recovery is step 23, and a smaller
       // version invented here is what that step would have to unpick.
-      console.error('[lobby] could not fetch the catalog:', error);
+      log.error('[lobby] could not fetch the catalog:', error);
     }
   }
 
@@ -116,6 +118,7 @@ export class LobbyScreen implements Screen {
    * for a saving that does not exist.
    */
   teardown(): void {
+    if (import.meta.env.DEV) log.scene(() => 'leaving the lobby');
     this.#view?.destroy();
     this.#view = null;
   }

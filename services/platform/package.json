@@ -2,7 +2,7 @@
   "name": "@rfs/platform",
   "version": "0.0.0",
   "private": true,
-  "description": "Long-running platform service (ARCHITECTURE \u00a75.1): session, catalog, wallet, rounds. Step 04 adds POST /session/open and GET /games over Node's own http module.",
+  "description": "Long-running platform service (ARCHITECTURE §5.1): session, catalog, wallet, rounds. Step 04 adds POST /session/open and GET /games over Node's own http module.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -11,8 +11,10 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js"
   },
+  "//dependencies": "@rfs/server-log ADDED in the logging pass after step 24: the server's logger (plain prefixed lines, LOG= channels). It replaces this package's bare console.* calls rather than sitting beside them. A WORKSPACE edge pointing inward (to packages/); no third-party code.",
   "dependencies": {
-    "@rfs/contracts": "workspace:*"
+    "@rfs/contracts": "workspace:*",
+    "@rfs/server-log": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.10.2"
