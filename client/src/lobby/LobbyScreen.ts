@@ -1,7 +1,8 @@
 // client/src/lobby/LobbyScreen.ts — the lobby, as a Screen.
 //
-// Today: builds a LobbyDomView on mount, fetches the catalog into it, installs
-// the dev-only layout outlines, and takes all three back down on teardown.
+// Today: builds a LobbyDomView on mount, asks its `LobbySource` for the catalog
+// and fills the view with it, installs the dev-only layout outlines, and takes
+// all three back down on teardown.
 // Later: unchanged in shape — whatever the lobby grows (a carousel, a filter,
 // a jackpot strip) is built in `mount` and undone in `teardown`, and the router
 // never learns about any of it.
@@ -25,7 +26,7 @@ import type { Assets } from '../core/assets';
 import type { Navigate, Screen } from '../router/Screen';
 import type { HeldRegion } from './LobbyDomView';
 import { LobbyDomView } from './LobbyDomView';
-import { fetchCatalog } from './catalog';
+import type { LobbySource } from '../core/LobbySource';
 import { log } from '../core/log';
 
 export class LobbyScreen implements Screen {
@@ -35,9 +36,21 @@ export class LobbyScreen implements Screen {
   /** Null when not mounted. Also the guard every async continuation checks. */
   #view: LobbyDomView | null = null;
 
-  constructor(assets: Assets, navigate: Navigate) {
+  /**
+   * STEP 25: WHERE THE CATALOG COMES FROM, typed as the INTERFACE. Until this
+   * step this file imported `fetchCatalog` from `lobby/catalog.ts`, which called
+   * HTTP directly — debt 17, the half of §7.1's "one file" claim that was not
+   * true. This parameter is the lobby's seam arriving, the same change step 15
+   * made to `GameScreen` (which lost its session and gained a `SpinSource`). It
+   * is the one edit above the lobby's seam this step makes, and after it the
+   * transport is `main.ts`'s choice alone.
+   */
+  readonly #source: LobbySource;
+
+  constructor(assets: Assets, navigate: Navigate, source: LobbySource) {
     this.#assets = assets;
     this.#navigate = navigate;
+    this.#source = source;
   }
 
   mount(container: HTMLElement): void {
@@ -88,12 +101,14 @@ export class LobbyScreen implements Screen {
    * NOTE WHAT IS *NOT* RE-DONE HERE: the session. `openSession()` is called
    * once, by main.ts, for the life of the page — see `core/session.ts` for why
    * there can only be one. That asymmetry is not an accident of where the calls
-   * happen to sit; it is exactly why `session.ts` is kernel and `catalog.ts` is
-   * not. One is the site's, one is this screen's.
+   * happen to sit; it is exactly why `session.ts` is kernel and the catalog is
+   * not. One is the site's, one is this screen's. (Step 25: both now travel
+   * through the same `LobbySource`; the once-versus-every-mount asymmetry is
+   * unchanged, and still decided here and in `main.ts`, not by the transport.)
    */
   async #loadCatalog(view: LobbyDomView): Promise<void> {
     try {
-      const catalog = await fetchCatalog();
+      const catalog = await this.#source.catalog();
       // The player may have left while this was in flight. Rendering into a
       // dead view would be silent — the nodes go nowhere and nothing throws —
       // which is precisely why the check is here and not left to luck.

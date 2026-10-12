@@ -1,0 +1,38 @@
+// client/src/core/net/HttpLobbySource.ts — `LobbySource` OVER HTTP (step 25).
+//
+// Today: `POST /session/open` and `GET /games`, exactly as `core/session.ts` and
+// `lobby/catalog.ts` sent them until this step. Later: unchanged; it is the
+// column the socket is compared against, and the `curl`-reproducible path §7.1
+// values.
+//
+// **IT ABSORBED TWO REQUESTS RATHER than gaining neighbours**, the move step 15
+// made with `game/slotConfig.ts`. A route reachable without going through the
+// seam is a route that does not change when the transport does — which is how
+// a one-file swap quietly became three (debt 17). `lobby/catalog.ts` was
+// deleted; `core/session.ts` kept its once-per-page counter and now asks
+// through whichever `LobbySource` it is handed.
+import type { GamesListResponse, SessionOpenResponse } from '@rfs/contracts';
+import { SCHEMA_VERSION } from '@rfs/contracts';
+
+import { assertSchemaVersion, requestJson } from '../http';
+import type { LobbySource } from '../LobbySource';
+
+export class HttpLobbySource implements LobbySource {
+  /**
+   * POST, not GET, because it CREATES something — a session and a wallet. A GET
+   * that has side effects is the kind of thing a browser prefetcher or a retry
+   * turns into two wallets. (Carried from `core/session.ts`.)
+   */
+  async openSession(): Promise<SessionOpenResponse> {
+    const body = await requestJson<SessionOpenResponse>('/session/open', 'POST');
+    assertSchemaVersion('/session/open', body.schemaVersion, SCHEMA_VERSION);
+    return body;
+  }
+
+  /** The games the platform is offering, in the server's order. No session header: the catalog is public. */
+  async catalog(): Promise<GamesListResponse> {
+    const body = await requestJson<GamesListResponse>('/games');
+    assertSchemaVersion('/games', body.schemaVersion, SCHEMA_VERSION);
+    return body;
+  }
+}

@@ -4,7 +4,8 @@
 // (`SessionOpenResponse`, `GamesListResponse`), step 10's `LineWinEvent`, step
 // 11's `SlotDefinition`/`SlotConfig` (§12.1), and step 14's five spin shapes —
 // `SpinRequest`, `SlotSpinRequest`, `SlotSpinOutcome`, `SpinResult` (§12.2) and
-// `RoundStateResponse` (§7.6), and step 22's `BalanceResponse` (§7.5).
+// `RoundStateResponse` (§7.6), step 22's `BalanceResponse` (§7.5), and step 25's
+// socket ENVELOPE (`SocketRequest` / `SocketReply` / `SocketError`, §7.1).
 // Later: the event UNION at §12.4 once a second event type exists, and the JSON
 // schemas that validate all of them.
 //
@@ -637,4 +638,88 @@ export interface BalanceResponse {
   readonly schemaVersion: number;
   /** Whole coins (§9.1). The wallet as it stands at the moment of asking. */
   readonly balance: number;
+}
+
+// ---------------------------------------------------------------------------
+// THE SOCKET ENVELOPE — browser ⇄ platform, over §7.1's one site-wide socket (step 25)
+// ---------------------------------------------------------------------------
+//
+// ```ts
+// → { id: 7, type: 'slot.spin', payload: { gameId: 'dragon-run', schemaVersion: 1, clientRoundId: '…', betLevel: 2 } }
+// ← { id: 7, type: 'slot.spin', status: 200, payload: { …SpinResult… } }
+// ```
+//
+// **THE SAME SIX QUESTIONS THE HTTP ROUTES ASK, WITH THE SAME PAYLOADS.** One
+// frame type per route, and no new ones: a socket that could ask something HTTP
+// cannot would be a second API, and the two transports could no longer be
+// compared. A reply's `payload` is, byte for byte, the body the HTTP route sends
+// for the same outcome — including `{ error, hint }` on a refusal — and its
+// `status` is the HTTP status that route would have used. That is what lets the
+// client's `net` line read the same whichever transport is mounted, and what
+// lets `curl` still reproduce anything the socket did.
+//
+// **WHAT THE URL AND THE HEADER USED TO CARRY:**
+//   - the path's `:gameId` and the query's `clientRoundId` move into `payload`;
+//   - the `x-session-id` header DISAPPEARS. A session is a property of the
+//     CONNECTION, not of the call (step 15's prediction): the `session.open`
+//     frame opens one and binds it to the socket it arrived on, and every later
+//     frame on that socket is that session's.
+//
+// **REQUEST/RESPONSE ONLY. NOTHING IS PUSHED.** Every frame the server sends is
+// a reply to a frame the client sent, carrying that frame's `id`. A pushed
+// balance, a heartbeat and a resume are rows 26 and 27; the moment one exists,
+// something above the seam has to learn to receive it.
+//
+// **`id` DECIDES, NEVER ARRIVAL ORDER.** The client numbers its requests per
+// connection; the server copies the number onto the reply and promises nothing
+// about order. Replies arrive in whatever order their work finishes.
+
+/** Where the platform listens for the socket. One path, beside the HTTP routes on the same port. */
+export const SOCKET_PATH = '/socket';
+
+/** The six questions — one per HTTP route, named in §12.0 / §12.1 / §12.2 / §7.5 / §7.6. */
+export interface SocketRequestPayloads {
+  /** `POST /session/open`. Binds the new session to this connection. */
+  readonly 'session.open': Readonly<Record<string, never>>;
+  /** `GET /games`. Needs no session, exactly as over HTTP. */
+  readonly games: Readonly<Record<string, never>>;
+  /** `GET /slot/:gameId/config`. */
+  readonly 'slot.config': { readonly gameId: string };
+  /** `POST /slot/:gameId/spin` — the `SpinRequest` body unchanged, plus the path's `gameId`. */
+  readonly 'slot.spin': SpinRequest & { readonly gameId: string };
+  /** `GET /round?clientRoundId=`. */
+  readonly round: { readonly clientRoundId: string };
+  /** `GET /balance`. */
+  readonly balance: Readonly<Record<string, never>>;
+}
+
+export type SocketRequestType = keyof SocketRequestPayloads;
+
+/** A request frame. `id` is the client's, unique per connection. */
+export interface SocketRequest<T extends SocketRequestType = SocketRequestType> {
+  readonly id: number;
+  readonly type: T;
+  readonly payload: SocketRequestPayloads[T];
+}
+
+/**
+ * A reply frame: the request's own `id` and `type`, the HTTP status the route
+ * would have answered with, and the route's body as `payload`.
+ *
+ * `id` is `null` only when the frame being answered had no readable id (it was
+ * not JSON, or not an envelope) — that reply can correlate with nothing, and the
+ * client logs and drops it.
+ */
+export interface SocketReply {
+  readonly id: number | null;
+  readonly type: string;
+  readonly status: number;
+  /** 2xx: the route's response body. Anything else: a `SocketError`. */
+  readonly payload: unknown;
+}
+
+/** The error shape — the same `{ error, hint }` every HTTP refusal already carries. */
+export interface SocketError {
+  readonly error: string;
+  readonly hint?: string;
 }

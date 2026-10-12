@@ -6,9 +6,10 @@
 // /slot/:gameId/config` (step 12, the first route that PROXIES), step 14's
 // two: `POST /slot/:gameId/spin`, which settles a round, and `GET
 // /round?clientRoundId=`, which reports one — and step 22's `GET /balance`,
-// which reads the wallet (§7.5's "ask, never revert"). Later: the WebSocket, the heartbeat
-// and the idle timer (part 2, §7.2), and a database behind the same Repository
-// interfaces (step 28).
+// which reads the wallet (§7.5's "ask, never revert"). Step 25 mounts the
+// WebSocket beside them (`socket.ts`), asking the same six questions through
+// the same `answers.ts`. Later: the heartbeat and the idle timer (step 26, §7.2),
+// and a database behind the same Repository interfaces (step 28).
 //
 // THE PROXY'S DECISIONS ARE NOT IN THIS FILE. `slot/configProxy.ts` takes a
 // plain `{gameId, sessionId}` and returns a plain `{status, body}`; this file
@@ -56,17 +57,22 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import type { GamesListResponse, SessionOpenResponse } from '@rfs/contracts';
-import { SCHEMA_VERSION } from '@rfs/contracts';
+import { SOCKET_PATH } from '@rfs/contracts';
 
+import {
+  answerBalance,
+  answerGames,
+  answerRound,
+  answerSessionOpen,
+  answerSlotConfig,
+  answerSpin,
+} from './answers.js';
 import { CATALOG } from './catalog/games.js';
 import { slotServiceCount } from './catalog/slotServices.js';
 import { ALLOWED_ORIGINS, CRASH_AFTER_SETTLE, CRASH_ENV, PORT, STARTING_BANKROLL } from './config.js';
-import { proxySlotConfig, SESSION_HEADER } from './slot/configProxy.js';
-import { queryRound } from './slot/roundQuery.js';
-import { settleSpin } from './slot/spinProxy.js';
+import { SESSION_HEADER } from './slot/configProxy.js';
+import { attachSocket } from './socket.js';
 import { createStorage } from './storage/index.js';
-import { queryBalance } from './wallet/balanceQuery.js';
 // THE LOGGER (logging pass): `http` for every request in and out, `boot` for the
 // banner. Errors go through `log.error` with their text unchanged and always print.
 import { createLogger, LOG_SUMMARY, rid } from '@rfs/server-log';
@@ -217,13 +223,13 @@ const server = createServer((request, response) => {
   const path = (request.url ?? '/').split('?')[0];
 
   if (request.method === 'POST' && path === '/session/open') {
-    void openSession(response);
+    void serveSessionOpen(response);
     return;
   }
 
   if (request.method === 'GET' && path === '/games') {
-    const body: GamesListResponse = { schemaVersion: SCHEMA_VERSION, games: CATALOG };
-    sendJson(response, 200, body);
+    const answer = answerGames();
+    sendJson(response, answer.status, answer.body);
     return;
   }
 
@@ -334,123 +340,67 @@ const server = createServer((request, response) => {
   });
 });
 
-/**
- * Open a session and its wallet.
- *
- * The wallet is seeded here, at the moment the session is created, rather than
- * lazily on first use: a session without a wallet is a state nothing in the
- * system knows how to handle, and the way to make an impossible state
- * impossible is to never create it.
- */
-async function openSession(response: ServerResponse): Promise<void> {
-  try {
-    const session = await storage.sessions.create();
-    const balance = await storage.wallets.open(session.id, STARTING_BANKROLL);
-    const body: SessionOpenResponse = {
-      schemaVersion: SCHEMA_VERSION,
-      sessionId: session.id,
-      balance,
-    };
-    sendJson(response, 200, body);
-  } catch (error) {
-    // The client must be able to tell "the server said no" from "the server
-    // said something I could not parse". A 500 with a JSON body does that;
-    // letting the exception escape would drop the socket and look like a
-    // network failure, which is a different problem with a different fix.
-    log.error('[platform] /session/open failed:', error);
-    sendJson(response, 500, { error: 'could not open a session' });
-  }
+// ─────────────────────────────────────────────────────────────────────────────
+// THE ANSWERS ARE NOT IN THIS FILE ANY MORE (step 25). Each route below asks
+// `answers.ts` and writes what comes back. Until step 25 these were five
+// four-line "serve" functions here, each with its own catch-all 500; the socket
+// needs exactly the same answers, word for word, so they moved to one place
+// both transports call — see that file's header. What stayed here is HTTP:
+// headers, a body stream, a query string, a status line.
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function serveSessionOpen(response: ServerResponse): Promise<void> {
+  const answer = await answerSessionOpen(storage);
+  sendJson(response, answer.status, answer.body);
 }
 
-/**
- * Answer `GET /slot/:gameId/config`.
- *
- * FOUR LINES, and that is the measure of whether the seam is in the right
- * place: everything that could be decided differently lives in
- * `slot/configProxy.ts`, and everything here is about a socket.
- *
- * The `catch` is the same shape as `/session/open`'s and exists for the same
- * reason: letting an exception escape drops the socket, which looks to a client
- * exactly like the network failing — a different problem with a different fix.
- * Note that a slot service being DOWN does not come through here; the proxy
- * handles that one itself and says so in a sentence, because it is the failure
- * that actually happens.
- */
 async function serveSlotConfig(
   response: ServerResponse,
   gameId: string,
   sessionId: string | null,
 ): Promise<void> {
-  try {
-    const result = await proxySlotConfig({ gameId, sessionId }, storage);
-    sendJson(response, result.status, result.body);
-  } catch (error) {
-    log.error('[platform] /slot/:gameId/config failed:', error);
-    sendJson(response, 500, { error: 'could not assemble the slot config' });
-  }
+  const answer = await answerSlotConfig(storage, gameId, sessionId);
+  sendJson(response, answer.status, answer.body);
 }
 
-/**
- * Answer `POST /slot/:gameId/spin`.
- *
- * FOUR LINES AGAIN, and that is still the measure of whether the seam is in the
- * right place. Every decision — the reservation, the ordering, the wallet, the
- * round record, the six ways it can be refused — is in `slot/spinProxy.ts`.
- *
- * **The `catch` here cannot be the one that matters.** By the time an exception
- * could escape `settleSpin`, a round exists; that file's own `try` leaves it
- * OPEN and says so, precisely because this one could not tell whether the wallet
- * had moved. This catch is for the impossible case, and it answers with JSON
- * rather than dropping the socket for the same reason as its two neighbours: a
- * dropped socket looks to a client exactly like the network failing, which is a
- * different problem with a different fix.
- */
 async function serveSpin(
   response: ServerResponse,
   gameId: string,
   sessionId: string | null,
   body: unknown,
 ): Promise<void> {
-  try {
-    const result = await settleSpin({ gameId, sessionId, body }, storage);
-    sendJson(response, result.status, result.body);
-  } catch (error) {
-    log.error('[platform] /slot/:gameId/spin failed:', error);
-    sendJson(response, 500, { error: 'could not settle that spin' });
-  }
+  const answer = await answerSpin(storage, gameId, sessionId, body);
+  sendJson(response, answer.status, answer.body);
 }
 
-/** Answer `GET /round?clientRoundId=`. §7.6's recovery question. */
 async function serveRoundState(
   response: ServerResponse,
   sessionId: string | null,
   clientRoundId: string | null,
 ): Promise<void> {
-  try {
-    const result = await queryRound({ sessionId, clientRoundId }, storage);
-    sendJson(response, result.status, result.body);
-  } catch (error) {
-    log.error('[platform] /round failed:', error);
-    sendJson(response, 500, { error: 'could not read that round' });
-  }
+  const answer = await answerRound(storage, sessionId, clientRoundId);
+  sendJson(response, answer.status, answer.body);
 }
 
-/** Answer `GET /balance`. §7.5's ask. Same four-line shape as its neighbours. */
 async function serveBalance(response: ServerResponse, sessionId: string | null): Promise<void> {
-  try {
-    const result = await queryBalance({ sessionId }, storage);
-    sendJson(response, result.status, result.body);
-  } catch (error) {
-    log.error('[platform] /balance failed:', error);
-    sendJson(response, 500, { error: 'could not read that balance' });
-  }
+  const answer = await answerBalance(storage, sessionId);
+  sendJson(response, answer.status, answer.body);
 }
+
+// THE SOCKET (step 25) — §7.1's one site-wide connection, on the SAME server and
+// port as the routes above, at `SOCKET_PATH`. Both transports stay mounted: the
+// HTTP routes are what make any spin reproducible with one `curl` line, and they
+// are the column the socket is compared against. A session opened over the
+// socket is an ordinary session in the same storage, so `curl -H "x-session-id:
+// …" /balance` still reads it.
+attachSocket(server, storage);
 
 server.listen(PORT, () => {
   log.boot(() => `listening on http://localhost:${String(PORT)}`);
   log.boot(() => `catalog: ${String(CATALOG.length)} game(s) — ${CATALOG.map((g) => g.id).join(', ')}`);
   log.boot(() => `starting bankroll: ${STARTING_BANKROLL.toLocaleString('en-US')} coins`);
   log.boot(() => `cors allows: ${ALLOWED_ORIGINS.join(', ')} (+ ${SESSION_HEADER} header)`);
+  log.boot(() => `socket: ws://localhost:${String(PORT)}${SOCKET_PATH} (same origins; request/response only, nothing pushed)`);
   log.boot(() => LOG_SUMMARY);
   // THE COUNT, NOT THE ADDRESSES. See `catalog/slotServices.ts` — the whole
   // point of proxying is that a slot service's address is not public, and a

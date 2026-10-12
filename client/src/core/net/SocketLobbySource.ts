@@ -1,0 +1,36 @@
+// client/src/core/net/SocketLobbySource.ts — `LobbySource` OVER THE SITE-WIDE SOCKET (step 25).
+//
+// Today: the `session.open` and `games` frames on the one `Socket`, checked
+// exactly as `HttpLobbySource` checks its two responses. Later: unchanged by
+// step 26; step 27's resume may open a session differently, and if so it is
+// this file and `core/session.ts` that learn it.
+//
+// **THE FIRST FRAME ON THE SOCKET IS `session.open`**, sent by `main.ts` at boot,
+// and it binds the session to the connection on the server. Every later frame
+// — the catalog, a config, a spin — is that session's without naming it.
+import type { GamesListResponse, SessionOpenResponse } from '@rfs/contracts';
+import { SCHEMA_VERSION } from '@rfs/contracts';
+
+import { assertSchemaVersion } from '../http';
+import type { LobbySource } from '../LobbySource';
+import type { Socket } from './Socket';
+
+export class SocketLobbySource implements LobbySource {
+  readonly #socket: Socket;
+
+  constructor(socket: Socket) {
+    this.#socket = socket;
+  }
+
+  async openSession(): Promise<SessionOpenResponse> {
+    const body = (await this.#socket.request('session.open', {})) as SessionOpenResponse;
+    assertSchemaVersion('session.open', body.schemaVersion, SCHEMA_VERSION);
+    return body;
+  }
+
+  async catalog(): Promise<GamesListResponse> {
+    const body = (await this.#socket.request('games', {})) as GamesListResponse;
+    assertSchemaVersion('games', body.schemaVersion, SCHEMA_VERSION);
+    return body;
+  }
+}

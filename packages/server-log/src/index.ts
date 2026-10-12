@@ -1,7 +1,7 @@
 // packages/server-log — THE SERVER'S LOGGER (tooling pass, after step 24).
 //
-// Today: `createLogger('platform')` returns five channels, `http`, `round`,
-// `wallet`, `rng` and `boot`. Each has a `trace` level, and each writes one
+// Today: `createLogger('platform')` returns six channels, `http`, `round`,
+// `wallet`, `rng`, `boot` and (step 25) `socket`. Each has a `trace` level, and each writes one
 // plain line, `[platform] round  [b00e4d10] …`, that a terminal can grep. The
 // `LOG` environment variable picks the channels. `error` and `warn` always
 // print. Later: every step's server lines go here, in the shape
@@ -33,7 +33,12 @@
 // the channel is checked before it is called, so a disabled channel builds
 // nothing.
 
-const CHANNELS = ['http', 'round', 'wallet', 'rng', 'boot'] as const;
+// `socket` (step 25): a connection opening, closing, or being refused — the
+// CONNECTION's life, which no request line can say. The frames themselves are
+// requests and replies, so they go on `http` like every other one (the
+// conventions table: "a request or a reply"). Opt-in, like `http`: the owner's
+// ruling is that an unset LOG prints exactly what it printed before.
+const CHANNELS = ['http', 'round', 'wallet', 'rng', 'boot', 'socket'] as const;
 export type ServerChannel = (typeof CHANNELS)[number];
 
 /** Today's terminal, unchanged: the banner and the gate (boot), and the SETTLED line (round). */
@@ -112,6 +117,7 @@ export function createLogger(service: string) {
   };
   return {
     http: channel('http'), round: channel('round'), wallet: channel('wallet'), rng: channel('rng'), boot: channel('boot'),
+    socket: channel('socket'),
     /** Always printed, text unchanged — a fault report, not a channel. Callers keep their own prefix. */
     error: (...args: unknown[]): void => { console.error(...args); },
     warn: (...args: unknown[]): void => { console.warn(...args); },

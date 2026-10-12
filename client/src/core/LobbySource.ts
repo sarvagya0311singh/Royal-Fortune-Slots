@@ -1,0 +1,38 @@
+// client/src/core/LobbySource.ts — THE LOBBY'S SEAM (step 25; closes debt 17).
+//
+// Today: the interface the site's two non-slot questions are asked through —
+// open the session, list the games — with two implementations on day one,
+// `HttpLobbySource` and `SocketLobbySource`, mounted by one line in `main.ts`.
+// Later: unchanged when a transport changes. That is the claim, and it is the
+// same claim `SpinSource` makes for slot traffic.
+//
+// **WHY IT EXISTS.** §7.1 says the socket swap "touches exactly one file", and
+// until step 25 that was true for slot traffic only: `core/session.ts` and
+// `lobby/catalog.ts` called HTTP directly (debt 17). Row 25 puts lobby traffic
+// on the socket too, so either the swap touched three files or the lobby got a
+// seam of its own. §7.1's sentence becomes: **one file per seam, two seams, and
+// nothing above either one changes when the transport does.**
+//
+// **NOT A MECHANISM BUILT ON A GUESS.** CLAUDE.md's test for an interface is two
+// real implementations to compare. Both exist the day this file does, and both
+// are mounted — `?transport=http` and `?transport=socket` — which is how the
+// claim is measured rather than asserted.
+//
+// **WHY IN `core/` AND NOT `lobby/`.** The session is the SITE's — both screens
+// use it, which is why `session.ts` was always kernel — and `main.ts` mounts
+// this interface before either screen exists. The catalog question is still
+// lobby-only (the game screen never asks it); what moved to the kernel is the
+// transport it rides, which the socket shares with every slot question.
+import type { GamesListResponse, SessionOpenResponse } from '@rfs/contracts';
+
+export interface LobbySource {
+  /**
+   * §12.0's `POST /session/open`, or the socket's `session.open` frame. ONCE per
+   * page load — `core/session.ts` counts the calls and says so loudly on a
+   * second. Over the socket this also BINDS the session to the connection.
+   */
+  openSession(): Promise<SessionOpenResponse>;
+
+  /** §12.0's `GET /games`, or the `games` frame. Asked on every lobby mount (step 05's ruling: no cache). */
+  catalog(): Promise<GamesListResponse>;
+}

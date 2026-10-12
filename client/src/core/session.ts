@@ -1,8 +1,10 @@
 // client/src/core/session.ts — Tier 1, kernel. The player's session.
 //
-// Today: one call, `openSession()`, made once when the site loads. Later: the
-// session id travels on every spin request (step 14), survives a reconnect
-// (step 27), and carries a real profile (step 29).
+// Today: one call, `openSession(source)`, made once when the site loads, asked
+// through whichever `LobbySource` `main.ts` mounted (step 25 — over HTTP it is
+// `POST /session/open`; over the socket it is the first frame, and it binds the
+// session to the connection). Later: survives a reconnect (step 27), and carries
+// a real profile (step 29).
 //
 // IT IS KERNEL, AND THAT IS THE WHOLE REASON IT IS NOT IN lobby/. There is one
 // session for the whole site: the lobby opens it, and the game screen at step
@@ -11,11 +13,16 @@
 // between screens. A session client living under lobby/ would make that
 // mistake the natural thing to do.
 //
-// Contrast `lobby/catalog.ts`, which is lobby-only by the same test: the game
-// screen never asks what games exist.
+// Contrast the catalog, which is lobby-only by the same test: the game screen
+// never asks what games exist.
+//
+// STEP 25: THE REQUEST MOVED OUT; THE COUNTER STAYED. This file used to send
+// `POST /session/open` itself, which put it outside every seam (debt 17). The
+// request now lives in the `LobbySource` implementations, one per transport.
+// What stays here is the rule that is about the SITE rather than the wire: one
+// session per page load, counted and said out loud.
 import type { SessionOpenResponse } from '@rfs/contracts';
-import { SCHEMA_VERSION } from '@rfs/contracts';
-import { assertSchemaVersion, requestJson } from './http';
+import type { LobbySource } from './LobbySource';
 import { log } from './log';
 
 /**
@@ -39,9 +46,8 @@ export function sessionOpenCount(): number {
 /**
  * Open a session and get the wallet's balance. CALL IT ONCE PER PAGE LOAD.
  *
- * POST, not GET, because it CREATES something — a session and a wallet. A GET
- * that has side effects is the kind of thing a browser prefetcher or a retry
- * turns into two wallets.
+ * How it travels is the source's business (`HttpLobbySource` explains why the
+ * HTTP request is a POST).
  *
  * A second call is NOT blocked, and that is deliberate. Step 27 resumes a
  * session after a reconnect, and a hard guard written today would be the first
@@ -49,7 +55,7 @@ export function sessionOpenCount(): number {
  * rule and the count, so the mistake is found by reading the console rather
  * than by noticing a balance that will not stay still.
  */
-export async function openSession(): Promise<SessionOpenResponse> {
+export async function openSession(source: LobbySource): Promise<SessionOpenResponse> {
   opens += 1;
   if (opens > 1) {
     log.error(
@@ -60,7 +66,5 @@ export async function openSession(): Promise<SessionOpenResponse> {
         'It is almost certainly being called from a screen\u2019s mount() instead of from main.ts.',
     );
   }
-  const body = await requestJson<SessionOpenResponse>('/session/open', 'POST');
-  assertSchemaVersion('/session/open', body.schemaVersion, SCHEMA_VERSION);
-  return body;
+  return source.openSession();
 }

@@ -11,12 +11,14 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js"
   },
-  "//dependencies": "@rfs/server-log ADDED in the logging pass after step 24: the server's logger (plain prefixed lines, LOG= channels). It replaces this package's bare console.* calls rather than sitting beside them. A WORKSPACE edge pointing inward (to packages/); no third-party code.",
+  "//dependencies": "@rfs/server-log ADDED in the logging pass after step 24: the server's logger (plain prefixed lines, LOG= channels). It replaces this package's bare console.* calls rather than sitting beside them. A WORKSPACE edge pointing inward (to packages/). ws ADDED at step 25, PINNED EXACTLY: the WebSocket server (ARCHITECTURE §7.1's site-wide socket). Node 22 ships a WebSocket CLIENT and no server, so it replaces nothing; the alternative is hand-writing RFC 6455 (handshake, masking, fragmentation, close codes). Zero runtime dependencies (bufferutil / utf-8-validate are OPTIONAL peers and are not installed). The first third-party runtime code in any service. The platform is never a Lambda (§5.1), so pnpm deploy's third-party refusal is not involved. @types/ws is its types, dev only.",
   "dependencies": {
     "@rfs/contracts": "workspace:*",
-    "@rfs/server-log": "workspace:*"
+    "@rfs/server-log": "workspace:*",
+    "ws": "8.21.3"
   },
   "devDependencies": {
-    "@types/node": "^22.10.2"
+    "@types/node": "^22.10.2",
+    "@types/ws": "8.18.1"
   }
 }

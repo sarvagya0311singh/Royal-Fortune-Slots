@@ -72,7 +72,14 @@ import { installFonts } from './ui/domAssets';
 import { openSession, sessionOpenCount } from './core/session';
 import { LobbyScreen } from './lobby/LobbyScreen';
 import { GameScreen } from './game/GameScreen';
-import { HttpSpinSource } from './core/net/HttpSpinSource';
+import type { LobbySource } from './core/LobbySource';
+import type { SpinSource } from './core/SpinSource';
+import { HttpLobbySource } from './core/net/HttpLobbySource';
+import { HttpSpinSource, spinSourceStats } from './core/net/HttpSpinSource';
+import { platformSocketUrl, Socket } from './core/net/Socket';
+import type { SocketStats } from './core/net/Socket';
+import { SocketLobbySource } from './core/net/SocketLobbySource';
+import { SocketSpinSource, socketSpinSourceStats } from './core/net/SocketSpinSource';
 import { gameIdFromPath, LOBBY_PATH, Router } from './router/Router';
 import type { ResolveScreen } from './router/Router';
 import { TopBarModel } from './ui/topbar/TopBarModel';
@@ -159,12 +166,42 @@ const model = new TopBarModel();
 // scope, so it still runs exactly once per page load however many times the
 // player crosses between the lobby and a game. `core/session.ts` counts the
 // calls and says so loudly if there is ever a second.
-const session = openSession();
+//
+// ─────────────────────────────────────────────────────────────────────────────
+// STEP 25 — THE TRANSPORT, CHOSEN ON ONE LINE, AND BOTH STAY MOUNTED.
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// `?transport=socket` (the default) or `?transport=http`, read ONCE, here, at
+// page load. A query parameter rather than an environment variable because the
+// two transports are compared SIDE BY SIDE: two tabs, one platform, no rebuild
+// and no dev-server restart (a `VITE_` variable is baked in at build time). It
+// is read before the router ever runs, so debt 2 (the router drops the query
+// string on navigation) cannot change the transport mid-page — though a reload
+// after a navigation falls back to the default. An unknown value is an error,
+// said once, and the default is used.
+//
+// The default is the socket: row 25 says `SocketSpinSource` REPLACES
+// `HttpSpinSource` (owner's ruling). The HTTP sources are not deleted — §7.1
+// values HTTP because "every spin is reproducible with one `curl` line", and the
+// HTTP column is what makes "nothing above the seam changed" measurable.
+//
+// **THE SITE-WIDE SOCKET OPENS HERE**, at page load, beside the session — not
+// when a game is entered. The session's own frame travels on it, so it must
+// exist first. §7.1 says "opened when the player reaches the lobby"; a deep link
+// to `/dragon-run` reaches the game without the lobby and still opens it here,
+// because the socket is the SITE's, not a screen's. It outlives every
+// navigation, and nothing ever reopens it (step 27).
+const transport = chooseTransport(new URLSearchParams(window.location.search).get('transport'));
+const socket = transport === 'socket' ? new Socket(platformSocketUrl()) : null;
+// THE LOBBY'S SEAM (step 25, debt 17): one file per seam, two seams.
+const lobbySource: LobbySource = socket === null ? new HttpLobbySource() : new SocketLobbySource(socket);
+const session = openSession(lobbySource);
 
 // THE SEAM, CONSTRUCTED ONCE FOR THE PAGE — §7.1, step 15.
 //
-// **THIS IS THE ONE LINE STEP 25 CHANGES.** `new SocketSpinSource(session)`
-// goes here and nothing else in the client moves, because everything above the
+// **THIS WAS THE ONE LINE STEP 25 CHANGES, AND IT DID.** The socket source is
+// constructed here instead (on the transport chosen above), and nothing above
+// the seam moved, because everything above the
 // seam is typed against `SpinSource` and this is the only file that names an
 // implementation. That is the claim §7.1 makes and this line is where it is
 // either true or false.
@@ -179,7 +216,8 @@ const session = openSession();
 // It takes the session PROMISE, not a session: a hard refresh onto `/dragon-run`
 // mounts the game screen before `POST /session/open` has answered, and the
 // source awaits it inside each call, which is the earliest legal moment.
-const spinSource = new HttpSpinSource(session);
+const spinSource: SpinSource & DebugForce =
+  socket === null ? new HttpSpinSource(session) : new SocketSpinSource(socket, session);
 
 // DEV ONLY — §8.7's forced offsets, reachable from the console.
 //
@@ -190,13 +228,23 @@ const spinSource = new HttpSpinSource(session);
 // seam can reach it. The SERVER's gate is what actually decides — step 14 put it
 // on the slot service and made it refuse loudly — so this only asks.
 if (import.meta.env.DEV) {
-  (window as unknown as { spinSource: HttpSpinSource }).spinSource = spinSource;
+  (window as unknown as { spinSource: SpinSource & DebugForce }).spinSource = spinSource;
+  // STEP 25: WHICH TRANSPORT, AND ITS NUMBERS. `window.slotStats()` reads the
+  // HTTP source's counters by name (GameScreen imports them from
+  // `HttpSpinSource.ts` — a leak through the seam, recorded as debt), so over
+  // the socket its `spins` reads 0. These are the mounted source's real counts,
+  // whichever it is, plus the socket's own when there is one.
+  window.net = {
+    transport,
+    sourceStats: () => (socket === null ? spinSourceStats() : socketSpinSourceStats()),
+    socket: () => socket?.stats() ?? null,
+  };
 }
 
 const resolve: ResolveScreen = (path, navigate) => {
   const gameId = gameIdFromPath(path);
   if (gameId === null) {
-    const screen = new LobbyScreen(assets, navigate);
+    const screen = new LobbyScreen(assets, navigate, lobbySource);
     // TEMPORARY DEBUG HANDLE, assigned where the screen is actually made.
     // `window.lobby.regions()` is how the reserved-region audit is measured
     // rather than eyeballed. It points at the CURRENT lobby; after leaving the
@@ -317,6 +365,15 @@ declare global {
      * and the reel frame must all independently agree with.
      */
     stageFit: typeof currentFit;
+    /**
+     * DEV ONLY (step 25). Which transport this page mounted, the mounted spin
+     * source's counters, and the socket's own numbers (`null` over HTTP).
+     */
+    net?: {
+      readonly transport: Transport;
+      readonly sourceStats: () => { configs: number; spins: number; balanceAsks: number; roundQueries: number };
+      readonly socket: () => SocketStats | null;
+    };
   }
 }
 window.topBar = { model, controller, assetScale: assets.scale };
@@ -347,8 +404,8 @@ router.start();
 //
 // The catalog is NOT fetched here any more. It moved into `LobbyScreen`, which
 // is the screen that needs it and the screen whose lifetime it shares. That
-// split is the same one `core/session.ts` and `lobby/catalog.ts` were placed by
-// at step 04: the site's data is opened once by the site, a screen's data is
+// split is the same one `core/session.ts` and `lobby/catalog.ts` (absorbed into
+// the lobby's seam at step 25) were placed by at step 04: the site's data is opened once by the site, a screen's data is
 // fetched by the screen.
 //
 // There is no retry and no error screen. Recovery is step 23; inventing a
@@ -367,4 +424,24 @@ try {
   // twice — once here, and once as the game screen's loud on-screen failure —
   // which is correct: they are two different things that could not happen.
   log.error('[main] could not open a session:', error);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STEP 25's TWO SMALL TYPES AND ITS ONE FUNCTION, kept at the bottom so the
+// page's wiring above reads top to bottom.
+// ─────────────────────────────────────────────────────────────────────────────
+
+type Transport = 'socket' | 'http';
+
+/** §8.7's one-shot forced offsets — on both implementations, on neither interface. */
+interface DebugForce {
+  debugForceOffsets(offsets: readonly number[] | null): void;
+}
+
+/** `?transport=` → which transport this page mounts. Hoisted: called above, declared here. */
+function chooseTransport(raw: string | null): Transport {
+  if (raw === null || raw === 'socket') return 'socket';
+  if (raw === 'http') return 'http';
+  log.error(`[main] ?transport=${raw} is not a transport. Use ?transport=socket (the default) or ?transport=http. Mounting the socket.`);
+  return 'socket';
 }

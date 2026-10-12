@@ -1,7 +1,11 @@
 // client/src/core/netSummary.ts — "WHAT KIND OF PACKET IS THIS?", in one line.
 //
 // Today: `describeRequest` and `describeReply` turn what `http.ts` sent and
-// received into the `net` channel's one-line summaries. A `SpinResult` with
+// received — and, since step 25, what `net/Socket.ts` sent and received — into
+// the `net` channel's one-line summaries. ONE describer for both transports is
+// what makes a socket frame and an HTTP request read as one format: the socket
+// passes `WS` where HTTP passes a method, and `slot.spin #7` where HTTP passes a
+// path. A `SpinResult` with
 // nine line wins becomes `SpinResult round r_67178f93 · stops [25,23,26,19,18]
 // · win 940,000 · events 9 · bal 50,920,000`, and the whole object goes behind
 // `groupCollapsed`. Later: a new payload shape gets one more branch here, and
@@ -95,13 +99,20 @@ export function describeReply(method: string, path: string, sent: unknown, statu
   ].join('  ');
 }
 
-/** A request that got no HTTP answer at all: refused, unreachable, or abandoned by the caller. */
-export function describeNoReply(method: string, path: string, sent: unknown, ms: number, abandoned: boolean): string {
+/**
+ * A request that got no answer at all: refused, unreachable, or abandoned by the caller.
+ *
+ * `reason` (step 25) replaces the "could not be reached" wording when the caller
+ * knows more — the socket says WHICH thing happened ("the socket closed, code
+ * 1006", "not sent: the screen was left"), in the same position in the same line,
+ * so an HTTP failure and a socket failure still read as one format.
+ */
+export function describeNoReply(method: string, path: string, sent: unknown, ms: number, abandoned: boolean, reason?: string): string {
   const id = sentRoundId(path, sent);
   return [
     `✗ ${method} ${path.split('?')[0]}`,
     `${String(ms)} ms`,
     ...(id === null ? [] : [`[${rid(id)}]`]),
-    abandoned ? 'ABANDONED by the caller (the request was aborted)' : 'NO ANSWER — the platform could not be reached',
+    abandoned ? 'ABANDONED by the caller (the request was aborted)' : (reason ?? 'NO ANSWER — the platform could not be reached'),
   ].join('  ');
 }
