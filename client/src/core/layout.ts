@@ -950,3 +950,30 @@ export const game = {
    */
   guarded: { bottomBarHeight: GAME_BOTTOM_BAR_HEIGHT },
 } as const;
+
+/**
+ * THE CONNECTION OVERLAY — §7.3's blocking overlay (step 26), site-wide: it
+ * covers the lobby and the game alike, so it is positioned on the STAGE, not
+ * inside either screen's layout.
+ *
+ * TWO `bar.winBox` BOXES, BECAUSE THERE IS NO OVERLAY ART (step 26 report (c)):
+ * no panel and no blank button exist in either manifest, and `lobby.playButton`
+ * has "PLAY" baked in. The win box is the one fixed-size box that takes a line
+ * of live text. The upper one says what happened; the lower one IS the button,
+ * and its copy says so. Both at the asset's own [0.5, 0.5] anchor, like every
+ * position in this file:
+ *
+ *   x = 1180 / 2                     = 590  (centred on the stage)
+ *   message y = 800 / 2 − (50 + 20) / 2 = 365
+ *   action  y = 800 / 2 + (50 + 20) / 2 = 435   (a 20 px gap between two 50 px boxes)
+ *
+ * The 50 is the box's height, used only to centre the PAIR on the stage — it is
+ * not a size anything is drawn at (the manifest's 320 × 50 is). If the art
+ * changes height, the gap changes and nothing breaks.
+ */
+export const connectionOverlay = {
+  message: { x: stage.width / 2, y: stage.height / 2 - 35 },
+  action: { x: stage.width / 2, y: stage.height / 2 + 35 },
+  /** The win box's own text inset (`game.winBoxTextInset`), for the same art, borrowed. */
+  textInset: 20,
+} as const;

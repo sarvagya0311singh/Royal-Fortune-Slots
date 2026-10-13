@@ -1,14 +1,17 @@
 // client/src/core/net/Socket.ts — THE SITE-WIDE SOCKET (step 25, ARCHITECTURE §7.1).
 //
-// Today: ONE WebSocket to the platform, opened by `main.ts` when the page loads
-// and never reopened, and the PENDING MAP that turns its frames back into
+// Today: ONE WebSocket at a time to the platform — opened by `main.ts` when the
+// page loads, and since step 26 opened AGAIN only when the player presses
+// RECONNECT (`connect()`; never silently) — and the PENDING MAP that turns its frames back into
 // request/response: `request(type, payload, abandon?)` returns a promise that
 // settles exactly as `http.ts`'s `requestJson` does — the body on a 2xx, an
 // `Error` otherwise. `SocketSpinSource` and `SocketLobbySource` both talk
-// through this one object. Later: step 26 gives the connection a heartbeat and a
-// state machine (its open/closed life is what that machine will own), and step
-// 27 resumes a round across a reconnect. NEITHER EXISTS HERE: a closed socket
-// stays closed, and the player reloads.
+// through this one object. Step 26 added §7.2's half that lives here: it answers
+// the server's `{t:"ping"}` with `{t:"pong"}` at once, carries the input layer's
+// `{t:"input"}`, and tells `onClose` subscribers the close code — which is how
+// the connection machine (`connection.ts`) tells SESSION EXPIRED from
+// CONNECTION LOST. It decides nothing about either. Later: step 27 resumes a
+// round across a reconnect.
 //
 // **WHY ITS OWN FILE, AND WHY IN `core/net/`:** it outlives both screens. The
 // lobby and the game are torn down and rebuilt by the router; the connection is
@@ -43,15 +46,15 @@
 //    kind of `Error` a failed `fetch` produces, so every caller's existing
 //    failure path runs unchanged: a spin → `REQUEST_FAILED` → `ERROR` →
 //    `RECOVERING` (§7.6). Every LATER request rejects at once, the way a fetch to
-//    a dead server does. **That is where the transports differ, and it is
-//    named rather than hidden:** over HTTP, a platform that comes back heals
-//    recovery's next ask; a closed socket never comes back, so recovery keeps
-//    asking — and failing — until the page is reloaded. Rows 26 and 27 own it.
+//    a dead server does. Step 25 named the difference this made (debt 66: a
+//    closed socket never came back, so recovery asked for ever). Step 26 closes
+//    it above this file: any close raises the blocking overlay, and RECONNECT
+//    calls `connect()` for a NEW connection and a new session.
 //
 // **NOTHING IS PUSHED.** A frame whose `id` matches nothing pending or
 // abandoned is a fault (the server only ever replies), reported with
 // `log.warn` and dropped.
-import type { SocketReply, SocketRequest, SocketRequestPayloads, SocketRequestType } from '@rfs/contracts';
+import type { InputKind, SocketControl, SocketReply, SocketRequest, SocketRequestPayloads, SocketRequestType } from '@rfs/contracts';
 import { SOCKET_PATH } from '@rfs/contracts';
 
 import { log } from '../log';
@@ -87,8 +90,12 @@ interface Pending {
 
 /** Counted, not trusted — test A's "spins / frames / settled" and test E read these. */
 export interface SocketStats {
-  /** Connections this page has opened. ONE, for the life of the page. */
+  /** Connections this page has opened: one at load, one more per RECONNECT (step 26). */
   readonly opens: number;
+  /** §7.2: pings the server sent, and pongs this page answered with. */
+  readonly pingsReceived: number;
+  readonly pongsSent: number;
+  readonly lastClose: { readonly code: number; readonly reason: string } | null;
   readonly framesSent: number;
   readonly repliesDelivered: number;
   /** Case 1: replies that arrived for an abandoned request and were dropped. */
@@ -107,14 +114,24 @@ export interface SocketStats {
 
 export class Socket {
   readonly #url: string;
-  readonly #ws: WebSocket;
+  /** The current connection. Replaced by `connect()`; an old one's events are ignored by identity. */
+  #ws!: WebSocket;
+  #opens = 0;
+  /** Step 26: who to tell when a connection closes, and with what code. */
+  readonly #closeListeners = new Set<(code: number, reason: string) => void>();
+  #pingsReceived = 0;
+  #pongsSent = 0;
+  /** DEV only — step 26's test C: stop answering pings, so the server's heartbeat can be seen to work. */
+  #pongsStopped = false;
+  /** The last close's code and reason — what the connection machine was told. */
+  #lastClose: { readonly code: number; readonly reason: string } | null = null;
   #nextId = 1;
   readonly #pending = new Map<number, Pending>();
   /** Case 1: ids whose caller gave up. Emptied as their replies arrive, and on close. */
   readonly #abandoned = new Map<number, { readonly type: SocketRequestType; readonly payload: unknown; readonly started: number }>();
   #state: 'connecting' | 'open' | 'closed' = 'connecting';
   #closedBecause: string | null = null;
-  readonly #openedAt: number;
+  #openedAt = 0;
 
   #framesSent = 0;
   #repliesDelivered = 0;
@@ -126,20 +143,72 @@ export class Socket {
 
   constructor(url: string) {
     this.#url = url;
+    this.#open();
+  }
+
+  /**
+   * RECONNECT (step 26): open a NEW connection after the last one closed. Only
+   * the connection machine calls it, on entering CONNECTING from LOST or
+   * EXPIRED — which is to say only when the player pressed RECONNECT, or a
+   * silent retry was configured (there are none: the count is 0). A no-op on a
+   * socket that is not closed.
+   */
+  connect(): void {
+    if (this.#state !== 'closed') return;
+    this.#state = 'connecting';
+    this.#closedBecause = null;
+    this.#open();
+  }
+
+  #open(): void {
+    this.#opens += 1;
     this.#openedAt = performance.now();
-    if (import.meta.env.DEV) log.socket(() => `opening ${url} (one per page load; never reopened — step 27's)`);
-    this.#ws = new WebSocket(url);
-    this.#ws.addEventListener('open', () => {
-      this.#onOpen();
+    const url = this.#url;
+    const n = this.#opens;
+    if (import.meta.env.DEV) log.socket(() => `opening ${url} (connection ${String(n)} on this page${n === 1 ? '' : ' — RECONNECT'})`);
+    const ws = new WebSocket(url);
+    this.#ws = ws;
+    // EVERY HANDLER CHECKS IDENTITY. After a RECONNECT the old connection may
+    // still deliver a late `close`; it must not close the new one's pending map.
+    ws.addEventListener('open', () => {
+      if (ws === this.#ws) this.#onOpen();
     });
-    this.#ws.addEventListener('message', (event: MessageEvent) => {
-      this.#onMessage(event.data);
+    ws.addEventListener('message', (event: MessageEvent) => {
+      if (ws === this.#ws) this.#onMessage(event.data);
     });
     // The browser fires `error` and then `close`, and tells `error` nothing
     // useful (no reason, by design). The close is where everything happens.
-    this.#ws.addEventListener('close', (event: CloseEvent) => {
-      this.#onClose(event.code, event.reason);
+    ws.addEventListener('close', (event: CloseEvent) => {
+      if (ws === this.#ws) this.#onClose(event.code, event.reason);
     });
+  }
+
+  /** Step 26: be told when a connection closes, with its code. Returns its own remover. */
+  onClose(listener: (code: number, reason: string) => void): () => void {
+    this.#closeListeners.add(listener);
+    return (): void => {
+      this.#closeListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Step 26: tell the server a genuine player gesture happened — the ONLY thing
+   * that resets its idle timer (§7.2). The connection machine calls this from
+   * its `INPUT` self-transition, i.e. only while `READY`. `false` if there is no
+   * open connection to say it on.
+   */
+  input(kind: InputKind): boolean {
+    if (this.#state !== 'open') return false;
+    const message: SocketControl = { t: 'input', kind };
+    this.#ws.send(JSON.stringify(message));
+    if (import.meta.env.DEV) log.socket(() => `→ input · ${kind} (resets the server's idle timer)`);
+    return true;
+  }
+
+  /** DEV only: stop (or resume) answering pings. Step 26's test C — the heartbeat must kill this connection. */
+  debugStopPonging(stopped: boolean): void {
+    this.#pongsStopped = stopped;
+    if (import.meta.env.DEV) log.socket(() => (stopped ? 'PONGS STOPPED (debug) — the server should declare this connection dead' : 'pongs resumed (debug)'));
   }
 
   /**
@@ -161,10 +230,10 @@ export class Socket {
     if (this.#state === 'closed') {
       this.#refusedClosed += 1;
       const why = this.#closedBecause ?? 'closed';
-      if (import.meta.env.DEV) log.net(() => describeNoReply('WS', label, payload, 0, false, `NOT SENT — the socket is ${why}, and it is not reopened (step 27)`));
+      if (import.meta.env.DEV) log.net(() => describeNoReply('WS', label, payload, 0, false, `NOT SENT — the socket is ${why} (reopened only by RECONNECT)`));
       return Promise.reject(new Error(
         `platform: WS ${label} could not be sent — the site's socket to ${this.#url} is ${why}.\n` +
-          '  It is never reopened in step 25 (reconnection is step 27): reload the page.',
+          '  It is reopened only by RECONNECT (step 26), never silently.',
       ));
     }
 
@@ -192,7 +261,10 @@ export class Socket {
   /** The numbers above, now. */
   stats(): SocketStats {
     return {
-      opens: 1,
+      opens: this.#opens,
+      pingsReceived: this.#pingsReceived,
+      pongsSent: this.#pongsSent,
+      lastClose: this.#lastClose,
       framesSent: this.#framesSent,
       repliesDelivered: this.#repliesDelivered,
       droppedAbandoned: this.#droppedAbandoned,
@@ -244,6 +316,21 @@ export class Socket {
       log.warn(`[socket] a frame arrived that is not JSON, and was dropped: ${String(data).slice(0, 120)}`);
       return;
     }
+    // §7.2's HEARTBEAT (step 26). The one frame the server sends unasked. Not
+    // an envelope and never looked up: answered here, at once, automatically,
+    // and nothing above the seam ever hears of it.
+    if (typeof reply === 'object' && reply !== null && (reply as { t?: unknown }).t === 'ping') {
+      this.#pingsReceived += 1;
+      if (this.#pongsStopped) {
+        if (import.meta.env.DEV) log.socket(() => `← ping ${String(this.#pingsReceived)} · NOT answered (debug: pongs stopped)`);
+        return;
+      }
+      const pong: SocketControl = { t: 'pong' };
+      this.#ws.send(JSON.stringify(pong));
+      this.#pongsSent += 1;
+      if (import.meta.env.DEV) log.socket(() => `← ping ${String(this.#pingsReceived)} → pong`);
+      return;
+    }
     if (typeof reply !== 'object' || reply === null || typeof reply.status !== 'number') {
       this.#unmatched += 1;
       log.warn('[socket] a frame arrived that is not a reply envelope, and was dropped:', reply);
@@ -291,6 +378,7 @@ export class Socket {
   /** Case 4. Every request in flight rejects, every later one is refused, and nothing reopens. */
   #onClose(code: number, reason: string): void {
     const wasOpen = this.#state === 'open';
+    this.#lastClose = { code, reason };
     this.#state = 'closed';
     this.#closedBecause = `closed (code ${String(code)}${reason === '' ? '' : `, ${reason}`})`;
     const inFlight = [...this.#pending.entries()];
@@ -300,7 +388,7 @@ export class Socket {
     if (import.meta.env.DEV) log.socket(() =>
       `${wasOpen ? 'CLOSED' : 'FAILED TO OPEN'} · code ${String(code)}${reason === '' ? '' : ` (${reason})`} · ` +
       `${String(inFlight.length)} in flight → rejected · ${String(abandoned)} abandoned id(s) forgotten · ` +
-      'NOT reopened: every later request fails at once until the page is reloaded (steps 26–27)',
+      'not reopened until RECONNECT: every request fails at once until then',
     );
     for (const [id, entry] of inFlight) {
       entry.unlisten();
@@ -313,5 +401,9 @@ export class Socket {
           `${entry.sent ? '' : ' (it had not been sent)'}. No answer can arrive for it now.`,
       ));
     }
+    // Step 26: AFTER the rejections, so a spin's REQUEST_FAILED (from its
+    // rejection, on a later microtask) and the overlay (from this) both happen,
+    // and the machine is told the code it needs: CLOSE_IDLE_EXPIRED or anything else.
+    for (const listener of [...this.#closeListeners]) listener(code, reason);
   }
 }

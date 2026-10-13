@@ -57,6 +57,53 @@ export const STARTING_BANKROLL = 50_000_000;
  */
 export const UPSTREAM_TIMEOUT_MS = 5_000;
 
+// ---------------------------------------------------------------------------
+// LIVENESS — §7.2's three numbers (step 26). HERE, beside the upstream timeout,
+// because all three are the SERVER's timers: the platform pings, the platform
+// counts the misses, the platform closes an idle session. The client keeps no
+// copy of any of them (it answers pings and reads close codes), so a second
+// copy in `client/src/core/timing.ts` would be a number that could disagree
+// with the one that actually decides. `timing.ts` is the client's clock.
+//
+// §7.2: "All three numbers live in config so they can be dropped to seconds
+// while testing the reconnect flow, and restored afterwards." So each takes an
+// ENVIRONMENT OVERRIDE, read once at start — `PING_INTERVAL_MS=1000
+// IDLE_TIMEOUT_MS=20000 pnpm platform` — and the values written below are the
+// real ones, which is what this file always says. Restoring is restarting
+// without the variables; nothing has to be edited back.
+// ---------------------------------------------------------------------------
+
+/** An override must be a whole positive number of ms; anything else is refused loudly at start. */
+function msFromEnv(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new Error(`${name}=${raw} is not a whole positive number of milliseconds.`);
+  }
+  return value;
+}
+
+/** §7.2: the server sends `{t:"ping"}` every 15 s. */
+export const PING_INTERVAL_MS = msFromEnv('PING_INTERVAL_MS', 15_000);
+
+/**
+ * §7.2: "Two consecutive misses (30 seconds) and the server declares the
+ * connection dead." A miss is a ping still unanswered when the next one is due,
+ * so the connection is declared dead `PING_MISSES_ALLOWED × PING_INTERVAL_MS`
+ * after the FIRST ping that went unanswered — 30 s at the real numbers. A
+ * count, not a time: it has no override, because "two" is the rule and the
+ * interval is the dial.
+ */
+export const PING_MISSES_ALLOWED = 2;
+
+/**
+ * §7.2: five minutes with no GENUINE PLAYER INPUT (a `{t:"input"}` message —
+ * see `@rfs/contracts`' `SocketControl`) and the server closes the session with
+ * `CLOSE_IDLE_EXPIRED`. Not reset by pongs, frames or spins.
+ */
+export const IDLE_TIMEOUT_MS = msFromEnv('IDLE_TIMEOUT_MS', 300_000);
+
 /** True for the error `AbortSignal.timeout` rejects a `fetch` (or its body) with. */
 export function isUpstreamTimeout(error: unknown): boolean {
   return error instanceof Error && error.name === 'TimeoutError';

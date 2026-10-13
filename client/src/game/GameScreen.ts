@@ -95,6 +95,8 @@ import { gameRegions } from './gameRegions';
 // a chunk lands is a fetch that waits for that chunk. See `SlotModel.ts`.
 import type { SpinSource } from '../core/SpinSource';
 import { newClientRoundId } from '../core/SpinSource';
+import type { ConnectionGate } from '../core/net/connection';
+import type { ConnState } from '../core/net/connectionTransitions';
 import { spinSourceStats } from '../core/net/HttpSpinSource';
 import { fitTextCalls, formatCoinsCalls } from '../core/money';
 import { SlotModel, slotModelStats } from './SlotModel';
@@ -295,7 +297,7 @@ declare global {
        * §10.3's expression ANDed with §10.1.1's `wantsStop`, for any state and
        * either flag, with no spin running. Two inputs as of step 18.
        */
-      enablementFor: (state: SpinState, wantsStop: boolean, betLevel?: number) => Enablement;
+      enablementFor: (state: SpinState, wantsStop: boolean, betLevel?: number, conn?: ConnState) => Enablement;
       states: readonly SpinState[];
       events: readonly SpinEvent[];
       transitionCount: number;
@@ -357,7 +359,7 @@ declare global {
       intentFor: (gesture: Gesture, state: SpinState) => Intent;
       table: typeof SPIN_BUTTON_INTENTS;
       /** §10.3 AND NOT wantsStop, for any (state, wantsStop), plus the ladder's two ends (step 22). */
-      enablementFor: (state: SpinState, wantsStop: boolean, betLevel?: number) => Enablement;
+      enablementFor: (state: SpinState, wantsStop: boolean, betLevel?: number, conn?: ConnState) => Enablement;
       /** Which baked label the pill would show in that state. */
       faceFor: (state: SpinState) => SpinFace;
       turbo: () => boolean;
@@ -655,6 +657,20 @@ export class GameScreen implements Screen {
   /** `onChange`'s remover, held so teardown can call it exactly once. */
   #unsubscribeFsm: (() => void) | null = null;
 
+  /**
+   * STEP 26 — "MAY A PLAYER ACT NOW?" The connection machine's gate (the HTTP
+   * column's is always READY). Two uses, both §10's fourth machine reaching this
+   * screen: §10.3's third enablement input, and every gesture's admission — a
+   * tap, a hold or a bet press is sent to it as `INPUT` FIRST, and does nothing
+   * if the machine ignores it (§7.6(a)). Accepted, it also resets the server's
+   * idle timer — which is why autoplay's own `SPIN_PRESSED`, never passing
+   * through here, cannot keep a session alive (ruling 4).
+   */
+  readonly #connection: ConnectionGate;
+
+  /** The connection subscription's remover. Teardown removes it; test I counts the gate's subscribers. */
+  #unsubscribeConnection: (() => void) | null = null;
+
   /** §10.6's overlay, or null when `?debug=fsm` is absent. DEV only. */
   #fsmOverlay: { destroy(): void } | null = null;
 
@@ -739,6 +755,7 @@ export class GameScreen implements Screen {
     onServerBalance: (coins: number) => void,
     spins: SpinSource,
     onPredictedDebit: (bet: number) => void,
+    connection: ConnectionGate,
   ) {
     this.#gameId = gameId;
     this.#shell = shell;
@@ -746,6 +763,7 @@ export class GameScreen implements Screen {
     this.#onServerBalance = onServerBalance;
     this.#spins = spins;
     this.#onPredictedDebit = onPredictedDebit;
+    this.#connection = connection;
   }
 
   /**
@@ -1122,29 +1140,42 @@ export class GameScreen implements Screen {
       // says. `betLevel` defaults to the selected level so step 17's and 18's
       // two-argument tabulations still read the same `spin` and `bet` columns.
       // ─────────────────────────────────────────────────────────────────
+      // ─────────────────────────────────────────────────────────────────
+      // STEP 26: THE THIRD INPUT, AND DEBT 31 CLOSED.
+      //
+      // §10.3: "And in part 2, gated additionally on the connection machine
+      // being `READY`." So both columns are AND-ed with `ready`. Defaulted to
+      // the gate's live state so every two- and three-argument tabulation
+      // since step 17 still reads what it read.
+      //
+      // **`spin` IS NO LONGER A HAND-WRITTEN LIST OF STATES (debt 31, three
+      // steps old).** It used to name IDLE, SPINNING, STOPPING and PRESENTING —
+      // a second copy of the question §10.4's tap row already answers ("in
+      // which states does a tap mean something?"), and the STOP amendment of
+      // 2026-09-25 is the record of what a second copy costs: the row, this
+      // clause and the face each had to move, and the face did not. It now
+      // ASKS THE TABLE: spin is live wherever a tap names an event. The values
+      // are §10.3's exactly — tap is named in IDLE, PRESENTING, SPINNING and
+      // STOPPING and in no other state, and test E tabulates all seven states
+      // before and after to prove it. Debt 31's caution was that this "departs
+      // from §10.3's letter"; it departs from the EXPRESSION and keeps every
+      // VALUE, and a future row that teaches a state to take a tap now lights
+      // the button without anybody remembering this line.
+      //
+      // `bet` stays §10.3's own list: no table answers "when may the bet
+      // change?" — §10.3 is the only source, so there is no second copy to
+      // remove.
+      // ─────────────────────────────────────────────────────────────────
       const enablementFor = (
         state: SpinState,
         wantsStop: boolean,
         level: number = betLevel,
+        conn: ConnState = this.#connection.state,
       ): Enablement => {
-        const bet = (state === 'IDLE' || state === 'PRESENTING') && !wantsStop;
+        const ready = conn === 'READY';
+        const bet = (state === 'IDLE' || state === 'PRESENTING') && !wantsStop && ready;
         return {
-          spin:
-          (state === 'IDLE' ||
-            state === 'SPINNING' ||
-            // AMENDED 2026-09-25, AND THIS CLAUSE IS THE WHOLE AMENDMENT.
-            //
-            // `transitions.ts` gained `STOPPING: { STOP_PRESSED: 'STOPPING' }`
-            // on the same ruling. **Without this line that row would have been
-            // legal and UNSENDABLE**: the button is what sends the event, the
-            // button is dark wherever `spin` is false, and nothing else in the
-            // client can reach it. Every test would still have passed and the
-            // amendment would have done nothing at all — which is this
-            // project's most-repeated failure shape. The row and this clause
-            // move together or neither moves.
-            state === 'STOPPING' ||
-            state === 'PRESENTING') &&
-          !wantsStop,
+          spin: SPIN_BUTTON_INTENTS.tap[state] !== null && !wantsStop && ready,
           // `bet` IS UNCHANGED. §10.3 enables it in `IDLE` and `PRESENTING` only,
           // and the amendment did not touch that half — a bet stepper live while
           // the reels are landing would be a bet changed after the money was
@@ -1267,6 +1298,11 @@ export class GameScreen implements Screen {
       // pushed to the scene and the enablement re-applied, because moving the
       // level can move the level onto an end of the ladder.
       stepBet = (delta) => {
+        // STEP 26: a bet press is a gesture — admitted by the connection first.
+        if (!this.#connection.input('bet')) {
+          if (import.meta.env.DEV) log.input(() => `bet ${delta < 0 ? '−' : '+'} refused: connection ${this.#connection.state}`);
+          return false;
+        }
         const live = enablementFor(fsm.state, scene.motion().wantsStop());
         if (delta < 0 ? !live.betMinus : !live.betPlus) {
           if (import.meta.env.DEV) log.input(() => `bet ${delta < 0 ? '−' : '+'} refused in ${fsm.state} (level ${String(betLevel)})`);
@@ -1330,6 +1366,14 @@ export class GameScreen implements Screen {
       const recogniser = attachSpinButton({
         ...scene.spinButtonHost(),
         onGesture: (gesture) => {
+          // STEP 26: ADMITTED BY THE CONNECTION FIRST. `false` means the
+          // connection machine ignored (and logged) the INPUT — §7.6(a): no
+          // event, no request, no prediction. `true` also told the server a
+          // person is here.
+          if (!this.#connection.input(gesture)) {
+            if (import.meta.env.DEV) log.input(() => `${gesture} on SPIN refused: connection ${this.#connection.state} (§7.6(a) — nothing sent, nothing predicted)`);
+            return;
+          }
           // §10.4's table, indexed by the machine's CURRENT state — read, never
           // assigned. See `SpinButtonIntents.ts`.
           const intent = intentFor(gesture, fsm.state, { autoplay: autoplay?.running() ?? false });
@@ -1342,6 +1386,17 @@ export class GameScreen implements Screen {
       });
       intents = recogniser;
       this.#intents = recogniser;
+
+      // STEP 26: THE CONNECTION'S TRANSITIONS REACH THIS SCREEN IN TWO WAYS.
+      // The enablement is recomputed (§10.3's third input: the buttons go dark
+      // the moment the connection leaves READY, and light again on its return),
+      // and AUTOPLAY STOPS when it leaves READY — otherwise it would fire its
+      // next `SPIN_PRESSED` into a dead connection, which is §10.4's own reason
+      // for cancelling on `REQUEST_FAILED`, arriving one spin earlier.
+      this.#unsubscribeConnection = this.#connection.onChange((to) => {
+        if (to !== 'READY') autoplay?.stop();
+        applyEnablement(fsm.state);
+      });
 
       this.#unsubscribeFsm = fsm.onChange((to, from) => {
         // The face and the enablement are recomputed on EVERY accepted event,
@@ -1505,8 +1560,12 @@ export class GameScreen implements Screen {
       // real one is.
       window.controls = {
         gesture: (g: Gesture) => {
-          const intent = intentFor(g, fsm.state, { autoplay: autoplay?.running() ?? false });
           const before = fsm.state;
+          // Step 26: the console gesture is admitted exactly as a finger is.
+          if (!this.#connection.input(g)) {
+            return { intent: { event: null, autoplay: null }, from: before, to: fsm.state, face: faceFor(fsm.state) };
+          }
+          const intent = intentFor(g, fsm.state, { autoplay: autoplay?.running() ?? false });
           perform(intent);
           return { intent, from: before, to: fsm.state, face: faceFor(fsm.state) };
         },
@@ -2394,6 +2453,8 @@ export class GameScreen implements Screen {
     }
     this.#unsubscribeFsm?.();
     this.#unsubscribeFsm = null;
+    this.#unsubscribeConnection?.();
+    this.#unsubscribeConnection = null;
     this.#fsm = null;
 
     this.#scene?.destroy();

@@ -49,6 +49,15 @@ export interface Session {
 export interface SessionRepository {
   create(): Promise<Session>;
   find(id: string): Promise<Session | undefined>;
+  /**
+   * END a session (step 26, ADDITIVE). §7.2: a dead connection "closes it and
+   * releases the session", and the idle timeout "closes the session". Until
+   * step 26 nothing ended a session — they lived until the process died. After
+   * this, `find` returns `undefined` for the id, so every decider answers it
+   * with the same 401 a never-opened id gets. Releasing an unknown id is not
+   * an error: a socket can close twice in a log, and the second is a no-op.
+   */
+  release(id: string): Promise<void>;
 }
 
 /**
@@ -66,6 +75,14 @@ export interface WalletRepository {
   balance(sessionId: string): Promise<Coins | undefined>;
   credit(sessionId: string, amount: Coins): Promise<Coins>;
   debit(sessionId: string, amount: Coins): Promise<Coins>;
+  /**
+   * Close a session's wallet when the session is released (step 26, ADDITIVE).
+   * §9.4: "session ends" and "bankroll resets" are the same event — this is the
+   * first time a session CAN end, so it is the first time the wallet goes with
+   * it. The next session opens a new wallet at the starting bankroll (step 26's
+   * ruling 1: the reset is accepted, and owned by step 29).
+   */
+  close(sessionId: string): Promise<void>;
 }
 
 // ===========================================================================

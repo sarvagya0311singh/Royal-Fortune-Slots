@@ -68,3 +68,31 @@ export async function openSession(source: LobbySource): Promise<SessionOpenRespo
   }
   return source.openSession();
 }
+
+/** How many RECONNECTs have opened a session on this page (step 26). */
+let reopens = 0;
+
+/** The count above, for the debug handle. */
+export function sessionReopenCount(): number {
+  return reopens;
+}
+
+/**
+ * RECONNECT's session (step 26). **Not `openSession`, and not counted against
+ * its rule.** That rule — one session per page load — is about the mistake of
+ * opening a session in a screen's `mount`, and it still holds: `openSession` is
+ * still called exactly once. A RECONNECT is the other case its note foresaw
+ * ("step 27 resumes a session after a reconnect, and a hard guard written today
+ * would be the first thing that step had to remove"): the old connection and
+ * its session are GONE (§7.2 released it on the server), so a new one is the
+ * only way to play again. It is counted separately so the two can never be
+ * confused in a log.
+ *
+ * **IT STARTS AT THE STARTING BANKROLL, AND THAT IS ACCEPTED** (step 26, ruling
+ * 1: the wallet is the session's, §9.4). The overlay says so to the player; the
+ * fix is step 29's persistent bankroll.
+ */
+export async function reopenSession(source: LobbySource): Promise<SessionOpenResponse> {
+  reopens += 1;
+  return source.openSession();
+}

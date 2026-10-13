@@ -5,27 +5,31 @@
 // (`@rfs/contracts`' envelope), answered by the same `answers.ts` function, and
 // replied to with the request's own `id`, the HTTP status, and the HTTP body.
 // A `session.open` frame binds the session it creates to the connection it
-// arrived on, so no later frame carries a session id. Later: step 26 adds the
-// heartbeat and the idle timer HERE (§7.2) — this file owns the connection's
-// life — and step 27's resume asks its question through it.
+// arrived on, so no later frame carries a session id. Since step 26 it also
+// owns §7.2's two timers for each connection: the HEARTBEAT (a `{t:"ping"}`
+// every PING_INTERVAL_MS; two consecutive misses and the connection is declared
+// dead) and the IDLE TIMER (reset only by the client's `{t:"input"}`; at
+// IDLE_TIMEOUT_MS the connection is closed with CLOSE_IDLE_EXPIRED). However a
+// connection ends, its session is RELEASED — once nothing is still being worked
+// on for it. Later: step 27's resume asks its question through it.
 //
 // **WHY ITS OWN FILE rather than more of `index.ts`:** that file is HTTP —
 // headers, a body stream, a status line. This one is a connection that lives
 // for a page load and remembers one thing (its session). The two share only
 // `answers.ts`, which is the point: the transports differ, the answers do not.
 //
-// **REQUEST/RESPONSE ONLY. NOTHING HERE SENDS A FRAME NOBODY ASKED FOR.** Every
-// `send` below answers a frame that arrived. No balance is pushed, no ping is
-// sent: those are rows 26 and 27, and the moment one exists something above the
-// client's seam has to learn to receive it.
+// **REQUEST/RESPONSE, PLUS ONE PUSH.** Every envelope this file sends answers a
+// frame that arrived. The one exception, since step 26, is §7.2's `{t:"ping"}` —
+// a control message, not an envelope, answered by the client's socket itself
+// and never seen above the seam. No balance is pushed (rows 27–28).
 //
 // **REPLIES GO OUT IN THE ORDER THEIR WORK FINISHES, NOT THE ORDER FRAMES
 // ARRIVED.** Each frame is handled on its own; a slow spin does not hold up a
 // balance asked after it. The client matches by `id`, never by arrival.
 import type { IncomingMessage, Server } from 'node:http';
 
-import type { SocketError, SocketReply, SocketRequestType } from '@rfs/contracts';
-import { SOCKET_PATH } from '@rfs/contracts';
+import type { SocketControl, SocketError, SocketReply, SocketRequestType } from '@rfs/contracts';
+import { CLOSE_IDLE_EXPIRED, SOCKET_PATH } from '@rfs/contracts';
 import { createLogger, rid } from '@rfs/server-log';
 import { WebSocketServer } from 'ws';
 import type { RawData, WebSocket } from 'ws';
@@ -39,7 +43,7 @@ import {
   answerSlotConfig,
   answerSpin,
 } from './answers.js';
-import { ALLOWED_ORIGINS } from './config.js';
+import { ALLOWED_ORIGINS, IDLE_TIMEOUT_MS, PING_INTERVAL_MS, PING_MISSES_ALLOWED } from './config.js';
 import type { Storage } from './storage/index.js';
 
 const log = createLogger('platform');
@@ -59,6 +63,14 @@ const TYPES: readonly SocketRequestType[] = ['session.open', 'games', 'slot.conf
 /** Page-load-independent counters, for the boot banner's neighbours and for test C ("count opens server-side"). */
 let opened = 0;
 let live = 0;
+/**
+ * Timers armed right now, across every connection — §7.2's two per connection.
+ * Printed on every OPEN and CLOSED line, so a leak is a number that climbs
+ * (step 26's test I) rather than something somebody has to notice.
+ */
+let heartbeatsArmed = 0;
+let idleTimersArmed = 0;
+const armed = (): string => `timers armed: ${String(heartbeatsArmed)} heartbeat, ${String(idleTimersArmed)} idle`;
 
 /**
  * Mount the socket on the platform's HTTP server.
@@ -92,7 +104,7 @@ export function attachSocket(server: Server, storage: Storage): void {
     opened += 1;
     live += 1;
     const conn = new Connection(ws, opened, storage);
-    log.socket(() => `OPEN #${String(conn.n)} · origin ${request.headers.origin ?? '(none — not a browser)'} · ${String(live)} live · ${String(opened)} opened since start`);
+    log.socket(() => `OPEN #${String(conn.n)} · origin ${request.headers.origin ?? '(none — not a browser)'} · ${String(live)} live · ${String(opened)} opened since start · ${armed()}`);
 
     ws.on('message', (data: RawData, isBinary: boolean) => {
       void conn.handle(data, isBinary);
@@ -105,6 +117,9 @@ export function attachSocket(server: Server, storage: Storage): void {
         (conn.working === 0 ? '' : `${String(conn.working)} still being worked on (their replies will be dropped; any round they settle stays settled, §7.4) · `) +
         `${String(live)} live`,
       );
+      // AFTER the line, so it names the session; `closed()` stops both timers
+      // and releases the session (now, or when in-flight work drains).
+      conn.closed();
     });
     // `ws` emits `error` and then `close`; the close line says what happened.
     // Without a listener an `error` event would crash the process.
@@ -133,13 +148,154 @@ class Connection {
   readonly #ws: WebSocket;
   readonly #storage: Storage;
 
+  // ── §7.2's HEARTBEAT ─────────────────────────────────────────────────────
+  /** The ping interval. Armed at OPEN, cleared at CLOSE. */
+  #heartbeat: ReturnType<typeof setInterval> | null = null;
+  /** True from a ping until its pong. Still true at the next tick = a miss. */
+  #unanswered = false;
+  /** Consecutive misses. PING_MISSES_ALLOWED of them and the connection is dead. */
+  #misses = 0;
+  #pings = 0;
+  #pingSentAt = 0;
+  /** When the first still-unanswered ping went out — the clock test C reads. */
+  #firstUnansweredAt: number | null = null;
+
+  // ── §7.2's IDLE TIMER ────────────────────────────────────────────────────
+  /** Armed when a session is bound; reset only by `{t:"input"}`. */
+  #idle: ReturnType<typeof setTimeout> | null = null;
+  #idleDeadline = 0;
+
+  /** Set by `closed()`. A session still being worked on is released when the work drains. */
+  #closed = false;
+
   constructor(ws: WebSocket, n: number, storage: Storage) {
     this.#ws = ws;
     this.n = n;
     this.#storage = storage;
+    this.#heartbeat = setInterval(() => {
+      this.#beat();
+    }, PING_INTERVAL_MS);
+    heartbeatsArmed += 1;
+  }
+
+  /**
+   * One heartbeat tick. If the last ping is still unanswered, that is a miss;
+   * PING_MISSES_ALLOWED consecutive misses and the connection is declared dead
+   * — `PING_MISSES_ALLOWED × PING_INTERVAL_MS` after the first unanswered ping,
+   * 30 s at the real numbers. Dead means `terminate()`: no close handshake,
+   * because a pipe that does not answer pings will not answer a close either.
+   */
+  #beat(): void {
+    if (this.#unanswered) {
+      this.#misses += 1;
+      if (this.#misses >= PING_MISSES_ALLOWED) {
+        const since = this.#firstUnansweredAt === null ? 0 : Math.round(performance.now() - this.#firstUnansweredAt);
+        log.socket(() => `DEAD #${String(this.n)} · ${String(this.#misses)} consecutive pings unanswered · ${String(since)} ms after the first unanswered ping · terminating, session ${this.session === null ? 'none' : this.session.slice(0, 8)} will be released`);
+        this.#ws.terminate();
+        return;
+      }
+      log.socket(() => `MISS #${String(this.n)} · ping ${String(this.#pings)} unanswered (${String(this.#misses)} of ${String(PING_MISSES_ALLOWED)})`);
+    } else {
+      this.#misses = 0;
+      this.#firstUnansweredAt = null;
+    }
+    this.#pings += 1;
+    this.#pingSentAt = performance.now();
+    this.#firstUnansweredAt ??= this.#pingSentAt;
+    this.#unanswered = true;
+    const ping: SocketControl = { t: 'ping' };
+    this.#ws.send(JSON.stringify(ping));
+    if (log.socket.tracing) log.socket.trace(() => `PING #${String(this.n)} · ${String(this.#pings)}`);
+  }
+
+  /** Seconds until the idle timeout, for the log lines that prove what did and did not reset it. */
+  #idleLeft(): string {
+    if (this.#idle === null) return '';
+    return ` · idle ${String(Math.max(0, Math.round((this.#idleDeadline - performance.now()) / 1000)))} s left`;
+  }
+
+  /** (Re)arm the idle timer. At a bind, and on every `{t:"input"}` — and NOTHING ELSE. */
+  #armIdle(): void {
+    if (this.#idle === null) idleTimersArmed += 1;
+    else clearTimeout(this.#idle);
+    this.#idleDeadline = performance.now() + IDLE_TIMEOUT_MS;
+    this.#idle = setTimeout(() => {
+      this.#idle = null;
+      idleTimersArmed -= 1;
+      const reason = `session expired: no player input for ${String(Math.round(IDLE_TIMEOUT_MS / 1000))} s`;
+      log.socket(() => `EXPIRED #${String(this.n)} · ${reason} · closing with ${String(CLOSE_IDLE_EXPIRED)}`);
+      this.#ws.close(CLOSE_IDLE_EXPIRED, reason);
+    }, IDLE_TIMEOUT_MS);
+  }
+
+  /** The connection is gone, however it went. Stop both timers; release the session when nothing is in flight. */
+  closed(): void {
+    if (this.#closed) return;
+    this.#closed = true;
+    const timersBefore = armed();
+    if (this.#heartbeat !== null) {
+      clearInterval(this.#heartbeat);
+      this.#heartbeat = null;
+      heartbeatsArmed -= 1;
+    }
+    if (this.#idle !== null) {
+      clearTimeout(this.#idle);
+      this.#idle = null;
+      idleTimersArmed -= 1;
+    }
+    log.socket(() => `TIMERS #${String(this.n)} · cleared · was ${timersBefore} · now ${armed()}`);
+    this.#releaseIfDrained();
+  }
+
+  /**
+   * §7.2: "releases the session". NOT while a frame is still being worked on:
+   * a spin mid-settlement whose wallet vanished under it would leave its round
+   * OPEN and answer 500. So the release waits for `working` to reach zero —
+   * the settlement finishes, its reply is dropped (§7.4), and then the session
+   * goes.
+   */
+  #releaseIfDrained(): void {
+    if (!this.#closed || this.working > 0 || this.session === null) return;
+    const id = this.session;
+    this.session = null;
+    void releaseSession(this.#storage, id).then(() => {
+      log.socket(() => `RELEASED #${String(this.n)} · session ${id.slice(0, 8)} ended · its wallet closed (§9.4: a new session starts at the starting bankroll)`);
+    });
+  }
+
+  /** `{t:"pong"}` and `{t:"input"}`. Anything else with a `t` is ignored and logged. */
+  #control(message: { t?: unknown; kind?: unknown }): void {
+    if (message.t === 'pong') {
+      const rtt = Math.round(performance.now() - this.#pingSentAt);
+      this.#unanswered = false;
+      this.#misses = 0;
+      this.#firstUnansweredAt = null;
+      log.socket(() => `PONG #${String(this.n)} · ping ${String(this.#pings)} · ${String(rtt)} ms${this.#idleLeft()} (a pong does NOT reset it)`);
+      return;
+    }
+    if (message.t === 'input') {
+      if (this.session === null) {
+        log.socket(() => `INPUT #${String(this.n)} · ${String(message.kind)} · no session bound, nothing to keep alive`);
+        return;
+      }
+      const before = this.#idleLeft();
+      this.#armIdle();
+      log.socket(() => `INPUT #${String(this.n)} · ${String(message.kind)} · idle timer reset${before === '' ? '' : ` (was${before.replace(' · idle', '')})`}${this.#idleLeft()}`);
+      return;
+    }
+    log.socket(() => `IGNORED #${String(this.n)} · control message t=${JSON.stringify(message.t)} is not pong or input`);
   }
 
   async handle(data: RawData, isBinary: boolean): Promise<void> {
+    // CONTROL MESSAGES FIRST (step 26). A text frame whose JSON has `t` is
+    // liveness, not a question: no id, no reply, never counted as work.
+    if (!isBinary) {
+      const control = parseControl(data);
+      if (control !== null) {
+        this.#control(control);
+        return;
+      }
+    }
     const started = performance.now();
     this.working += 1;
     let id: number | null = null;
@@ -162,6 +318,7 @@ class Connection {
       answer = refuse(500, 'could not answer that frame');
     } finally {
       this.working -= 1;
+      this.#releaseIfDrained();
     }
 
     const reply: SocketReply = { id, type, status: answer.status, payload: answer.body };
@@ -172,7 +329,7 @@ class Connection {
     // so `LOG=http` shows both transports in one format.
     const line = (fate: string): string =>
       `WS ${type} #${id === null ? '?' : String(id)} → ${String(answer.status)} · ${String(ms)} ms` +
-      (roundId === null ? '' : ` · [${rid(roundId)}]`) + fate;
+      (roundId === null ? '' : ` · [${rid(roundId)}]`) + this.#idleLeft() + fate;
     if (this.#ws.readyState !== this.#ws.OPEN) {
       // §7.4 made visible: the work is done — a spin may have settled and moved
       // the wallet — and there is nobody to tell. The client's §7.6 recovery is
@@ -200,7 +357,12 @@ class Connection {
             log.socket(() => `REBOUND #${String(this.n)} · session ${this.session?.slice(0, 8) ?? ''} → ${opened.slice(0, 8)} (a second session.open on one connection)`);
           }
           this.session = opened;
-          log.socket(() => `BOUND #${String(this.n)} · session ${opened.slice(0, 8)} · every later frame on this connection is this session's`);
+          // The idle timer starts with the session: "five minutes with no
+          // player action" is a question about a player, and until a session
+          // exists there is no player on this connection. A bind is not
+          // input; it starts the clock, it does not feed it.
+          this.#armIdle();
+          log.socket(() => `BOUND #${String(this.n)} · session ${opened.slice(0, 8)} · every later frame on this connection is this session's${this.#idleLeft()}`);
         }
         return answer;
       }
@@ -232,6 +394,24 @@ class Connection {
         };
     }
   }
+}
+
+/** A control message (`{t: …}`), or `null` when the frame is not one. */
+function parseControl(data: RawData): { t?: unknown; kind?: unknown } | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText(data));
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+  return 't' in parsed ? (parsed as { t?: unknown; kind?: unknown }) : null;
+}
+
+/** §7.2's release: the session ends and its wallet closes. */
+async function releaseSession(storage: Storage, sessionId: string): Promise<void> {
+  await storage.sessions.release(sessionId);
+  await storage.wallets.close(sessionId);
 }
 
 /** A request envelope, or `null` when the frame is not one. */

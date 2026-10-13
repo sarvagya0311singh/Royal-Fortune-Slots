@@ -5,7 +5,8 @@
 // 11's `SlotDefinition`/`SlotConfig` (§12.1), and step 14's five spin shapes —
 // `SpinRequest`, `SlotSpinRequest`, `SlotSpinOutcome`, `SpinResult` (§12.2) and
 // `RoundStateResponse` (§7.6), step 22's `BalanceResponse` (§7.5), and step 25's
-// socket ENVELOPE (`SocketRequest` / `SocketReply` / `SocketError`, §7.1).
+// socket ENVELOPE (`SocketRequest` / `SocketReply` / `SocketError`, §7.1), and step
+// 26's liveness messages (`SocketControl`, `CLOSE_IDLE_EXPIRED`, §7.2).
 // Later: the event UNION at §12.4 once a second event type exists, and the JSON
 // schemas that validate all of them.
 //
@@ -723,3 +724,38 @@ export interface SocketError {
   readonly error: string;
   readonly hint?: string;
 }
+
+// ---------------------------------------------------------------------------
+// LIVENESS — the control messages and the close code (step 26, ARCHITECTURE §7.2)
+// ---------------------------------------------------------------------------
+//
+// ```ts
+// server → { t: 'ping' }                    every PING_INTERVAL_MS (15 s)
+// client → { t: 'pong' }                    immediately, automatically
+// client → { t: 'input', kind: 'tap' }      a genuine player gesture — resets the idle timer
+// ```
+//
+// **NOT ENVELOPES.** A request frame has an `id` and gets a reply; these have
+// neither. `t` is the discriminator, and a frame with `t` is never looked up in
+// the pending map. Ping is the ONLY thing the server sends that nobody asked
+// for — §7.2's heartbeat, the one push step 26 allows.
+//
+// **WHY `input` EXISTS.** §7.2's idle timer is the SERVER's ("the server closes
+// the session with a distinct code"), and its rule is that only genuine player
+// input resets it. The server cannot see most of that input — a bet press, a
+// STOP, a tap that changes nothing never become a request — and it cannot tell
+// a spin the player pressed from one autoplay pressed (ruling 4: autoplay must
+// NOT reset it). So the client's input layer says so, one message per gesture,
+// and nothing else resets the timer: not pongs, not frames, not spins.
+
+/** The idle timeout's close code: the client says SESSION EXPIRED rather than CONNECTION LOST. */
+export const CLOSE_IDLE_EXPIRED = 4001;
+
+/** Which gesture reset the idle timer — for the log line, not for a decision. */
+export type InputKind = 'tap' | 'hold' | 'bet' | 'enter' | 'continue';
+
+/** The three control messages. See above. */
+export type SocketControl =
+  | { readonly t: 'ping' }
+  | { readonly t: 'pong' }
+  | { readonly t: 'input'; readonly kind: InputKind };

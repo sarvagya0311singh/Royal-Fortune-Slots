@@ -46,20 +46,25 @@ export function socketSpinSourceStats(): {
 
 export class SocketSpinSource implements SpinSource {
   readonly #socket: Socket;
-  /** Awaited, never read for its id — see the header. */
-  readonly #session: Promise<unknown>;
+  /**
+   * THE CURRENT session, awaited and never read for its id — see the header.
+   * A GETTER since step 26: RECONNECT opens a new session, and a source holding
+   * the page load's promise would wait on a session that no longer exists (or,
+   * if the page loaded with the platform down, on a rejection for ever).
+   */
+  readonly #session: () => Promise<unknown>;
   #gameId: string | null = null;
   /** §8.7's one-shot forced offsets — the HTTP source's debug affordance, on the implementation, not the interface. */
   #forced: readonly number[] | null = null;
 
-  constructor(socket: Socket, session: Promise<unknown>) {
+  constructor(socket: Socket, session: () => Promise<unknown>) {
     this.#socket = socket;
     this.#session = session;
   }
 
   async join(gameId: string): Promise<SlotConfig> {
     configs += 1;
-    await this.#session;
+    await this.#session();
     const body = (await this.#socket.request('slot.config', { gameId })) as SlotConfig;
     assertSchemaVersion('slot.config', body.schemaVersion, SCHEMA_VERSION);
     if (body.gameId !== gameId) {
@@ -97,7 +102,7 @@ export class SocketSpinSource implements SpinSource {
   async requestSpin(betLevel: number, clientRoundId: string, abandon?: AbortSignal): Promise<SpinResult> {
     spins += 1;
     const gameId = this.#gameId;
-    await this.#session;
+    await this.#session();
     if (gameId === null) {
       throw new Error(
         'spin source: requestSpin was called before join. A spin belongs to a game, and ' +
@@ -145,7 +150,7 @@ export class SocketSpinSource implements SpinSource {
 
   async balance(): Promise<number> {
     balanceAsks += 1;
-    await this.#session;
+    await this.#session();
     const body = (await this.#socket.request('balance', {})) as { schemaVersion: number; balance: number };
     assertSchemaVersion('balance', body.schemaVersion, SCHEMA_VERSION);
     if (!Number.isInteger(body.balance)) {
@@ -156,7 +161,7 @@ export class SocketSpinSource implements SpinSource {
 
   async roundState(clientRoundId: string, abandon?: AbortSignal): Promise<RoundStateResponse> {
     roundQueries += 1;
-    await this.#session;
+    await this.#session();
     const body = (await this.#socket.request('round', { clientRoundId }, abandon)) as RoundStateResponse;
     assertSchemaVersion('round', body.schemaVersion, SCHEMA_VERSION);
     const state: string = body.state;

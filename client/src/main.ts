@@ -69,7 +69,7 @@ import { loadShellAssets } from './core/assets';
 import { assertLayoutAnchors } from './core/layoutAudit';
 import { currentFit, installStageFit } from './core/stageFit';
 import { installFonts } from './ui/domAssets';
-import { openSession, sessionOpenCount } from './core/session';
+import { openSession, reopenSession, sessionOpenCount, sessionReopenCount } from './core/session';
 import { LobbyScreen } from './lobby/LobbyScreen';
 import { GameScreen } from './game/GameScreen';
 import type { LobbySource } from './core/LobbySource';
@@ -80,6 +80,12 @@ import { platformSocketUrl, Socket } from './core/net/Socket';
 import type { SocketStats } from './core/net/Socket';
 import { SocketLobbySource } from './core/net/SocketLobbySource';
 import { SocketSpinSource, socketSpinSourceStats } from './core/net/SocketSpinSource';
+import type { SessionOpenResponse } from '@rfs/contracts';
+import { alwaysReady, createConnection, detachedConnectionMachine } from './core/net/connection';
+import type { ConnectionGate } from './core/net/connection';
+import { CONN_EVENTS, CONN_STATES, CONN_TRANSITION_COUNT, connectionTransitions } from './core/net/connectionTransitions';
+import { createConnectionOverlay } from './ui/ConnectionOverlay';
+import type { ConnectionOverlay } from './ui/ConnectionOverlay';
 import { gameIdFromPath, LOBBY_PATH, Router } from './router/Router';
 import type { ResolveScreen } from './router/Router';
 import { TopBarModel } from './ui/topbar/TopBarModel';
@@ -195,7 +201,45 @@ const transport = chooseTransport(new URLSearchParams(window.location.search).ge
 const socket = transport === 'socket' ? new Socket(platformSocketUrl()) : null;
 // THE LOBBY'S SEAM (step 25, debt 17): one file per seam, two seams.
 const lobbySource: LobbySource = socket === null ? new HttpLobbySource() : new SocketLobbySource(socket);
-const session = openSession(lobbySource);
+// THE PAGE LOAD's SESSION — still opened exactly once (`core/session.ts`). Held
+// in a `let` since step 26, because RECONNECT replaces it: the socket source
+// awaits WHICHEVER session is current, through the getter below.
+let currentSession: Promise<SessionOpenResponse> = openSession(lobbySource);
+const session = currentSession;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STEP 26 — THE CONNECTION MACHINE AND ITS OVERLAY, FOR THE SOCKET COLUMN ONLY.
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// §10's fourth machine (core/net/connection.ts). It opens the page load's
+// session above as its CONNECTING work, and on RECONNECT opens a NEW one
+// (`reopenSession`) on a new connection. Over HTTP there is no connection to
+// lose: `alwaysReady()` is a gate that is always READY and sends nothing.
+//
+// WHEN A RECONNECT's SESSION IS BOUND, three things, in this order:
+//   1. read the OLD balance off the model — the last server number, before
+//      anything overwrites it;
+//   2. write the new session's balance — the server's, the authority (§7.5);
+//   3. tell the player, with both numbers, that the session is NEW (ruling 1:
+//      a balance that changes by itself with no explanation is the one thing
+//      this project refuses to ship), and remount the current screen — §7.3's
+//      "fresh session, idle screen", and the teardown that cancels everything
+//      the released session left in flight.
+const connection: ConnectionGate =
+  socket === null
+    ? alwaysReady()
+    : createConnection({
+        socket,
+        openSession: (reconnect) => (reconnect ? (currentSession = reopenSession(lobbySource)) : currentSession),
+        sessionOpened: (opened, reconnect) => {
+          if (!reconnect) return; // the page load's is written at the bottom of this file, as always
+          const before = model.balance;
+          model.balance = opened.balance;
+          window.topBar.sessionId = opened.sessionId;
+          overlay?.showNewSession(before, opened.balance);
+          router.remount();
+        },
+      });
 
 // THE SEAM, CONSTRUCTED ONCE FOR THE PAGE — §7.1, step 15.
 //
@@ -217,7 +261,7 @@ const session = openSession(lobbySource);
 // mounts the game screen before `POST /session/open` has answered, and the
 // source awaits it inside each call, which is the earliest legal moment.
 const spinSource: SpinSource & DebugForce =
-  socket === null ? new HttpSpinSource(session) : new SocketSpinSource(socket, session);
+  socket === null ? new HttpSpinSource(session) : new SocketSpinSource(socket, () => currentSession);
 
 // DEV ONLY — §8.7's forced offsets, reachable from the console.
 //
@@ -238,6 +282,24 @@ if (import.meta.env.DEV) {
     transport,
     sourceStats: () => (socket === null ? spinSourceStats() : socketSpinSourceStats()),
     socket: () => socket?.stats() ?? null,
+    // STEP 26: the connection machine, the overlay, and test C's pong switch.
+    conn: {
+      state: () => connection.state,
+      history: () => connection.history(),
+      ignoredTotal: () => connection.ignoredTotal(),
+      listeners: () => connection.listenerCount(),
+      input: (kind: 'tap' | 'hold' | 'bet' | 'enter' | 'continue') => connection.input(kind),
+      reconnect: () => connection.reconnect(),
+      detached: detachedConnectionMachine,
+      table: connectionTransitions,
+      states: CONN_STATES,
+      events: CONN_EVENTS,
+      transitionCount: CONN_TRANSITION_COUNT,
+    },
+    overlay: () => overlay?.read() ?? null,
+    overlayNodes: () => overlay?.nodeCount() ?? 0,
+    stopPonging: (stopped: boolean) => socket?.debugStopPonging(stopped),
+    sessionReopens: sessionReopenCount,
   };
 }
 
@@ -309,6 +371,10 @@ const resolve: ResolveScreen = (path, navigate) => {
     (bet) => {
       model.predictDebit(bet);
     },
+    // STEP 26: "may a player act now?" — §10.3's third input and every
+    // gesture's admission. The socket column's connection machine, or the HTTP
+    // column's always-READY gate.
+    connection,
   );
 };
 
@@ -322,7 +388,14 @@ const router = new Router(mount, resolve, (path) => {
   // button's state and the actual URL to disagree. This is the only line in the
   // client that writes `model.route`.
   model.route = gameIdFromPath(path) === null ? 'lobby' : 'game';
+  // STEP 26: ENTERING A SLOT IS GENUINE PLAYER INPUT (§7.2 names it). Here,
+  // where every route change lands, rather than in the screen's `mount`.
+  if (gameIdFromPath(path) !== null) connection.input('enter');
 });
+
+// STEP 26: §7.3's BLOCKING OVERLAY, site-wide, built once, above both screens.
+// Socket column only — over HTTP nothing can raise it.
+const overlay: ConnectionOverlay | null = socket === null ? null : createConnectionOverlay(mount, assets, connection);
 
 // The controller is told what "home" MEANS; it is not given the router. The bar
 // must not be able to import `router/`, or it stops being liftable into a second
@@ -373,6 +446,11 @@ declare global {
       readonly transport: Transport;
       readonly sourceStats: () => { configs: number; spins: number; balanceAsks: number; roundQueries: number };
       readonly socket: () => SocketStats | null;
+      readonly conn: Record<string, unknown>;
+      readonly overlay: () => ReturnType<ConnectionOverlay['read']> | null;
+      readonly overlayNodes: () => number;
+      readonly stopPonging: (stopped: boolean) => void;
+      readonly sessionReopens: () => number;
     };
   }
 }

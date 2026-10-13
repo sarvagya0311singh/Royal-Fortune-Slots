@@ -39,6 +39,11 @@ class InMemorySessionRepository implements SessionRepository {
   find(id: string): Promise<Session | undefined> {
     return Promise.resolve(this.#sessions.get(id));
   }
+
+  release(id: string): Promise<void> {
+    this.#sessions.delete(id);
+    return Promise.resolve();
+  }
 }
 
 class InMemoryWalletRepository implements WalletRepository {
@@ -47,6 +52,11 @@ class InMemoryWalletRepository implements WalletRepository {
   open(sessionId: string, opening: Coins): Promise<Coins> {
     this.#balances.set(sessionId, opening);
     return Promise.resolve(opening);
+  }
+
+  close(sessionId: string): Promise<void> {
+    this.#balances.delete(sessionId);
+    return Promise.resolve();
   }
 
   balance(sessionId: string): Promise<Coins | undefined> {

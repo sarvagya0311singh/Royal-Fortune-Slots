@@ -136,6 +136,21 @@ export class Router {
     this.#show(path);
   }
 
+  /**
+   * TEAR DOWN THE CURRENT SCREEN AND MOUNT IT AGAIN, on the same path (step 26).
+   *
+   * RECONNECT's "clean screen" (§7.3: "returned to the slot's idle screen with
+   * a fresh session — not to a half-played presentation"). The old screen held
+   * a machine, a scene, a recovery and a round that all belonged to the session
+   * the server released; tearing it down is what cancels them, through the same
+   * `teardown` every navigation uses, so a RECONNECT cannot leak anything a
+   * navigation would not. No history entry: the URL did not change.
+   */
+  remount(): void {
+    if (this.#path === null) return;
+    this.#show(this.#path);
+  }
+
   /** The mounted path. `null` before `start()`. */
   path(): string | null {
     return this.#path;

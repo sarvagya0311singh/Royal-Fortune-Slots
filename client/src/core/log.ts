@@ -1,6 +1,6 @@
 // client/src/core/log.ts — THE CLIENT'S LOGGER (tooling pass, after step 24).
 //
-// Today: nine channels that print what the game is doing to the Chrome
+// Today: ten channels that print what the game is doing to the Chrome
 // console, each with an extra `trace` level for per-frame detail, switched from
 // the console with `window.log` and remembered across reloads. Plus `log.error`
 // and `log.warn`, which are not channels at all (see below). Later: every step
@@ -43,22 +43,25 @@
 // `socket` (step 25): the site-wide connection's own life — opened, closed,
 // requests rejected because it closed. The frames themselves are requests and
 // replies, so they go on `net` beside the HTTP lines, in the same shape.
-const CHANNELS = ['net', 'fsm', 'spin', 'reels', 'present', 'money', 'scene', 'input', 'socket'] as const;
+// `conn` (step 26): the connection machine's transitions and ignored events,
+// in the shape `fsm` uses — `READY --SOCKET_CLOSED--> LOST`, `[conn] ignored
+// INPUT in LOST`. Its own channel because it is its own machine (§10).
+const CHANNELS = ['net', 'fsm', 'spin', 'reels', 'present', 'money', 'scene', 'input', 'socket', 'conn'] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 /**
- * ON IN A FRESH BROWSER: `net`, `fsm`, `spin`, `scene`, `socket`. That is enough to read
+ * ON IN A FRESH BROWSER: `net`, `fsm`, `spin`, `scene`, `socket`, `conn`. That is enough to read
  * what happened to a round without drowning. Everything else is off, and every
  * `trace` is off.
  */
 // `socket` is on by default (step 25): it prints a handful of lines per page
 // load, and "the connection closed" is the one line a player-visible stall needs.
-const DEFAULT_ON: readonly Channel[] = ['net', 'fsm', 'spin', 'scene', 'socket'];
+const DEFAULT_ON: readonly Channel[] = ['net', 'fsm', 'spin', 'scene', 'socket', 'conn'];
 
 const COLOUR: Record<Channel, string> = {
   net: '#2b8a3e', fsm: '#7048e8', spin: '#e8590c', reels: '#1971c2',
   present: '#c2255c', money: '#b08900', scene: '#495057', input: '#0c8599',
-  socket: '#5c940d',
+  socket: '#5c940d', conn: '#9c36b5',
 };
 
 const on = new Set<Channel>(DEFAULT_ON);
@@ -112,7 +115,7 @@ function channel(ch: Channel): ChannelLog {
 }
 
 // In a production build every call site is behind `import.meta.env.DEV` and
-// never reaches a channel, so the nine are one shared silent one there, and no
+// never reaches a channel, so the ten are one shared silent one there, and no
 // channel name ships.
 // Written out per channel, NOT through a helper: `false ? channel('net') : SILENT`
 // folds at build time and the name goes with it; a helper's argument does not
@@ -132,6 +135,7 @@ export const log = {
   scene: import.meta.env.DEV ? channel('scene') : SILENT,
   input: import.meta.env.DEV ? channel('input') : SILENT,
   socket: import.meta.env.DEV ? channel('socket') : SILENT,
+  conn: import.meta.env.DEV ? channel('conn') : SILENT,
   /** Always printed, every build, text unchanged. Not a channel; see the header. */
   error: (...args: unknown[]): void => { console.error(...args); },
   warn: (...args: unknown[]): void => { console.warn(...args); },
@@ -185,7 +189,7 @@ function makeControls() {
     'window.log.all()              every channel (trace stays off)',
     "window.log.trace('reels')     per-frame detail for one channel; trace('reels', false) to stop",
     'window.log.off()              silence every channel and every trace',
-    'window.log.defaults()         back to net, fsm, spin, scene, socket',
+    'window.log.defaults()         back to net, fsm, spin, scene, socket, conn',
     'window.log.help()             this',
     'Settings survive a reload (localStorage key "rfs.log"). log.error / log.warn are never filtered.',
   ].join('\n');

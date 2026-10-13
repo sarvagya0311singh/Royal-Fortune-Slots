@@ -8,8 +8,8 @@
 // /round?clientRoundId=`, which reports one — and step 22's `GET /balance`,
 // which reads the wallet (§7.5's "ask, never revert"). Step 25 mounts the
 // WebSocket beside them (`socket.ts`), asking the same six questions through
-// the same `answers.ts`. Later: the heartbeat and the idle timer (step 26, §7.2),
-// and a database behind the same Repository interfaces (step 28).
+// the same `answers.ts`; step 26 gives each socket §7.2's heartbeat and idle
+// timer. Later: a database behind the same Repository interfaces (step 28).
 //
 // THE PROXY'S DECISIONS ARE NOT IN THIS FILE. `slot/configProxy.ts` takes a
 // plain `{gameId, sessionId}` and returns a plain `{status, body}`; this file
@@ -69,7 +69,16 @@ import {
 } from './answers.js';
 import { CATALOG } from './catalog/games.js';
 import { slotServiceCount } from './catalog/slotServices.js';
-import { ALLOWED_ORIGINS, CRASH_AFTER_SETTLE, CRASH_ENV, PORT, STARTING_BANKROLL } from './config.js';
+import {
+  ALLOWED_ORIGINS,
+  CRASH_AFTER_SETTLE,
+  CRASH_ENV,
+  IDLE_TIMEOUT_MS,
+  PING_INTERVAL_MS,
+  PING_MISSES_ALLOWED,
+  PORT,
+  STARTING_BANKROLL,
+} from './config.js';
 import { SESSION_HEADER } from './slot/configProxy.js';
 import { attachSocket } from './socket.js';
 import { createStorage } from './storage/index.js';
@@ -400,7 +409,14 @@ server.listen(PORT, () => {
   log.boot(() => `catalog: ${String(CATALOG.length)} game(s) — ${CATALOG.map((g) => g.id).join(', ')}`);
   log.boot(() => `starting bankroll: ${STARTING_BANKROLL.toLocaleString('en-US')} coins`);
   log.boot(() => `cors allows: ${ALLOWED_ORIGINS.join(', ')} (+ ${SESSION_HEADER} header)`);
-  log.boot(() => `socket: ws://localhost:${String(PORT)}${SOCKET_PATH} (same origins; request/response only, nothing pushed)`);
+  log.boot(() => `socket: ws://localhost:${String(PORT)}${SOCKET_PATH} (same origins; request/response, plus §7.2's ping)`);
+  // §7.2's three numbers AS THEY ARE IN THIS PROCESS — an environment override
+  // shows here, so a shortened test config can never be mistaken for the real one.
+  log.boot(() =>
+    `liveness: ping every ${PING_INTERVAL_MS.toLocaleString('en-US')} ms · dead after ${String(PING_MISSES_ALLOWED)} misses ` +
+    `(${(PING_INTERVAL_MS * PING_MISSES_ALLOWED).toLocaleString('en-US')} ms) · idle timeout ${IDLE_TIMEOUT_MS.toLocaleString('en-US')} ms` +
+    (process.env.PING_INTERVAL_MS !== undefined || process.env.IDLE_TIMEOUT_MS !== undefined ? '  *** OVERRIDDEN BY THE ENVIRONMENT — not the real numbers ***' : ''),
+  );
   log.boot(() => LOG_SUMMARY);
   // THE COUNT, NOT THE ADDRESSES. See `catalog/slotServices.ts` — the whole
   // point of proxying is that a slot service's address is not public, and a
