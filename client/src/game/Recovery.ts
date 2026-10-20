@@ -11,6 +11,25 @@
 // different one.
 //
 // ---------------------------------------------------------------------------
+// STEP 27: IT ASKS ONLY WHILE THE CONNECTION IS READY (debt 69)
+// ---------------------------------------------------------------------------
+//
+// Until step 27, a socket drop left recovery asking on its 500 / 1,000 / 2,000
+// … backoff into a connection that no longer existed — every ask refused at
+// once, "could not be sent — the socket is closed" — until RECONNECT tore the
+// screen down (debt 69, step 27's report (b)). Now it is handed the
+// connection's gate. While the gate is not READY it does not ask and arms no
+// retry: it WAITS, and the wait is recorded (`pauses`). When the gate returns
+// to READY — a RECONNECT's new session — it asks once, at once, down the new
+// connection: `ask` goes through the same `SpinSource`, whose socket is the
+// same object with a new connection inside it.
+//
+// What did NOT change, on the owner's ruling: the question, the three answers,
+// the backoff between asks on a live connection, each ask's deadline, the
+// abandon signal, and the fact that only `SETTLED` and `UNKNOWN` end it. Over
+// HTTP the gate is `alwaysReady()` and nothing here behaves differently.
+//
+// ---------------------------------------------------------------------------
 // WHY IT RETRIES, AND WHY THAT IS NOT A NEW ROW
 // ---------------------------------------------------------------------------
 //
@@ -42,6 +61,7 @@
 // it rides in the entry chunk without dragging the renderer in.
 import type { RoundStateResponse, RoundStateSettled, RoundStateUnknown } from '@rfs/contracts';
 
+import type { ConnectionGate } from '../core/net/connection';
 import { timing } from '../core/timing';
 // THE `spin` CHANNEL (logging pass): one line per ask and per scheduled retry.
 import { log, rid } from '../core/log';
@@ -57,6 +77,16 @@ export interface RecoveryAttempt {
   readonly detail: string | null;
 }
 
+/**
+ * One wait for the connection (step 27): from the moment recovery found the
+ * gate not READY to the moment it came back. `resumedAtMs` is null while it is
+ * still waiting. Same clock as `RecoveryAttempt.atMs`.
+ */
+export interface RecoveryPause {
+  readonly atMs: number;
+  resumedAtMs: number | null;
+}
+
 /** The two answers that end recovery. Each is called at most once. */
 export interface RecoveryAnswers {
   settled(answer: RoundStateSettled): void;
@@ -67,6 +97,8 @@ export interface Recovery {
   /** Stop asking. Clears the pending timer; an answer already in flight is ignored. */
   cancel(): void;
   attempts(): readonly RecoveryAttempt[];
+  /** Step 27: every wait for the connection, in order. Empty over HTTP. */
+  pauses(): readonly RecoveryPause[];
   /** Timers still armed: a scheduled retry and/or an ask's deadline. 0 after `cancel`. The teardown test reads it. */
   pendingTimers(): number;
   /** True once an answer has ended it or `cancel` has. */
@@ -105,9 +137,24 @@ export function recoverRound(
   answers: RecoveryAnswers,
   /** The round being asked about, for the log only (logging pass). Nothing here reads it. */
   clientRoundId?: string,
+  /**
+   * STEP 27: may it ask now? Asked before every ask; watched for the moment
+   * the answer changes. Omitted, it always may — step 23's behaviour.
+   */
+  gate?: Pick<ConnectionGate, 'state' | 'onChange'>,
 ): Recovery {
   const started = performance.now();
   const attempts: RecoveryAttempt[] = [];
+  const pauses: RecoveryPause[] = [];
+  const now = (): number => Math.round(performance.now() - started);
+  const ready = (): boolean => gate === undefined || gate.state === 'READY';
+  /**
+   * Which connection an ask went out on. Bumped whenever the gate leaves
+   * READY, so an ask that was in flight then — it fails when the socket closes
+   * — records its outcome and schedules nothing: the wait owns what happens
+   * next, not the backoff.
+   */
+  let epoch = 0;
   /** The scheduled retry, if one is waiting. */
   let timer: ReturnType<typeof setTimeout> | null = null;
   /** The deadline of the ask in flight, if one is. Cleared by `cancel` too, so nothing fires after it. */
@@ -121,8 +168,22 @@ export function recoverRound(
     deadline = null;
   };
 
+  /** Start a wait, unless one is already open. Clears a scheduled retry: it would ask a dead connection. */
+  const pause = (): void => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    const open = pauses.at(-1);
+    if (open !== undefined && open.resumedAtMs === null) return;
+    pauses.push({ atMs: now(), resumedAtMs: null });
+    if (import.meta.env.DEV) log.spin(() => `[${rid(clientRoundId)}] recovery: connection ${gate?.state ?? '?'} — NOT asking; waiting for it to be READY (after ${String(attempts.length)} ask(s))`);
+  };
+
   const retryLater = (): void => {
     if (done) return;
+    if (!ready()) {
+      pause();
+      return;
+    }
     const delays = timing.recoveryBackoff;
     const delay = delays[Math.min(attempts.length - 1, delays.length - 1)];
     if (import.meta.env.DEV) log.spin(() => `[${rid(clientRoundId)}] recovery: ask #${String(attempts.length + 1)} in ${String(delay)} ms`);
@@ -134,8 +195,13 @@ export function recoverRound(
 
   const attempt = async (): Promise<void> => {
     if (done) return;
+    if (!ready()) {
+      pause();
+      return;
+    }
+    const mine = epoch;
     const n = attempts.length + 1;
-    const atMs = Math.round(performance.now() - started);
+    const atMs = now();
     const record = (outcome: RecoveryAttempt['outcome'], detail: string | null = null): void => {
       attempts.push({ n, atMs, outcome, detail });
       if (import.meta.env.DEV) log.spin(() => `[${rid(clientRoundId)}] recovery: ask #${String(n)} (at ${String(atMs)} ms) → ${outcome}${detail === null ? '' : ` · ${detail}`}`);
@@ -162,7 +228,7 @@ export function recoverRound(
       if (inFlight === abandon) inFlight = null;
       if (done) return;
       record('failed', error instanceof Error ? error.message.split('\n')[0] : String(error));
-      retryLater();
+      if (mine === epoch) retryLater();
       return;
     }
     clearDeadline();
@@ -171,30 +237,53 @@ export function recoverRound(
 
     if (answer === 'timed out') {
       record('timed out', `no answer in ${String(timing.spinTimeout)} ms`);
-      retryLater();
+      if (mine === epoch) retryLater();
       return;
     }
     if (answer.state === 'SETTLED') {
       record('SETTLED');
-      done = true;
+      finish();
       answers.settled(answer);
       return;
     }
     if (answer.state === 'UNKNOWN') {
       record('UNKNOWN');
-      done = true;
+      finish();
       answers.unknown(answer);
       return;
     }
     record('OPEN');
-    retryLater();
+    if (mine === epoch) retryLater();
+  };
+
+  // STEP 27: THE GATE, WATCHED FOR RECOVERY's WHOLE LIFE — one subscription,
+  // removed by `cancel` and by the answer that ends it. Leaving READY opens a
+  // wait (and orphans the ask in flight, which the socket's close is about to
+  // fail); returning to READY closes it and asks once, at once.
+  const unwatch = gate?.onChange((to) => {
+    if (done) return;
+    if (to !== 'READY') {
+      epoch += 1;
+      pause();
+      return;
+    }
+    const open = pauses.at(-1);
+    if (open === undefined || open.resumedAtMs !== null) return; // READY → READY (INPUT): nothing was waiting
+    const resumedAtMs = now();
+    open.resumedAtMs = resumedAtMs;
+    if (import.meta.env.DEV) log.spin(() => `[${rid(clientRoundId)}] recovery: connection READY again after ${String(resumedAtMs - open.atMs)} ms of waiting — asking once, on the new connection`);
+    void attempt();
+  });
+  const finish = (): void => {
+    done = true;
+    unwatch?.();
   };
 
   void attempt();
 
   return {
     cancel(): void {
-      done = true;
+      finish();
       if (timer !== null) clearTimeout(timer);
       timer = null;
       clearDeadline();
@@ -202,6 +291,7 @@ export function recoverRound(
       inFlight = null;
     },
     attempts: () => attempts,
+    pauses: () => pauses,
     pendingTimers: () => (timer === null ? 0 : 1) + (deadline === null ? 0 : 1),
     finished: () => done,
   };

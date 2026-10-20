@@ -2,7 +2,8 @@
 // interfaces.
 //
 // Today: sessions, wallets, and — since step 14 — ROUND RECORDS, which since
-// step 23 can also FENCE an id that has no record (`RoundRepository.fence`). Step 04 wrote
+// step 23 can also FENCE an id that has no record (`RoundRepository.fence`), which since
+// step 27 looks for the id in ANY session before it fences. Step 04 wrote
 // the first two and promised the third by name; this is that promise being kept,
 // and the promise's real test was whether keeping it required changing the first
 // two. It did not: `SessionRepository` and `WalletRepository` are byte-identical
@@ -191,6 +192,27 @@ export type RoundReservation =
   | { readonly created: false; readonly fenced: true };
 
 /**
+ * The answer to `fence` (step 27): where a `clientRoundId` was found, if
+ * anywhere, as seen by the session that asked.
+ *
+ *   own              the asking session's own round — step 23's only case.
+ *   another-session  no round of the asker's, and exactly ONE other session's.
+ *                    Identification, not inheritance: the record is returned to
+ *                    be read; nothing about that session passes to the asker.
+ *   ambiguous        no round of the asker's, and more than one other session
+ *                    used the id. An honest client never reuses one, so this is
+ *                    a client re-sending ids it did not mint fresh; the caller
+ *                    refuses rather than picking one.
+ *   nowhere          no session has it, and the id is now FENCED FOR EVERY
+ *                    SESSION — see `fence`.
+ */
+export type RoundFinding =
+  | { readonly found: 'own'; readonly round: RoundRecord }
+  | { readonly found: 'another-session'; readonly round: RoundRecord }
+  | { readonly found: 'ambiguous'; readonly sessions: number }
+  | { readonly found: 'nowhere' };
+
+/**
  * Round records. Step 04 named this file's third repository and step 14 wrote it.
  *
  * ===========================================================================
@@ -224,6 +246,10 @@ export type RoundReservation =
  * scoped rather than global — in one sentence: it is chosen by a client this
  * server does not control, so a global key lets one player's replay of another's
  * id return that other player's balance.
+ *
+ * **The one exception is `fence`, since step 27** — §7.6's READ, which answers on
+ * the id alone so that a RECONNECT's new session can find a round its released
+ * session played. Every method that can SPEND keeps the pair.
  */
 export interface RoundRepository {
   /**
@@ -285,8 +311,37 @@ export interface RoundRepository {
    * finds the record and returns it, and the query answers `OPEN` (the round
    * is still settling) until it settles or is released. There is no order in
    * which a round is both reported `UNKNOWN` and then charged.
+   *
+   * ---------------------------------------------------------------------------
+   * STEP 27 WIDENED IT: THE ASKING SESSION FIRST, THEN ANY SESSION, THEN THE FENCE.
+   * ---------------------------------------------------------------------------
+   *
+   * A socket drop releases the session (step 26), so a round whose reply was
+   * lost in the drop sits under a session nobody can speak for any more, and
+   * the RECONNECT's new session asks about it. Scoped to the asker, this method
+   * found nothing, FENCED the id and let the query answer `UNKNOWN` — "it never
+   * reached the server" — for a round that was taken and paid (step 27's
+   * report (a), measured). So it now looks in three places, in one atomic step:
+   * the asker's own round; else exactly one other session's; else nowhere, and
+   * then it fences.
+   *
+   * **The fence became the id's, not the (session, id) pair's.** An `UNKNOWN`
+   * is a promise that the round can never happen, and a promise scoped to the
+   * asker would not cover the session the id was minted in — the one place a
+   * late copy of the spin could still arrive. A fenced id is refused by
+   * `reserve` in every session. An honest client mints a fresh UUID per press
+   * and never reuses one, so this costs it nothing.
+   *
+   * **The SPEND is not widened.** `reserve`, `settle` and `release` keep the
+   * (session, id) key, so the argument on `SpinRequest.clientRoundId` — a
+   * replay of another session's id must spin, not be handed that session's
+   * result — is untouched. Only this READ answers on the id.
+   *
+   * One method rather than a `locate` beside the old `fence`, for this
+   * interface's own reason: "look everywhere, and fence if nothing" as two
+   * calls would have a gap between them for a `reserve` to land in.
    */
-  fence(sessionId: string, clientRoundId: string): Promise<RoundRecord | null>;
+  fence(askingSessionId: string, clientRoundId: string): Promise<RoundFinding>;
 }
 
 /** Everything the service persists, handed over as one object. */

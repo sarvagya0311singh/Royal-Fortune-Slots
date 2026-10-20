@@ -3,8 +3,10 @@
 // Today: the connection machine's legal moves — "can we talk to the server?" —
 // in the shape §10.1 gives the spin machine: a const object, each state naming
 // only the events it accepts, everything else ignored and logged. Later: step
-// 27 may add a resume row; a silent retry is already a row (`RETRY`), fired only
-// if `SILENT_RETRIES` (connection.ts) is raised above its 0.
+// 27 was expected to add a resume row and did NOT — the resume is "ask once
+// when READY returns", which this table already says. A silent retry is
+// already a row (`RETRY`), fired only if `SILENT_RETRIES` (connection.ts) is
+// raised above its 0.
 //
 // It is its own file for the reason `transitions.ts` is: the table is the
 // specification, and the matrix test counts from it, not from the code that

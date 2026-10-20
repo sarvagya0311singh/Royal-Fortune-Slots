@@ -61,4 +61,13 @@ export interface Screen {
   mount(container: HTMLElement): void;
   /** Undo `mount` completely. Called once, by the router, before the next mount. */
   teardown(): void;
+  /**
+   * STEP 27 — OPTIONAL, and one question, not a lifecycle: after a RECONNECT's
+   * session is bound, should this screen be KEPT rather than remounted?
+   * `main.ts` asks it once per RECONNECT. The game screen answers yes while a
+   * round's result has never arrived, because its recovery IS the resume and a
+   * remount would cancel it. A screen that leaves it out (the lobby) is
+   * remounted, as every screen was at step 26.
+   */
+  holdsUnresolvedRound?(): boolean;
 }

@@ -10,8 +10,9 @@
 // the server's `{t:"ping"}` with `{t:"pong"}` at once, carries the input layer's
 // `{t:"input"}`, and tells `onClose` subscribers the close code — which is how
 // the connection machine (`connection.ts`) tells SESSION EXPIRED from
-// CONNECTION LOST. It decides nothing about either. Later: step 27 resumes a
-// round across a reconnect.
+// CONNECTION LOST. It decides nothing about either. Later: step 27 resumed a
+// round across a reconnect without touching this file — the round query goes
+// down whichever connection `connect()` last made, which is the point.
 //
 // **WHY ITS OWN FILE, AND WHY IN `core/net/`:** it outlives both screens. The
 // lobby and the game are torn down and rebuilt by the router; the connection is

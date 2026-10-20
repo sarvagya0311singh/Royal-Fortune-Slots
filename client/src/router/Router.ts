@@ -157,6 +157,15 @@ export class Router {
   }
 
   /**
+   * The mounted screen, or `null` before `start()`. Step 27: `main.ts` asks it
+   * one question on a RECONNECT (`Screen.holdsUnresolvedRound`) before deciding
+   * whether to `remount`. Read-only — the router still mounts and tears down.
+   */
+  screen(): Screen | null {
+    return this.#current;
+  }
+
+  /**
    * Teardown, then mount. Never the other way round.
    *
    * Mounting first would put two screens in the container at once and let the

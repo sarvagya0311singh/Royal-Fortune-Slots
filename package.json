@@ -24,6 +24,8 @@
     "deploy": "node --disable-warning=ExperimentalWarning --experimental-strip-types tools/slot-deploy/index.ts games/dragon-run",
     "//slot:lambda": "Runs the PACKAGE that `pnpm deploy` built, on :4100, behind tools/lambda-local (a stand-in for AWS's runtime that turns HTTP into Function URL events). Use it INSTEAD of `pnpm slot`, not beside it — both want :4100, and the platform proxies to whichever answers. `SLOT_DEBUG=1 pnpm slot:lambda` opens §8.7's gate the way an environment variable on the function would. Added at step 24.",
     "slot:lambda": "node --disable-warning=ExperimentalWarning --experimental-strip-types tools/lambda-local/index.ts .lambda/dragon-run",
+    "//drop-proxy": "Step 27's test instrument: a WebSocket proxy on :4201 in front of the platform's socket that drops the connection at a chosen moment (after the platform settles a spin and before its reply arrives; before a spin is forwarded; during the resume's question; or on demand) WITH THE PLATFORM ALIVE — row 27 is connection-level, and killing the platform is row 28's. Point a client at it with VITE_PLATFORM_URL=http://localhost:4201 pnpm dev. No new dependency: it borrows `ws` from services/platform. See tools/drop-proxy/index.ts.",
+    "drop-proxy": "node --disable-warning=ExperimentalWarning --experimental-strip-types tools/drop-proxy/index.ts",
     "//golden": "Prints Dragon Run's golden hashes NOW beside the ones committed in games/dragon-run/service/test/golden.json. Never writes that file. `pnpm test` is what fails when they differ. Added at step 24.",
     "golden": "pnpm --filter @game/dragon-run-service golden"
   },

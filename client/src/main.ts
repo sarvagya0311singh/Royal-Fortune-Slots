@@ -85,7 +85,7 @@ import { alwaysReady, createConnection, detachedConnectionMachine } from './core
 import type { ConnectionGate } from './core/net/connection';
 import { CONN_EVENTS, CONN_STATES, CONN_TRANSITION_COUNT, connectionTransitions } from './core/net/connectionTransitions';
 import { createConnectionOverlay } from './ui/ConnectionOverlay';
-import type { ConnectionOverlay } from './ui/ConnectionOverlay';
+import type { ConnectionOverlay, ResumeNotice } from './ui/ConnectionOverlay';
 import { gameIdFromPath, LOBBY_PATH, Router } from './router/Router';
 import type { ResolveScreen } from './router/Router';
 import { TopBarModel } from './ui/topbar/TopBarModel';
@@ -225,6 +225,12 @@ const session = currentSession;
 //      this project refuses to ship), and remount the current screen — §7.3's
 //      "fresh session, idle screen", and the teardown that cancels everything
 //      the released session left in flight.
+//   STEP 27 — UNLESS THE SCREEN HOLDS AN UNRESOLVED ROUND. A game screen still
+//      RECOVERING (the drop lost the reply) is KEPT: its recovery waited out the
+//      drop and is, by the time this runs, asking once on the new connection.
+//      A remount would cancel exactly the resume this step builds. When the
+//      answer comes the screen replaces this notice with what the round was
+//      (`ResumeNotice`), and the round plays after the player taps past it.
 const connection: ConnectionGate =
   socket === null
     ? alwaysReady()
@@ -237,6 +243,10 @@ const connection: ConnectionGate =
           model.balance = opened.balance;
           window.topBar.sessionId = opened.sessionId;
           overlay?.showNewSession(before, opened.balance);
+          if (router.screen()?.holdsUnresolvedRound?.() === true) {
+            if (import.meta.env.DEV) log.conn(() => 'RECONNECT: the screen holds an unresolved round — KEPT, not remounted; its recovery asks on this connection');
+            return;
+          }
           router.remount();
         },
       });
@@ -302,6 +312,18 @@ if (import.meta.env.DEV) {
     sessionReopens: sessionReopenCount,
   };
 }
+
+/**
+ * STEP 27: the HTTP column's `ResumeNotice`. No connection to drop, so a round
+ * is never `dropped` and this is never asked; if it were, there is no notice to
+ * wait for. Declared HERE, above `resolve`, and not with the helpers at the
+ * bottom: `router.start()` runs `resolve` before the top-level `await` below
+ * lets the rest of the file initialise.
+ */
+const NO_RESUME_NOTICE: ResumeNotice = {
+  announce: () => Promise.resolve(true),
+  withdraw: () => {},
+};
 
 const resolve: ResolveScreen = (path, navigate) => {
   const gameId = gameIdFromPath(path);
@@ -375,6 +397,10 @@ const resolve: ResolveScreen = (path, navigate) => {
     // gesture's admission. The socket column's connection machine, or the HTTP
     // column's always-READY gate.
     connection,
+    // STEP 27: where a resumed round says what it was before it plays — the
+    // overlay (declared below; `resolve` runs after it exists, as `controller`
+    // does). Over HTTP there is no overlay and nothing to wait for.
+    overlay ?? NO_RESUME_NOTICE,
   );
 };
 

@@ -9,7 +9,10 @@
 // are); INPUT tells the server a person did something. What it hands the rest of
 // the client is a `ConnectionGate` — "may a player act now?" — which the game
 // screen reads for §10.3's third input and every gesture asks before it acts.
-// Later: step 27 resumes the in-flight round after SESSION_OPENED.
+// Later: step 27 resumed the in-flight round after SESSION_OPENED — and needed
+// nothing from this file. The resume is the game screen's recovery, which
+// watches this gate (asking only while READY) and is kept through the
+// RECONNECT rather than remounted; no row and no wiring was added here.
 //
 // **WHY IN `core/net/`**: §10's table says so, and it is right — the machine
 // outlives both screens and is about the transport, so it sits beside `Socket`.

@@ -15,6 +15,7 @@
 import type {
   Coins,
   NewRound,
+  RoundFinding,
   RoundRecord,
   RoundRepository,
   RoundReservation,
@@ -104,11 +105,24 @@ class InMemoryRoundRepository implements RoundRepository {
   readonly #rounds = new Map<string, RoundRecord>();
 
   /**
-   * Step 23: round ids a recovery query declared `UNKNOWN`. Keyed exactly like
-   * `#rounds`. A Set rather than a record in `#rounds` because a fenced id is
-   * not a round (see `RoundRepository.fence`).
+   * Step 23: round ids a recovery query declared `UNKNOWN`. A Set rather than a
+   * record in `#rounds` because a fenced id is not a round (see
+   * `RoundRepository.fence`).
+   *
+   * **STEP 27: KEYED BY THE ID ALONE**, where step 23 keyed it like `#rounds`.
+   * An `UNKNOWN` answered to a RECONNECT's new session has to close the id in the
+   * session that minted it too, and the platform cannot know which that was —
+   * there is no record. So a fenced id is refused in every session.
    */
   readonly #fenced = new Set<string>();
+
+  /**
+   * Step 27: which sessions hold a round under each `clientRoundId` — the index
+   * `fence` reads to answer on the id alone. Kept beside `#rounds` by `reserve`
+   * and `release`, the two methods that add and remove a record; `settle`
+   * replaces a record under the same key and changes neither.
+   */
+  readonly #sessionsById = new Map<string, Set<string>>();
 
   /**
    * `\u0000` as the separator, not `:` or `|`.
@@ -139,7 +153,7 @@ class InMemoryRoundRepository implements RoundRepository {
    */
   reserve(round: NewRound): Promise<RoundReservation> {
     const key = InMemoryRoundRepository.#key(round.sessionId, round.clientRoundId);
-    if (this.#fenced.has(key)) {
+    if (this.#fenced.has(round.clientRoundId)) {
       // Step 23. Checked in the same synchronous turn as the `get` and the
       // `set` below, so a fence and a reservation cannot interleave.
       return Promise.resolve({ created: false, fenced: true });
@@ -158,6 +172,9 @@ class InMemoryRoundRepository implements RoundRepository {
       result: null,
     };
     this.#rounds.set(key, record);
+    const holders = this.#sessionsById.get(round.clientRoundId) ?? new Set<string>();
+    holders.add(round.sessionId);
+    this.#sessionsById.set(round.clientRoundId, holders);
     return Promise.resolve({ created: true, round: record });
   }
 
@@ -210,20 +227,29 @@ class InMemoryRoundRepository implements RoundRepository {
       );
     }
     this.#rounds.delete(key);
+    const holders = this.#sessionsById.get(clientRoundId);
+    holders?.delete(sessionId);
+    if (holders?.size === 0) this.#sessionsById.delete(clientRoundId);
     return Promise.resolve();
   }
 
   /**
-   * THE FENCE (step 23). A `get` and an `add` with no `await` between them —
-   * the same test-and-set argument as `reserve`, so the two cannot interleave:
-   * whichever runs first decides, and the other sees its result.
+   * THE FENCE (step 23), WIDENED (step 27). Every read and the `add` happen with
+   * no `await` between them — the same test-and-set argument as `reserve`, so
+   * the two cannot interleave: whichever runs first decides, and the other sees
+   * its result.
    */
-  fence(sessionId: string, clientRoundId: string): Promise<RoundRecord | null> {
-    const key = InMemoryRoundRepository.#key(sessionId, clientRoundId);
-    const existing = this.#rounds.get(key);
-    if (existing !== undefined) return Promise.resolve(existing);
-    this.#fenced.add(key);
-    return Promise.resolve(null);
+  fence(askingSessionId: string, clientRoundId: string): Promise<RoundFinding> {
+    const own = this.#rounds.get(InMemoryRoundRepository.#key(askingSessionId, clientRoundId));
+    if (own !== undefined) return Promise.resolve({ found: 'own', round: own });
+    const holders = [...(this.#sessionsById.get(clientRoundId) ?? [])];
+    if (holders.length > 1) return Promise.resolve({ found: 'ambiguous', sessions: holders.length });
+    if (holders.length === 1) {
+      const other = this.#rounds.get(InMemoryRoundRepository.#key(holders[0], clientRoundId));
+      if (other !== undefined) return Promise.resolve({ found: 'another-session', round: other });
+    }
+    this.#fenced.add(clientRoundId);
+    return Promise.resolve({ found: 'nowhere' });
   }
 }
 

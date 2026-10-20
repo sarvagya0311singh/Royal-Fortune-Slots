@@ -25,6 +25,18 @@
 // (they snap back and the untouched balance returns). `ERROR` is no longer
 // terminal.
 //
+// STEP 27 CARRIED THAT RECOVERY ACROSS A DROPPED SOCKET. Recovery is handed the
+// connection's gate and asks only while it is READY (debt 69). A screen still
+// RECOVERING when a RECONNECT's session is bound is KEPT, not remounted
+// (`holdsUnresolvedRound`), so its recovery asks once on the new connection and
+// finds the round by its `clientRoundId` — in the session the drop released.
+// Before the round plays, the player is told what it was (`ResumeNotice`), and
+// it plays from its beginning: the reels land on its offsets, Stage A, Stage B.
+// When the platform says it settled in ANOTHER session (`sameSession: false`)
+// its two balances are a closed wallet's, so neither is shown: the bar takes
+// the server's CURRENT number with no rollup and the win box alone counts the
+// win. Step 29 (a wallet that is the player's) removes that special case.
+//
 // STEP 13 ADDED NO LOAD AND NO LIFETIME. The symbols atlas rides along inside
 // the asset pack this screen already fetched (`core/assets.ts`'s `loadGamePack`
 // now asks for one atlas instead of none), and the reels are owned by
@@ -97,6 +109,7 @@ import type { SpinSource } from '../core/SpinSource';
 import { newClientRoundId } from '../core/SpinSource';
 import type { ConnectionGate } from '../core/net/connection';
 import type { ConnState } from '../core/net/connectionTransitions';
+import type { ResumeFinding, ResumeNotice } from '../ui/ConnectionOverlay';
 import { spinSourceStats } from '../core/net/HttpSpinSource';
 import { fitTextCalls, formatCoinsCalls } from '../core/money';
 import { SlotModel, slotModelStats } from './SlotModel';
@@ -141,7 +154,7 @@ import { attachSpinButton, intentFor, SPIN_BUTTON_INTENTS } from './SpinButtonIn
 import { readWins } from './payloadEvents';
 // Step 23. Pixi-free: a contracts TYPE and the kernel's timing, nothing else.
 import { recoverRound } from './Recovery';
-import type { Recovery, RecoveryAttempt } from './Recovery';
+import type { Recovery, RecoveryAttempt, RecoveryPause } from './Recovery';
 import type { WinReading } from './payloadEvents';
 import type { Gesture, Intent, SpinButtonRecogniser } from './SpinButtonIntents';
 // THE LOGGER (logging pass): `spin` (the round's life), `scene` (enter/leave),
@@ -248,7 +261,11 @@ declare global {
        */
       round: () => RoundInFlight | null;
       /** Step 23: recovery's asks so far, and the timers it still holds. */
-      recovery: () => { attempts: readonly RecoveryAttempt[]; pendingTimers: number; finished: boolean } | null;
+      recovery: () => { attempts: readonly RecoveryAttempt[]; pauses: readonly RecoveryPause[]; pendingTimers: number; finished: boolean } | null;
+      /** Step 27: is a resume's notice up for this screen, waiting for the tap? */
+      announcing: () => boolean;
+      /** Step 27: was the result on screen found in ANOTHER session (its balances withheld)? */
+      resultIsForeign: () => boolean;
       /** Step 23: is the 8 s watchdog armed right now? */
       watchdogArmed: () => boolean;
     } | null;
@@ -476,8 +493,23 @@ export interface RoundInFlight {
   readonly pressedAt: number;
   /** How it failed, if it did: the reason and the wall-clock ms after the press. */
   failure: { readonly reason: 'timeout' | 'request failed'; readonly afterMs: number } | null;
-  /** How recovery answered, if it has. */
-  recovered: { readonly state: 'SETTLED' | 'UNKNOWN'; readonly balance: number; readonly afterMs: number } | null;
+  /**
+   * How recovery answered, if it has. `sameSession` (step 27) is the platform's
+   * word on whose wallet a SETTLED payload's balances are; null for UNKNOWN.
+   */
+  recovered: {
+    readonly state: 'SETTLED' | 'UNKNOWN';
+    readonly balance: number;
+    readonly afterMs: number;
+    readonly sameSession: boolean | null;
+  } | null;
+  /**
+   * STEP 27: the connection left READY while this round was unresolved. Over
+   * the socket that means the session it was pressed in has been released
+   * (step 26), so: its answer is announced before it plays, and teardown does
+   * not hand out a balance from its payload.
+   */
+  dropped: boolean;
   /**
    * Aborts the spin's request when the watchdog gives up on it, so the browser
    * cannot re-send it later (owner's ruling, step 23; the platform's fence is
@@ -726,6 +758,22 @@ export class GameScreen implements Screen {
   #recovery: Recovery | null = null;
 
   /**
+   * STEP 27: the overlay's notice, for a resumed round — see `ResumeNotice`.
+   * The HTTP column's never waits. `#announcing` is true while one is up for
+   * this screen, so teardown can withdraw it.
+   */
+  readonly #resumeNotice: ResumeNotice;
+  #announcing = false;
+
+  /**
+   * STEP 27: the result being presented was found in ANOTHER session
+   * (`sameSession: false`), so its `balanceAfterBet` and `balance` are a closed
+   * wallet's and must not reach the bar. Set on entering `EVALUATING`, read on
+   * entering `PRESENTING` (by when `#round` has been cleared), reset at the press.
+   */
+  #resultIsForeign = false;
+
+  /**
    * Where the press's PREDICTION goes. §7.5, step 22, and one line in `main.ts`
    * — `TopBarModel.predictDebit`. Handed in beside `#onServerBalance` rather
    * than merged with it, so the guess and the authority are two names: this one
@@ -756,6 +804,7 @@ export class GameScreen implements Screen {
     spins: SpinSource,
     onPredictedDebit: (bet: number) => void,
     connection: ConnectionGate,
+    resumeNotice: ResumeNotice,
   ) {
     this.#gameId = gameId;
     this.#shell = shell;
@@ -764,6 +813,19 @@ export class GameScreen implements Screen {
     this.#spins = spins;
     this.#onPredictedDebit = onPredictedDebit;
     this.#connection = connection;
+    this.#resumeNotice = resumeNotice;
+  }
+
+  /**
+   * STEP 27 — asked by `main.ts` when a RECONNECT's session has been bound:
+   * keep this screen rather than remount it? Yes exactly when a round's result
+   * never arrived (`ERROR`, `RECOVERING`) — its recovery is the resume, and a
+   * remount would cancel it. Anything else (idle, a landing whose result is in
+   * hand, a presentation) is remounted to §7.3's clean idle screen as at step 26.
+   */
+  holdsUnresolvedRound(): boolean {
+    const state = this.#fsm?.state;
+    return state === 'ERROR' || state === 'RECOVERING';
   }
 
   /**
@@ -1395,6 +1457,11 @@ export class GameScreen implements Screen {
       // for cancelling on `REQUEST_FAILED`, arriving one spin earlier.
       this.#unsubscribeConnection = this.#connection.onChange((to) => {
         if (to !== 'READY') autoplay?.stop();
+        // STEP 27: the round's session is gone (step 26 releases it on any close).
+        if (to !== 'READY' && this.#round !== null && !this.#round.dropped) {
+          this.#round.dropped = true;
+          if (import.meta.env.DEV) log.spin(() => `[${rid(this.#round?.clientRoundId)}] the connection dropped with this round unresolved (${fsm.state}) — its session will be released`);
+        }
         applyEnablement(fsm.state);
       });
 
@@ -1515,8 +1582,10 @@ export class GameScreen implements Screen {
         round: () => this.#round,
         recovery: () => {
           const r = this.#recovery;
-          return r === null ? null : { attempts: r.attempts(), pendingTimers: r.pendingTimers(), finished: r.finished() };
+          return r === null ? null : { attempts: r.attempts(), pauses: r.pauses(), pendingTimers: r.pendingTimers(), finished: r.finished() };
         },
+        announcing: () => this.#announcing,
+        resultIsForeign: () => this.#resultIsForeign,
         watchdogArmed: () => this.#watchdog !== null,
       };
       // TEMPORARY DEBUG HANDLE — the machine. §10.6's overlay is the picture;
@@ -1714,6 +1783,7 @@ export class GameScreen implements Screen {
         // on its target (§9.6 rule 2) before the next round begins.
         this.#presentation?.end();
         this.#wins = null;
+        this.#resultIsForeign = false;
 
         // ───────────────────────────────────────────────────────────────
         // THE BET, TAKEN AT THE PRESS — AND THE PREDICTION (step 22, §7.5).
@@ -1760,6 +1830,7 @@ export class GameScreen implements Screen {
           pressedAt: performance.now(),
           failure: null,
           recovered: null,
+          dropped: false,
           abandon: new AbortController(),
         };
         this.#round = round;
@@ -1946,7 +2017,21 @@ export class GameScreen implements Screen {
         // the shown number does not move and nothing animates. When they do NOT
         // agree (part 2; test C's fabricated payload), the pill goes to the
         // server's number, because this is the only one it keeps.
-        this.#onServerBalance(result.balanceAfterBet);
+        //
+        // STEP 27 — EXCEPT FOR A ROUND FOUND IN ANOTHER SESSION. Its
+        // `balanceAfterBet` is a closed wallet's (`sameSession: false`), so the
+        // bar takes the server's CURRENT number — the one the recovery answer
+        // carried, the asking session's own — and no rollup follows (see
+        // `PRESENTING`). Ruling 2: the presentation never asserts money the
+        // server does not hold.
+        const recovered = resolving?.recovered ?? null;
+        this.#resultIsForeign = recovered?.state === 'SETTLED' && recovered.sameSession === false;
+        if (this.#resultIsForeign && recovered !== null) {
+          if (import.meta.env.DEV) log.spin(() => `[${rid(resolving?.clientRoundId)}] a round from an ENDED session: its balances (afterBet ${result.balanceAfterBet.toLocaleString('en-US')} → ${result.balance.toLocaleString('en-US')}) are NOT shown · the bar takes the server's current ${recovered.balance.toLocaleString('en-US')}, no rollup`);
+          this.#onServerBalance(recovered.balance);
+        } else {
+          this.#onServerBalance(result.balanceAfterBet);
+        }
 
         // §12.4's DISPATCH, ONCE PER RESULT (step 19). Every event is read here,
         // on a loss as much as on a win, so an event type nothing handles is
@@ -1973,7 +2058,9 @@ export class GameScreen implements Screen {
           // honest loss it equals `balanceAfterBet`, which is why computing it
           // would be invisible). Then §11.2's rotating message, and `NO_WINS`
           // takes the machine `EVALUATING → IDLE`.
-          this.#onServerBalance(result.balance);
+          // STEP 27: for a round from an ended session, the current number was
+          // written above and there is nothing further to write.
+          if (!this.#resultIsForeign) this.#onServerBalance(result.balance);
           this.#presentation?.loss();
           fsm.send('NO_WINS');
           return;
@@ -2040,38 +2127,7 @@ export class GameScreen implements Screen {
           log.warn('[fsm] RECOVERING was entered with no round in flight. Nothing to ask about.');
           return;
         }
-        this.#recovery?.cancel();
-        if (import.meta.env.DEV) log.spin(() => `[${rid(round.clientRoundId)}] recovering — asking the platform what happened to this round (GET /round)`);
-        this.#recovery = recoverRound((abandon) => this.#spins.roundState(round.clientRoundId, abandon), {
-          settled: (answer) => {
-            if (!mine()) return;
-            round.recovered = { state: 'SETTLED', balance: answer.balance, afterMs: Math.round(performance.now() - round.pressedAt) };
-            if (import.meta.env.DEV) log.spin(() => `[${rid(round.clientRoundId)}] recovery: SETTLED after ${String(round.recovered?.afterMs)} ms · the round happened · stops [${answer.result.reelStops.join(',')}] · win ${answer.result.totalWin.toLocaleString('en-US')} → RESULT_FOUND, landing late`);
-            // THE STORED PAYLOAD, byte for byte what the lost reply carried
-            // (step 14 records the answer, not the ingredients). `STOPPING`
-            // lands on its `reelStops`; `EVALUATING` reconciles its
-            // `balanceAfterBet` and plays its events. §10.1.1: "a recovered round
-            // lands the reels on its real offsets rather than re-spinning,
-            // because the spin already happened."
-            this.#lastResult = answer.result;
-            fsm.send('RESULT_FOUND');
-          },
-          unknown: (answer) => {
-            if (!mine()) return;
-            round.recovered = { state: 'UNKNOWN', balance: answer.balance, afterMs: Math.round(performance.now() - round.pressedAt) };
-            if (import.meta.env.DEV) log.spin(() => `[${rid(round.clientRoundId)}] recovery: UNKNOWN after ${String(round.recovered?.afterMs)} ms · the platform never saw it · reels snap back · balance ${answer.balance.toLocaleString('en-US')} → NO_ROUND`);
-            // THE AUTHORITY: the server's untouched balance replaces the
-            // press's prediction (debt 43's answer — the recovery's own
-            // balance, not a separate ask).
-            this.#onServerBalance(answer.balance);
-            scene.motion().snapBack();
-            this.#round = null;
-            fsm.send('NO_ROUND');
-            // AFTER the send: `IDLE`'s entry work ends the presentation, which
-            // clears any notice, and this one should outlive that.
-            this.#presentation?.notice(NOTICE_NOT_TAKEN);
-          },
-        }, round.clientRoundId);
+        this.#startRecovery(round, fsm, scene, mine);
         return;
       }
 
@@ -2096,9 +2152,14 @@ export class GameScreen implements Screen {
           return;
         }
         const result = this.#lastResult;
+        // STEP 27: no balances for a round from an ended session — `present`
+        // then leaves the bar alone (its own documented `null` case), so Stage A
+        // rolls the WIN BOX to `totalWin` and the pill does not move or glow.
         this.#present(
           wins,
-          result === null ? null : { balanceAfterBet: result.balanceAfterBet, balance: result.balance },
+          result === null || this.#resultIsForeign
+            ? null
+            : { balanceAfterBet: result.balanceAfterBet, balance: result.balance },
         );
         return;
       }
@@ -2116,6 +2177,113 @@ export class GameScreen implements Screen {
       // still has no `default:`, so adding a state to the table without
       // deciding what entering it does remains a compile error.
     }
+  }
+
+  /**
+   * §7.6's QUESTION, ASKED — `RECOVERING`'s entry work (step 23), a method since
+   * step 27 because a resume can need to start it AGAIN without re-entering the
+   * state: a second drop while the answer waits for its notice (see
+   * `#afterNotice`). No new row; the machine stays in `RECOVERING` throughout.
+   *
+   * STEP 27: handed the connection's gate, so it asks only while READY — debt
+   * 69 — and asks once on a RECONNECT's new connection. And a round that
+   * DROPPED (`round.dropped`) is not played the moment it is found: the player
+   * is told what it was first, and it plays after they tap past that.
+   */
+  #startRecovery(round: RoundInFlight, fsm: SpinFsm, scene: GameScene, mine: () => boolean): void {
+    this.#recovery?.cancel();
+    if (import.meta.env.DEV) log.spin(() => `[${rid(round.clientRoundId)}] recovering — asking the platform what happened to this round (GET /round)${round.dropped ? ' · the connection dropped: the question waits for READY and goes down the new connection' : ''}`);
+    this.#recovery = recoverRound((abandon) => this.#spins.roundState(round.clientRoundId, abandon), {
+      settled: (answer) => {
+        if (!mine()) return;
+        round.recovered = { state: 'SETTLED', balance: answer.balance, afterMs: Math.round(performance.now() - round.pressedAt), sameSession: answer.sameSession };
+        if (import.meta.env.DEV) log.spin(() => `[${rid(round.clientRoundId)}] recovery: SETTLED after ${String(round.recovered?.afterMs)} ms · the round happened${answer.sameSession ? '' : ' · in ANOTHER session (sameSession false)'} · stops [${answer.result.reelStops.join(',')}] · win ${answer.result.totalWin.toLocaleString('en-US')} → RESULT_FOUND, landing late`);
+        // THE STORED PAYLOAD, byte for byte what the lost reply carried
+        // (step 14 records the answer, not the ingredients). `STOPPING`
+        // lands on its `reelStops`; `EVALUATING` reconciles its
+        // `balanceAfterBet` and plays its events. §10.1.1: "a recovered round
+        // lands the reels on its real offsets rather than re-spinning,
+        // because the spin already happened."
+        const play = (): void => {
+          this.#lastResult = answer.result;
+          fsm.send('RESULT_FOUND');
+        };
+        if (!round.dropped) {
+          play();
+          return;
+        }
+        // Every number here is the server's: the round's `totalWin` and the
+        // asking session's current balance. Nothing is computed.
+        const finding: ResumeFinding = answer.sameSession
+          ? { kind: 'found' }
+          : answer.result.totalWin > 0
+            ? { kind: 'won', win: answer.result.totalWin, balance: answer.balance }
+            : { kind: 'noWin', balance: answer.balance };
+        this.#afterNotice(round, fsm, scene, mine, finding, play);
+      },
+      unknown: (answer) => {
+        if (!mine()) return;
+        round.recovered = { state: 'UNKNOWN', balance: answer.balance, afterMs: Math.round(performance.now() - round.pressedAt), sameSession: null };
+        if (import.meta.env.DEV) log.spin(() => `[${rid(round.clientRoundId)}] recovery: UNKNOWN after ${String(round.recovered?.afterMs)} ms · the platform never saw it · reels snap back · balance ${answer.balance.toLocaleString('en-US')} → NO_ROUND`);
+        const settle = (): void => {
+          // THE AUTHORITY: the server's untouched balance replaces the
+          // press's prediction (debt 43's answer — the recovery's own
+          // balance, not a separate ask).
+          this.#onServerBalance(answer.balance);
+          scene.motion().snapBack();
+          this.#round = null;
+          fsm.send('NO_ROUND');
+          // AFTER the send: `IDLE`'s entry work ends the presentation, which
+          // clears any notice, and this one should outlive that.
+          this.#presentation?.notice(NOTICE_NOT_TAKEN);
+        };
+        if (!round.dropped) {
+          settle();
+          return;
+        }
+        this.#afterNotice(round, fsm, scene, mine, { kind: 'notTaken', balance: answer.balance }, settle);
+      },
+    }, round.clientRoundId, this.#connection);
+  }
+
+  /**
+   * STEP 27 — A FOUND ROUND THAT DROPPED WAITS FOR ITS NOTICE, THEN PLAYS.
+   *
+   * Ruling 2: a resumed round is played from its BEGINNING, in front of the
+   * player — never behind the scrim, never picked up mid-Stage B. So the
+   * answer is held, the overlay says what it was (`ResumeNotice.announce`),
+   * and `then` — `RESULT_FOUND` or `NO_ROUND` — is sent only after the tap,
+   * from a promise continuation: outside every machine's notification, so
+   * run-to-completion has nothing to queue.
+   *
+   * If the connection drops before the tap, the notice no longer stands (the
+   * balance it named belongs to a session now being released as well), the
+   * answer is thrown away, and recovery starts again — gated, so it waits for
+   * the next RECONNECT and asks once there. The round is found again; it is
+   * still played once.
+   */
+  #afterNotice(
+    round: RoundInFlight,
+    fsm: SpinFsm,
+    scene: GameScene,
+    mine: () => boolean,
+    finding: ResumeFinding,
+    then: () => void,
+  ): void {
+    this.#announcing = true;
+    if (import.meta.env.DEV) log.spin(() => `[${rid(round.clientRoundId)}] found after the drop · notice "${finding.kind}" up · the round plays when the player taps past it`);
+    void this.#resumeNotice.announce(finding).then((tapped) => {
+      if (!mine() || this.#round !== round || fsm.state !== 'RECOVERING') return;
+      this.#announcing = false;
+      if (!tapped) {
+        if (import.meta.env.DEV) log.spin(() => `[${rid(round.clientRoundId)}] the connection dropped again before the tap · that answer is dropped · asking again on the next connection`);
+        round.recovered = null;
+        this.#startRecovery(round, fsm, scene, mine);
+        return;
+      }
+      if (import.meta.env.DEV) log.spin(() => `[${rid(round.clientRoundId)}] tapped past the notice · playing the round from its beginning`);
+      then();
+    });
   }
 
   /**
@@ -2434,6 +2602,12 @@ export class GameScreen implements Screen {
     this.#clearWatchdog();
     this.#recovery?.cancel();
     this.#recovery = null;
+    // STEP 27: a resume's notice still up for THIS screen goes with it — left
+    // standing it would offer "TAP TO WATCH IT" over a screen that cannot.
+    if (this.#announcing) {
+      this.#announcing = false;
+      this.#resumeNotice.withdraw();
+    }
     // AN UNRESOLVED ROUND STILL HANDS A SERVER BALANCE OUT (step 22's rule,
     // extended to the states step 23 made reachable). The press put a
     // prediction in the page-level bar; if the round has not resolved, nothing
@@ -2448,7 +2622,16 @@ export class GameScreen implements Screen {
       const known = this.#lastResult;
       // `#lastResult` is cleared at the press, so a non-null one belongs to
       // THIS round — delivered directly, or recovered as `SETTLED`.
-      if (known !== null) this.#onServerBalance(known.balance);
+      //
+      // STEP 27 — NOT A PAYLOAD's BALANCE FROM A SESSION THAT DROPPED. Measured
+      // in report (d): a RECONNECT remounting a screen left in `STOPPING` wrote
+      // the released session's `balance` (50,920,000, a 500 ms credit rollup)
+      // over the new session's 50,000,000 that `main.ts` had just written, and
+      // only the new screen's config put it right. That number is a closed
+      // wallet's. The page has a newer server number, so nothing is written.
+      if (known !== null && unresolved.dropped) {
+        if (import.meta.env.DEV) log.spin(() => `[${rid(unresolved.clientRoundId)}] left after the connection dropped · its payload's balance ${known.balance.toLocaleString('en-US')} is a released session's · NOT handed to the bar`);
+      } else if (known !== null) this.#onServerBalance(known.balance);
       else void this.#askBalance();
     }
     this.#unsubscribeFsm?.();

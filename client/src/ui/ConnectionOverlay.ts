@@ -11,6 +11,14 @@
 // pass replaces both boxes with a drawn panel and a RECONNECT button (new debt
 // 67); the logic here does not change.
 //
+// STEP 27 — THE RESUME's NOTICE (`announce`). A round whose reply was lost in
+// the drop is found by its `clientRoundId` on the new connection, and before it
+// plays the player is told what it was, in the same two boxes: the session it
+// belongs to ended, what it won, and that the win is NOT in the balance shown.
+// `announce` replaces whatever notice is up and resolves when the player taps
+// past it — so the round plays from its beginning in front of them, never
+// behind the scrim — or resolves `false` if the connection drops first.
+//
 // **WHAT IS MISSING, PLAINLY:** there is no panel, no RECONNECT button art, no
 // icon, no spinner while connecting. A win box used as a button is an
 // improvisation the copy has to carry ("TAP TO START A NEW SESSION"). Nothing
@@ -55,11 +63,62 @@ export const OVERLAY_COPY = {
     message: `NEW SESSION · LAST SEEN ${before} · NOW ${after}`,
     action: 'TAP TO CONTINUE',
   }),
+  // STEP 27 — owner's choice of copy, argued in docs/steps/27-resume.md. The
+  // balance named is the server's CURRENT one (the new session's), and the win
+  // is named as the ENDED session's, beside the words "NOT IN BALANCE": the
+  // win box will count 940,000 while the pill does not move, and these two
+  // lines are the only thing that makes that screen honest rather than broken.
+  resume: {
+    won: (win: string, balance: string) => ({
+      message: `SESSION ENDED · ITS LAST SPIN WON ${win}`,
+      action: `TAP TO WATCH IT · NOT IN BALANCE ${balance}`,
+    }),
+    noWin: (balance: string) => ({
+      message: 'SESSION ENDED · ITS LAST SPIN DID NOT WIN',
+      action: `TAP TO WATCH IT · BALANCE NOW ${balance}`,
+    }),
+    notTaken: (balance: string) => ({
+      message: 'SESSION ENDED · YOUR LAST SPIN NEVER REACHED IT',
+      action: `TAP TO CONTINUE · BET NOT TAKEN · BALANCE ${balance}`,
+    }),
+  },
 } as const;
+
+/**
+ * STEP 27: what a resumed round turned out to be, for the notice before it plays.
+ * Every number in it is the SERVER's: the round's `totalWin`, and the asking
+ * session's current balance.
+ *
+ *   won / noWin  SETTLED in a session that ended (`sameSession: false`)
+ *   notTaken     UNKNOWN: it never reached the server
+ *   found        SETTLED in THIS session — no new copy; wait for the notice
+ *                already up, if any. Not reachable over the socket at step 27
+ *                (every drop releases the session); kept so step 28 has a path.
+ */
+export type ResumeFinding =
+  | { readonly kind: 'won'; readonly win: number; readonly balance: number }
+  | { readonly kind: 'noWin'; readonly balance: number }
+  | { readonly kind: 'notTaken'; readonly balance: number }
+  | { readonly kind: 'found' };
+
+/**
+ * STEP 27: the one thing a game screen may ask of the overlay. Resolves `true`
+ * when the player has tapped past the notice (at once if none is up), `false`
+ * when the connection dropped first and the notice no longer stands. The HTTP
+ * column passes one that always resolves `true`: no overlay, no drop.
+ */
+export interface ResumeNotice {
+  announce(finding: ResumeFinding): Promise<boolean>;
+  /** The screen that announced is gone: take its notice down (if it is still up) and settle it `false`. */
+  withdraw(): void;
+}
 
 export interface ConnectionOverlay {
   /** After a RECONNECT's session is bound: say so, with both server balances, until tapped. */
   showNewSession(before: number, after: number): void;
+  /** Step 27: see `ResumeNotice`. */
+  announce(finding: ResumeFinding): Promise<boolean>;
+  withdraw(): void;
   /** What is on screen now — test G prints it. */
   read(): { readonly mode: OverlayMode; readonly message: string; readonly action: string; readonly blocking: boolean };
   /** DOM nodes the overlay owns (constant: built once) — test I counts it. */
@@ -126,6 +185,13 @@ export function createConnectionOverlay(mount: HTMLElement, assets: Assets, gate
   let mode: OverlayMode = 'hidden';
   let everReady = gate.state === 'READY';
   let notice: { message: string; action: string } | null = null;
+  /** Step 27: the resume waiting for this notice's tap, if one is. */
+  let waiting: ((tapped: boolean) => void) | null = null;
+  const settle = (tapped: boolean): void => {
+    const resolve = waiting;
+    waiting = null;
+    resolve?.(tapped);
+  };
 
   const write = (target: { text: HTMLSpanElement }, copy: string): void => {
     target.text.textContent = copy;
@@ -134,6 +200,10 @@ export function createConnectionOverlay(mount: HTMLElement, assets: Assets, gate
 
   const render = (state: ConnState): void => {
     if (state === 'READY') everReady = true;
+    // A drop under a waiting resume: that notice no longer stands (its balance
+    // was a session that is now being released too). The resume asks again on
+    // the next connection and announces again.
+    if (state !== 'READY') settle(false);
     let copy: { message: string; action: string } | null = null;
     if (notice !== null && state === 'READY') {
       mode = 'notice';
@@ -170,6 +240,8 @@ export function createConnectionOverlay(mount: HTMLElement, assets: Assets, gate
       // Tapping on is a genuine gesture in a READY session: it feeds the idle timer.
       gate.input('continue');
       render(gate.state);
+      // AFTER the scrim is down, so the resumed round starts in front of the player.
+      settle(true);
     }
   });
 
@@ -180,7 +252,26 @@ export function createConnectionOverlay(mount: HTMLElement, assets: Assets, gate
 
   return {
     showNewSession(before: number, after: number): void {
+      settle(false);
       notice = OVERLAY_COPY.notice(formatCoins(before), formatCoins(after));
+      render(gate.state);
+    },
+    announce(finding: ResumeFinding): Promise<boolean> {
+      settle(false);
+      if (finding.kind === 'won') notice = OVERLAY_COPY.resume.won(formatCoins(finding.win), formatCoins(finding.balance));
+      else if (finding.kind === 'noWin') notice = OVERLAY_COPY.resume.noWin(formatCoins(finding.balance));
+      else if (finding.kind === 'notTaken') notice = OVERLAY_COPY.resume.notTaken(formatCoins(finding.balance));
+      // 'found': no new copy — wait on the notice already up, or go at once.
+      if (notice === null) return Promise.resolve(true);
+      render(gate.state);
+      return new Promise<boolean>((resolve) => {
+        waiting = resolve;
+      });
+    },
+    withdraw(): void {
+      if (waiting === null) return;
+      notice = null;
+      settle(false);
       render(gate.state);
     },
     read() {
@@ -188,6 +279,7 @@ export function createConnectionOverlay(mount: HTMLElement, assets: Assets, gate
     },
     nodeCount: () => root.querySelectorAll('*').length + 1,
     destroy(): void {
+      settle(false);
       unsubscribe();
       root.remove();
     },
