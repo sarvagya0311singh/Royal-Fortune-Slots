@@ -25,9 +25,24 @@ import type {
   Storage,
   WalletRepository,
 } from './Repository.js';
+// STEP 28: one line when a release takes fences with it (debt 55's lifetime).
+import { createLogger, rid } from '@rfs/server-log';
+
+const log = createLogger('platform');
 
 class InMemorySessionRepository implements SessionRepository {
   readonly #sessions = new Map<string, Session>();
+  /**
+   * STEP 28: what else ends with a session. Today one thing — the fences its
+   * recovery queries wrote (debt 55, the owner's ruling: a fence lives while
+   * the session that wrote it does). Handed in by `createInMemoryStorage`, the
+   * one place that holds all three repositories.
+   */
+  readonly #onRelease: (id: string) => void;
+
+  constructor(onRelease: (id: string) => void) {
+    this.#onRelease = onRelease;
+  }
 
   create(): Promise<Session> {
     // randomUUID is in Node's standard library, so this costs no dependency.
@@ -43,6 +58,7 @@ class InMemorySessionRepository implements SessionRepository {
 
   release(id: string): Promise<void> {
     this.#sessions.delete(id);
+    this.#onRelease(id);
     return Promise.resolve();
   }
 }
@@ -105,16 +121,18 @@ class InMemoryRoundRepository implements RoundRepository {
   readonly #rounds = new Map<string, RoundRecord>();
 
   /**
-   * Step 23: round ids a recovery query declared `UNKNOWN`. A Set rather than a
-   * record in `#rounds` because a fenced id is not a round (see
-   * `RoundRepository.fence`).
+   * Step 23: round ids a recovery query declared `UNKNOWN`. Kept apart from
+   * `#rounds` because a fenced id is not a round (see `RoundRepository.fence`).
+   *
+   * **STEP 28: A MAP, id → the session that WROTE the fence**, because that
+   * session's release is now when the fence goes (`forgetFencesOf`, debt 55).
    *
    * **STEP 27: KEYED BY THE ID ALONE**, where step 23 keyed it like `#rounds`.
    * An `UNKNOWN` answered to a RECONNECT's new session has to close the id in the
    * session that minted it too, and the platform cannot know which that was —
    * there is no record. So a fenced id is refused in every session.
    */
-  readonly #fenced = new Set<string>();
+  readonly #fenced = new Map<string, string>();
 
   /**
    * Step 27: which sessions hold a round under each `clientRoundId` — the index
@@ -248,16 +266,38 @@ class InMemoryRoundRepository implements RoundRepository {
       const other = this.#rounds.get(InMemoryRoundRepository.#key(holders[0], clientRoundId));
       if (other !== undefined) return Promise.resolve({ found: 'another-session', round: other });
     }
-    this.#fenced.add(clientRoundId);
+    this.#fenced.set(clientRoundId, askingSessionId);
     return Promise.resolve({ found: 'nowhere' });
+  }
+
+  /**
+   * STEP 28 — DEBT 55's LIFETIME, THE OWNER's RULING: a fence lives while the
+   * session that WROTE it does (the one whose recovery query was answered
+   * `UNKNOWN`), and goes when that session is released. Not on the interface:
+   * the session repository calls it, through `createInMemoryStorage`'s wiring,
+   * exactly as the database version deletes them in the release's transaction.
+   */
+  forgetFencesOf(sessionId: string): void {
+    let removed = 0;
+    for (const [id, asker] of this.#fenced) {
+      if (asker === sessionId) {
+        this.#fenced.delete(id);
+        removed += 1;
+        log.round(() => `[${rid(id)}] fence removed · the session that wrote it (${sessionId.slice(0, 8)}) was released`);
+      }
+    }
+    if (removed > 0) log.round(() => `fences · ${String(removed)} removed with session ${sessionId.slice(0, 8)} · ${String(this.#fenced.size)} remain`);
   }
 }
 
 /** Not exported past `storage/index.ts`. See that file. */
 export function createInMemoryStorage(): Storage {
+  const rounds = new InMemoryRoundRepository();
   return {
-    sessions: new InMemorySessionRepository(),
+    sessions: new InMemorySessionRepository((id) => {
+      rounds.forgetFencesOf(id);
+    }),
     wallets: new InMemoryWalletRepository(),
-    rounds: new InMemoryRoundRepository(),
+    rounds,
   };
 }

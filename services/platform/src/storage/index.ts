@@ -1,12 +1,19 @@
 // services/platform/src/storage/index.ts — the ONLY door into storage.
 //
-// Today: hands back the in-memory implementation, typed as the interface —
-// three repositories since step 14, and the file did not change shape to gain
-// the third, which was the point of writing it this way at step 04.
-// Later: step 28 changes the one line below to return a database
-// implementation, and nothing else in the service is edited — which is the
-// claim ARCHITECTURE §14 makes and the reason the interface exists at step 04
-// rather than at step 28.
+// Today: hands back ONE of two implementations, typed as the interface —
+// Postgres when `DATABASE_URL` is set, the in-memory Maps when it is not
+// (step 28, owner's ruling 1: both stay, one env var chooses, and the whole
+// suite runs through each). Later: unchanged in shape; step 29's schema change
+// happens behind it.
+//
+// STEP 28 — WHAT ACTUALLY CHANGED HERE, against step 04's prediction ("step 28
+// changes the one line below"). The line changed, and the module grew one
+// TOP-LEVEL `await`: opening Postgres is asynchronous (connect, apply the
+// schema, check it), and `createStorage()` is called synchronously by
+// `src/index.ts`, which is on step 28's zero-diff list. Awaiting at module load
+// means `index.ts` — which imports this file — does not run a line until the
+// database is ready or the process has refused to start. Nothing outside
+// `src/storage/` was edited to accommodate it.
 //
 // THE RULE THIS FILE ENFORCES: the concrete class is named HERE and nowhere
 // else. `createStorage()` is typed as `Storage`, so a caller cannot reach a
@@ -17,12 +24,18 @@
 // client/src/core/index.ts, which exports nothing on purpose). It earns the
 // exception because it is not re-exporting for convenience — it is narrowing
 // the surface deliberately, which is the opposite job.
+import { createLogger } from '@rfs/server-log';
+
 import { createInMemoryStorage } from './InMemoryRepository.js';
+import { openPostgresStorage } from './PostgresRepository.js';
 import type { Storage } from './Repository.js';
+
+const log = createLogger('platform');
 
 export type {
   Coins,
   NewRound,
+  RoundFinding,
   RoundRecord,
   RoundRepository,
   RoundReservation,
@@ -42,6 +55,38 @@ export type {
  * and the swap at step 28 would break them one by one.
  */
 export function createStorage(): Storage {
-  // ← step 28 changes this line, and only this line.
-  return createInMemoryStorage();
+  // ← step 28 changed this line: it returns whichever was chosen below.
+  return chosen;
 }
+
+/**
+ * OWNER'S RULING 1: ONE ENV VAR CHOOSES. Set → Postgres; unset → memory.
+ *
+ * A database that cannot be reached, or whose schema cannot be applied, is a
+ * REFUSAL TO START — the posture of §9.3's ceiling and step 24's deploy gate —
+ * never a quiet fall back to memory. A platform that silently forgot every
+ * round on restart while the operator believed it durable would be the worst
+ * of both.
+ */
+async function choose(): Promise<Storage> {
+  const url = process.env.DATABASE_URL;
+  if (url === undefined || url === '') {
+    log.boot(() => 'storage: IN MEMORY (DATABASE_URL is not set) — nothing survives a restart: sessions, wallets, rounds and fences die with the process');
+    return createInMemoryStorage();
+  }
+  try {
+    const { storage, describe } = await openPostgresStorage(url);
+    log.boot(() => `storage: ${describe}`);
+    return storage;
+  } catch (error) {
+    log.error(
+      '\n[platform] REFUSING TO START — DATABASE_URL is set, so storage must be Postgres, and it could not be opened.\n' +
+        `  ${error instanceof Error ? error.message : String(error)}\n` +
+        '  Start Postgres (`brew services start postgresql@17`), create the database (`createdb rfs`),\n' +
+        '  or unset DATABASE_URL to run in memory.\n',
+    );
+    process.exit(1);
+  }
+}
+
+const chosen: Storage = await choose();
