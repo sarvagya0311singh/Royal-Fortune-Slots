@@ -70,6 +70,7 @@ import { assertLayoutAnchors } from './core/layoutAudit';
 import { currentFit, installStageFit } from './core/stageFit';
 import { installFonts } from './ui/domAssets';
 import { openSession, reopenSession, sessionOpenCount, sessionReopenCount } from './core/session';
+import { readPlayerId } from './core/playerId';
 import { LobbyScreen } from './lobby/LobbyScreen';
 import { GameScreen } from './game/GameScreen';
 import type { LobbySource } from './core/LobbySource';
@@ -85,6 +86,8 @@ import { alwaysReady, createConnection, detachedConnectionMachine } from './core
 import type { ConnectionGate } from './core/net/connection';
 import { CONN_EVENTS, CONN_STATES, CONN_TRANSITION_COUNT, connectionTransitions } from './core/net/connectionTransitions';
 import { createConnectionOverlay } from './ui/ConnectionOverlay';
+import { createOutOfCoinsPopup } from './ui/OutOfCoinsPopup';
+import type { OutOfCoinsPopup } from './ui/OutOfCoinsPopup';
 import type { ConnectionOverlay, ResumeNotice } from './ui/ConnectionOverlay';
 import { gameIdFromPath, LOBBY_PATH, Router } from './router/Router';
 import type { ResolveScreen } from './router/Router';
@@ -217,14 +220,14 @@ const session = currentSession;
 // lose: `alwaysReady()` is a gate that is always READY and sends nothing.
 //
 // WHEN A RECONNECT's SESSION IS BOUND, three things, in this order:
-//   1. read the OLD balance off the model — the last server number, before
-//      anything overwrites it;
-//   2. write the new session's balance — the server's, the authority (§7.5);
-//   3. tell the player, with both numbers, that the session is NEW (ruling 1:
-//      a balance that changes by itself with no explanation is the one thing
-//      this project refuses to ship), and remount the current screen — §7.3's
-//      "fresh session, idle screen", and the teardown that cancels everything
-//      the released session left in flight.
+//   1. write the new session's balance — the server's, the authority (§7.5).
+//      STEP 29: the PLAYER's, so the same wallet the dropped session spent;
+//   2. tell the player the connection is back, with that balance (step 26's
+//      ruling 1 showed "LAST SEEN x · NOW y" because the balance had been
+//      RESET; step 29 removed the reset, and the owner's Q8 the pair), and
+//      remount the current screen — §7.3's "fresh session, idle screen", and
+//      the teardown that cancels everything the released session left in
+//      flight.
 //   STEP 27 — UNLESS THE SCREEN HOLDS AN UNRESOLVED ROUND. A game screen still
 //      RECOVERING (the drop lost the reply) is KEPT: its recovery waited out the
 //      drop and is, by the time this runs, asking once on the new connection.
@@ -239,10 +242,12 @@ const connection: ConnectionGate =
         openSession: (reconnect) => (reconnect ? (currentSession = reopenSession(lobbySource)) : currentSession),
         sessionOpened: (opened, reconnect) => {
           if (!reconnect) return; // the page load's is written at the bottom of this file, as always
-          const before = model.balance;
+          // STEP 29: the PLAYER's balance — the same wallet as before the drop,
+          // plus whatever settled during it. One number, the server's; step
+          // 26's "LAST SEEN x · NOW y" pair described a reset that is gone.
           model.balance = opened.balance;
           window.topBar.sessionId = opened.sessionId;
-          overlay?.showNewSession(before, opened.balance);
+          overlay?.showNewSession(opened.balance);
           if (router.screen()?.holdsUnresolvedRound?.() === true) {
             if (import.meta.env.DEV) log.conn(() => 'RECONNECT: the screen holds an unresolved round — KEPT, not remounted; its recovery asks on this connection');
             return;
@@ -310,6 +315,9 @@ if (import.meta.env.DEV) {
     overlayNodes: () => overlay?.nodeCount() ?? 0,
     stopPonging: (stopped: boolean) => socket?.debugStopPonging(stopped),
     sessionReopens: sessionReopenCount,
+    // STEP 29: the player id this browser keeps, and the ROC pop-up's state.
+    player: readPlayerId,
+    outOfCoins: () => outOfCoins.read(),
   };
 }
 
@@ -401,6 +409,11 @@ const resolve: ResolveScreen = (path, navigate) => {
     // overlay (declared below; `resolve` runs after it exists, as `controller`
     // does). Over HTTP there is no overlay and nothing to wait for.
     overlay ?? NO_RESUME_NOTICE,
+    // STEP 29: the last SERVER balance (the model's authority, never its
+    // prediction), for the out-of-coins check at the press — and the pop-up
+    // that check raises (declared below, like the overlay).
+    () => model.balance,
+    outOfCoins,
   );
 };
 
@@ -422,6 +435,15 @@ const router = new Router(mount, resolve, (path) => {
 // STEP 26: §7.3's BLOCKING OVERLAY, site-wide, built once, above both screens.
 // Socket column only — over HTTP nothing can raise it.
 const overlay: ConnectionOverlay | null = socket === null ? null : createConnectionOverlay(mount, assets, connection);
+
+// STEP 29: THE OUT-OF-COINS ("ROC") POP-UP — the owner's ruling on what a
+// player sees when their bet is more than their balance, now that a new
+// session no longer refills the bankroll. Built once, both columns, under the
+// connection overlay. BACK TO LOBBY is the router's, so the game screen still
+// cannot name a route (it is not handed `navigate`, step 06's decision).
+const outOfCoins: OutOfCoinsPopup = createOutOfCoinsPopup(mount, assets, () => {
+  router.navigate(LOBBY_PATH);
+});
 
 // The controller is told what "home" MEANS; it is not given the router. The bar
 // must not be able to import `router/`, or it stops being liftable into a second
@@ -477,6 +499,8 @@ declare global {
       readonly overlayNodes: () => number;
       readonly stopPonging: (stopped: boolean) => void;
       readonly sessionReopens: () => number;
+      readonly player: () => string | null;
+      readonly outOfCoins: () => ReturnType<OutOfCoinsPopup['read']>;
     };
   }
 }

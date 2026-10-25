@@ -2,8 +2,9 @@
 // §7.6's recovery question, answered.
 //
 // Today: reads one round record and says SETTLED, OPEN or UNKNOWN, with the
-// asker's wallet's current balance in every case — since step 27 finding the
-// round by its `clientRoundId` in ANY session, not only the asker's (below). Since step 23 it has its client —
+// asking PLAYER's current balance in every case — since step 29 finding the
+// round by the player AND its `clientRoundId` (below; any session in step 27,
+// the asker's session before that). Since step 23 it has its client —
 // `RECOVERING` asks it after a spin fails or times out (`client/src/game/
 // Recovery.ts`) — and it FENCES an id it answers `UNKNOWN` for, so that answer
 // can never be made false by the same request arriving late (see
@@ -57,16 +58,29 @@
 //     asker, and the balance in every answer is still the ASKER'S OWN.
 //   * Spending is not widened: `reserve` keeps the (session, id) key.
 //
-// What it is NOT is how a production idempotency key is usually scoped — to an
-// account. There is no account until step 29, and the session is the only
+// What it was NOT is how a production idempotency key is usually scoped — to an
+// account. There was no account until step 29, and the session was the only
 // principal; scoping to it made the round unreachable exactly when it was
-// needed. Step 29 should re-scope this read to the PLAYER.
+// needed.
 //
-// Two answers are new. `SETTLED` carries `sameSession: false` when the round
-// was another session's, because its payload's two balances are then a closed
-// wallet's (see the contract). And an id held by MORE than one other session —
-// only possible when a client reuses ids — is refused 409 rather than answered
-// with one of them picked.
+// ---------------------------------------------------------------------------
+// STEP 29: THE PLAYER AND THE ID (debt 73)
+// ---------------------------------------------------------------------------
+//
+// There is an account now, so the read is narrowed to it: the asking session's
+// PLAYER, and the id. A RECONNECT's session is the same player, so it still
+// finds the round its dropped session played — which is all step 27 needed.
+// Another player asking about the same id is answered `UNKNOWN`, as if it had
+// never been spun: from where that player stands, it never was. Step 29's test
+// F shows this scope refusing, because a scope that has never refused anything
+// is not a scope.
+//
+// Two of step 27's answers went with it. `ambiguous` (an id held by more than
+// one other session) cannot happen inside one player's key space. And
+// `sameSession` — "this round's balances are a CLOSED wallet's, do not show
+// them" — is never true any more: every round of the player settled into the
+// player's wallet, so its two balances are this player's money, and the client
+// plays them like any other round (done-when 2).
 import type { RoundStateResponse } from '@rfs/contracts';
 import { SCHEMA_VERSION } from '@rfs/contracts';
 
@@ -133,44 +147,32 @@ export async function queryRound(
       body: {
         error: `unknown session '${request.sessionId}'`,
         hint:
-          'Part 1 keeps sessions in memory (§9.4), so restarting the platform forgets every ' +
-          'session AND every round record. After a platform restart there is nothing to recover.',
+          'This platform has no open session with that id: it was released (its socket closed), or ' +
+          'the platform restarted in memory. Rounds belong to the PLAYER (step 29): open a new ' +
+          'session with your playerId and ask again from it.',
       },
     };
   }
 
-  const balance = await storage.wallets.balance(session.id);
+  const balance = await storage.wallets.balance(session.playerId);
   if (balance === undefined) {
-    log.error(`[platform] session ${session.id} has no wallet — /session/open's invariant broke`);
-    return { status: 500, body: { error: 'that session has no wallet' } };
+    log.error(`[platform] player ${session.playerId} has no wallet — players.create's invariant broke`);
+    return { status: 500, body: { error: "that session's player has no wallet" } };
   }
 
-  // STEP 23: `fence`, NOT `find`. It returns the record exactly as `find` did
+  // STEP 23: `fence`, NOT `find`. It returns the record exactly as `find` does
   // when there is one; when there is none it CLOSES the id before answering
   // `UNKNOWN`, so the answer cannot be made false afterwards by the same
   // request arriving late (see `RoundRepository.fence`). This is the one GET in
   // the platform that writes, and it writes idempotently: asking twice fences
   // once and answers `UNKNOWN` twice.
   //
-  // STEP 27: it looks in the asker's session, then in any ONE other session,
-  // and only then fences — for every session (see this file's header).
-  const finding = await storage.rounds.fence(session.id, request.clientRoundId);
+  // STEP 29: the player's rounds and the player's fence (this file's header).
+  // The asking session is passed as the fence's lifetime, not as its key.
+  const finding = await storage.rounds.fence(session.playerId, session.id, request.clientRoundId);
 
-  if (finding.found === 'ambiguous') {
-    log.round(() => `[${rid(request.clientRoundId)}] query → REFUSED 409 · not this session's, and ${String(finding.sessions)} other sessions used this id · nothing picked, nothing fenced`);
-    return {
-      status: 409,
-      body: {
-        error: `round '${request.clientRoundId}' is not this session's, and ${String(finding.sessions)} other sessions used that id`,
-        hint:
-          'A clientRoundId is a fresh UUID per press (§7.4). Two sessions holding the same one means ' +
-          'a client reused an id, and answering with either round would be a guess about which.',
-      },
-    };
-  }
-
-  if (finding.found === 'nowhere') {
-    log.round(() => `[${rid(request.clientRoundId)}] query → UNKNOWN · found in no session · the id is now FENCED in every session: a late copy of the spin will be refused 409 · balance ${balance.toLocaleString('en-US')}`);
+  if (!finding.found) {
+    log.round(() => `[${rid(request.clientRoundId)}] query → UNKNOWN · player ${session.playerId.slice(0, 8)} has no round under this id · now FENCED for this player: a late copy of the spin will be refused 409 · balance ${balance.toLocaleString('en-US')}`);
     const body: RoundStateResponse = {
       schemaVersion: SCHEMA_VERSION,
       state: 'UNKNOWN',
@@ -181,15 +183,15 @@ export async function queryRound(
   }
 
   const round = finding.round;
-  const sameSession = finding.found === 'own';
-  // The log names WHERE it was found, because that is the step's whole change.
-  const where = sameSession
-    ? ''
-    : ` · found in ANOTHER session (${round.sessionId.slice(0, 8)}) by its clientRoundId — identification, not inheritance`;
+  // The log names WHICH session spun it, because after a RECONNECT that is the
+  // whole of the resume: another session, the same player, the same wallet.
+  const where = round.sessionId === session.id
+    ? ' · spun in this session'
+    : ` · spun in session ${round.sessionId.slice(0, 8)}, the same player's (${session.playerId.slice(0, 8)}) — the same wallet`;
 
   if (round.state === 'SETTLED' && round.result !== null) {
     const stored = round.result;
-    log.round(() => `[${rid(request.clientRoundId)}] query → SETTLED ${round.roundId}${where} · the stored result goes back · ${sameSession ? '' : `its balances are that session's (afterBet ${stored.balanceAfterBet.toLocaleString('en-US')} → ${stored.balance.toLocaleString('en-US')}), sameSession false · `}this session's balance ${balance.toLocaleString('en-US')}`);
+    log.round(() => `[${rid(request.clientRoundId)}] query → SETTLED ${round.roundId}${where} · the stored result goes back (afterBet ${stored.balanceAfterBet.toLocaleString('en-US')} → ${stored.balance.toLocaleString('en-US')}) · the player's balance now ${balance.toLocaleString('en-US')}`);
     const body: RoundStateResponse = {
       schemaVersion: SCHEMA_VERSION,
       state: 'SETTLED',
@@ -200,7 +202,6 @@ export async function queryRound(
       // would be a second answer to a question already answered once.
       result: round.result,
       balance,
-      sameSession,
     };
     return { status: 200, body };
   }

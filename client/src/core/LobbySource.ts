@@ -30,8 +30,12 @@ export interface LobbySource {
    * §12.0's `POST /session/open`, or the socket's `session.open` frame. ONCE per
    * page load — `core/session.ts` counts the calls and says so loudly on a
    * second. Over the socket this also BINDS the session to the connection.
+   *
+   * STEP 29: `playerId` is the id this browser kept, or `null`; it travels as
+   * the `SessionOpenRequest` body. `core/session.ts` reads and keeps it — a
+   * source only carries it.
    */
-  openSession(): Promise<SessionOpenResponse>;
+  openSession(playerId: string | null): Promise<SessionOpenResponse>;
 
   /** §12.0's `GET /games`, or the `games` frame. Asked on every lobby mount (step 05's ruling: no cache). */
   catalog(): Promise<GamesListResponse>;

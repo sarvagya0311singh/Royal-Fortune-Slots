@@ -30,8 +30,9 @@
 // of a response. The owner's ruling (step 22): a separate, minimal route.
 //
 // It lives under `wallet/` rather than `slot/` because nothing about it is slot
-// traffic: no game id, no round, nothing proxied. §9.4 — "the platform service
-// session owns the balance" — and this is that ownership, read.
+// traffic: no game id, no round, nothing proxied. §9.4 said "the platform
+// service session owns the balance"; since step 29 the PLAYER does, and the
+// session only points at it — so this reads `session.playerId`'s wallet.
 import type { BalanceResponse } from '@rfs/contracts';
 import { SCHEMA_VERSION } from '@rfs/contracts';
 
@@ -84,16 +85,17 @@ export async function queryBalance(
       body: {
         error: `unknown session '${request.sessionId}'`,
         hint:
-          'Part 1 keeps sessions in memory (§9.4), so restarting the platform forgets every ' +
-          'session and its wallet. There is no balance to report.',
+          'This platform has no open session with that id: it was released (its socket closed), or ' +
+          'the platform restarted in memory. The balance belongs to the PLAYER (step 29) — open a ' +
+          'new session with POST /session/open, sending your playerId, and ask again.',
       },
     };
   }
 
-  const balance = await storage.wallets.balance(session.id);
+  const balance = await storage.wallets.balance(session.playerId);
   if (balance === undefined) {
-    log.error(`[platform] session ${session.id} has no wallet — /session/open's invariant broke`);
-    return { status: 500, body: { error: 'that session has no wallet' } };
+    log.error(`[platform] player ${session.playerId} has no wallet — players.create's invariant broke`);
+    return { status: 500, body: { error: "that session's player has no wallet" } };
   }
 
   const body: BalanceResponse = { schemaVersion: SCHEMA_VERSION, balance };

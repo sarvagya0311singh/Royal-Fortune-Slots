@@ -218,10 +218,10 @@ const server = createServer((request, response) => {
     });
   });
 
-  // Preflight. `POST /session/open` sends no body and no Content-Type today,
-  // which makes it a "simple" request that browsers do not preflight — but the
-  // first time it carries a body that changes, and a route that only works
-  // until someone adds a field is a trap.
+  // Preflight. Since step 29 `POST /session/open` carries a JSON body (the
+  // player id) and so a `Content-Type: application/json`, which makes it a
+  // non-simple request the browser DOES preflight — the case this branch was
+  // written for before it happened.
   if (request.method === 'OPTIONS') {
     response.writeHead(204).end();
     return;
@@ -232,7 +232,23 @@ const server = createServer((request, response) => {
   const path = (request.url ?? '/').split('?')[0];
 
   if (request.method === 'POST' && path === '/session/open') {
-    void serveSessionOpen(response);
+    // STEP 29: the body names the player the browser kept (`SessionOpenRequest`).
+    // An empty body — a step-28 page, or `curl -X POST` — is a request with no
+    // player id: a new player, not an error (see `answerSessionOpen`).
+    void readBody(request).then((text) => {
+      if (text === null) {
+        sendJson(response, 413, { error: `request body exceeded ${String(MAX_BODY_BYTES)} bytes, or the connection failed` });
+        return;
+      }
+      let body: unknown;
+      try {
+        body = text === '' ? undefined : JSON.parse(text);
+      } catch (error) {
+        sendJson(response, 400, { error: 'the request body is not valid JSON', hint: String(error) });
+        return;
+      }
+      void serveSessionOpen(response, body);
+    });
     return;
   }
 
@@ -358,8 +374,8 @@ const server = createServer((request, response) => {
 // headers, a body stream, a query string, a status line.
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function serveSessionOpen(response: ServerResponse): Promise<void> {
-  const answer = await answerSessionOpen(storage);
+async function serveSessionOpen(response: ServerResponse, body: unknown): Promise<void> {
+  const answer = await answerSessionOpen(storage, 'http', body);
   sendJson(response, answer.status, answer.body);
 }
 

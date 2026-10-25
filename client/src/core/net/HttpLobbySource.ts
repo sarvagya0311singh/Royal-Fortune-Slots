@@ -11,7 +11,7 @@
 // a one-file swap quietly became three (debt 17). `lobby/catalog.ts` was
 // deleted; `core/session.ts` kept its once-per-page counter and now asks
 // through whichever `LobbySource` it is handed.
-import type { GamesListResponse, SessionOpenResponse } from '@rfs/contracts';
+import type { GamesListResponse, SessionOpenRequest, SessionOpenResponse } from '@rfs/contracts';
 import { SCHEMA_VERSION } from '@rfs/contracts';
 
 import { assertSchemaVersion, requestJson } from '../http';
@@ -23,8 +23,12 @@ export class HttpLobbySource implements LobbySource {
    * that has side effects is the kind of thing a browser prefetcher or a retry
    * turns into two wallets. (Carried from `core/session.ts`.)
    */
-  async openSession(): Promise<SessionOpenResponse> {
-    const body = await requestJson<SessionOpenResponse>('/session/open', 'POST');
+  async openSession(playerId: string | null): Promise<SessionOpenResponse> {
+    // STEP 29: the `SessionOpenRequest` as a JSON body. Carrying a body (and so
+    // `Content-Type: application/json`) makes this a preflighted request; the
+    // platform's OPTIONS branch and its allowed headers already cover it.
+    const ask: SessionOpenRequest = { playerId };
+    const body = await requestJson<SessionOpenResponse>('/session/open', 'POST', undefined, ask);
     assertSchemaVersion('/session/open', body.schemaVersion, SCHEMA_VERSION);
     return body;
   }

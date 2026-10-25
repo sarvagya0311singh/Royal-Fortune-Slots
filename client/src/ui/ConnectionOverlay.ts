@@ -6,15 +6,17 @@
 // / SESSION EXPIRED / CONNECTING), the lower one is the button and its copy says
 // what pressing it does. It shows whenever the connection machine is not READY
 // — after the page has been READY once, so a page load does not flash it — and,
-// after a RECONNECT, it stays up to SAY THAT THE SESSION IS NEW and show the
-// balance before and after, until the player taps on (ruling 1). Later: the art
+// after a RECONNECT, it stays up to say the connection is back and show the
+// balance, until the player taps on (step 26's ruling 1; copy changed at step
+// 29, below). Later: the art
 // pass replaces both boxes with a drawn panel and a RECONNECT button (new debt
 // 67); the logic here does not change.
 //
 // STEP 27 — THE RESUME's NOTICE (`announce`). A round whose reply was lost in
 // the drop is found by its `clientRoundId` on the new connection, and before it
-// plays the player is told what it was, in the same two boxes: the session it
-// belongs to ended, what it won, and that the win is NOT in the balance shown.
+// plays the player is told what it was, in the same two boxes. STEP 29: the
+// win IS in the balance shown now — the wallet is the player's, not the
+// dropped session's — and the copy says so (owner's Q8: CONNECTION RESTORED).
 // `announce` replaces whatever notice is up and resolves when the player taps
 // past it — so the round plays from its beginning in front of them, never
 // behind the scrim — or resolves `false` if the connection drops first.
@@ -53,29 +55,26 @@ export const OVERLAY_COPY = {
   lost: { message: 'CONNECTION LOST', action: 'TAP TO START A NEW SESSION' },
   expired: { message: 'SESSION EXPIRED', action: 'TAP TO START A NEW SESSION' },
   connecting: { message: 'CONNECTING', action: 'PLEASE WAIT' },
-  // "LAST SEEN", NOT "WAS" — measured, step 26 test F. `before` is the last
-  // balance THIS PAGE heard from the server. A round that settled during the
-  // drop (its reply lost) moved the old session's wallet after that, and the
-  // old session is released, so nobody can say what it finally held. "WAS"
-  // claimed a fact the client does not have; "LAST SEEN" says exactly what it
-  // knows. (That such a win is lost with the session is debt 71.)
-  notice: (before: string, after: string) => ({
-    message: `NEW SESSION · LAST SEEN ${before} · NOW ${after}`,
+  // STEP 29 — owner's Q8. Step 26's "NEW SESSION · LAST SEEN x · NOW y" said
+  // the balance had been RESET; it no longer is. The RECONNECT's session opens
+  // onto the same player's wallet, so there is one number to show, and it is
+  // the server's.
+  notice: (balance: string) => ({
+    message: `CONNECTION RESTORED · BALANCE ${balance}`,
     action: 'TAP TO CONTINUE',
   }),
-  // STEP 27 — owner's choice of copy, argued in docs/steps/27-resume.md. The
-  // balance named is the server's CURRENT one (the new session's), and the win
-  // is named as the ENDED session's, beside the words "NOT IN BALANCE": the
-  // win box will count 940,000 while the pill does not move, and these two
-  // lines are the only thing that makes that screen honest rather than broken.
+  // STEP 27's notice, STEP 29's copy (owner's Q8). Step 27 named the win as an
+  // ENDED session's, "NOT IN BALANCE", because the dropped session's wallet
+  // was closed. Since step 29 the round settled into the PLAYER's wallet, so
+  // the balance named — the server's current number — already holds the win.
   resume: {
     won: (win: string, balance: string) => ({
-      message: `SESSION ENDED · ITS LAST SPIN WON ${win}`,
-      action: `TAP TO WATCH IT · NOT IN BALANCE ${balance}`,
+      message: `CONNECTION RESTORED · YOUR LAST SPIN WON ${win}`,
+      action: `TAP TO WATCH IT · BALANCE ${balance}`,
     }),
     noWin: (balance: string) => ({
-      message: 'SESSION ENDED · ITS LAST SPIN DID NOT WIN',
-      action: `TAP TO WATCH IT · BALANCE NOW ${balance}`,
+      message: 'CONNECTION RESTORED · YOUR LAST SPIN DID NOT WIN',
+      action: `TAP TO WATCH IT · BALANCE ${balance}`,
     }),
     notTaken: (balance: string) => ({
       message: 'SESSION ENDED · YOUR LAST SPIN NEVER REACHED IT',
@@ -86,20 +85,20 @@ export const OVERLAY_COPY = {
 
 /**
  * STEP 27: what a resumed round turned out to be, for the notice before it plays.
- * Every number in it is the SERVER's: the round's `totalWin`, and the asking
- * session's current balance.
+ * Every number in it is the SERVER's: the round's `totalWin`, and the player's
+ * current balance.
  *
- *   won / noWin  SETTLED in a session that ended (`sameSession: false`)
- *   notTaken     UNKNOWN: it never reached the server
- *   found        SETTLED in THIS session — no new copy; wait for the notice
- *                already up, if any. Not reachable over the socket at step 27
- *                (every drop releases the session); kept so step 28 has a path.
+ *   won / noWin  SETTLED — found by the player and its `clientRoundId`
+ *   notTaken     UNKNOWN: no record of it (debt 79 on that copy, untouched)
+ *
+ * (Step 27's `found` — "settled in THIS session, no new copy" — was removed at
+ * step 29: it existed to tell a same-session round from a closed wallet's, and
+ * every found round is now the player's.)
  */
 export type ResumeFinding =
   | { readonly kind: 'won'; readonly win: number; readonly balance: number }
   | { readonly kind: 'noWin'; readonly balance: number }
-  | { readonly kind: 'notTaken'; readonly balance: number }
-  | { readonly kind: 'found' };
+  | { readonly kind: 'notTaken'; readonly balance: number };
 
 /**
  * STEP 27: the one thing a game screen may ask of the overlay. Resolves `true`
@@ -114,8 +113,8 @@ export interface ResumeNotice {
 }
 
 export interface ConnectionOverlay {
-  /** After a RECONNECT's session is bound: say so, with both server balances, until tapped. */
-  showNewSession(before: number, after: number): void;
+  /** After a RECONNECT's session is bound: say so, with the server's balance, until tapped. */
+  showNewSession(balance: number): void;
   /** Step 27: see `ResumeNotice`. */
   announce(finding: ResumeFinding): Promise<boolean>;
   withdraw(): void;
@@ -251,18 +250,16 @@ export function createConnectionOverlay(mount: HTMLElement, assets: Assets, gate
   render(gate.state);
 
   return {
-    showNewSession(before: number, after: number): void {
+    showNewSession(balance: number): void {
       settle(false);
-      notice = OVERLAY_COPY.notice(formatCoins(before), formatCoins(after));
+      notice = OVERLAY_COPY.notice(formatCoins(balance));
       render(gate.state);
     },
     announce(finding: ResumeFinding): Promise<boolean> {
       settle(false);
       if (finding.kind === 'won') notice = OVERLAY_COPY.resume.won(formatCoins(finding.win), formatCoins(finding.balance));
       else if (finding.kind === 'noWin') notice = OVERLAY_COPY.resume.noWin(formatCoins(finding.balance));
-      else if (finding.kind === 'notTaken') notice = OVERLAY_COPY.resume.notTaken(formatCoins(finding.balance));
-      // 'found': no new copy — wait on the notice already up, or go at once.
-      if (notice === null) return Promise.resolve(true);
+      else notice = OVERLAY_COPY.resume.notTaken(formatCoins(finding.balance));
       render(gate.state);
       return new Promise<boolean>((resolve) => {
         waiting = resolve;

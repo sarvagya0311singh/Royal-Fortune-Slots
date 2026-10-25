@@ -359,12 +359,9 @@ export class HttpSpinSource implements SpinSource {
     if (body.state === 'SETTLED' && !Array.isArray(body.result.reelStops)) {
       throw new Error(`round: ${path} said SETTLED with no reelStops to land on.`);
     }
-    // STEP 27: whose wallet the payload's two balances are. Without it a found
-    // round from an ended session could not be told from this session's own,
-    // and the presentation would roll up to a closed wallet's number.
-    if (body.state === 'SETTLED' && typeof body.sameSession !== 'boolean') {
-      throw new Error(`round: ${path} said SETTLED without sameSession (step 27), so the client cannot tell whose wallet its balances are.`);
-    }
+    // (STEP 29 removed step 27's `sameSession` check: every round the query can
+    // find is this player's and settled into this player's wallet, so there is
+    // no "whose wallet" left to ask.)
     return body;
   }
 

@@ -32,7 +32,11 @@ export const PORT = Number(process.env.PORT ?? 4000);
  * plumbing, not a new bankroll. The way to SEE the wire is to change this
  * constant and restart — which is one of the step's break tests.
  *
- * §9.4: part 1 gives every session a fresh bankroll and persists nothing.
+ * §9.4: part 1 gave every session a fresh bankroll and persisted nothing.
+ * STEP 29: it is what a NEW PLAYER's wallet opens with — once, when the server
+ * mints the player — and never again for that player. A reconnect, a reload or
+ * a closed browser keeps the wallet; only a browser that lost its player id
+ * (cleared storage, a private window, another device) starts here again.
  */
 export const STARTING_BANKROLL = 50_000_000;
 

@@ -3,8 +3,9 @@
 // Today: hands back ONE of two implementations, typed as the interface —
 // Postgres when `DATABASE_URL` is set, the in-memory Maps when it is not
 // (step 28, owner's ruling 1: both stay, one env var chooses, and the whole
-// suite runs through each). Later: unchanged in shape; step 29's schema change
-// happens behind it.
+// suite runs through each). Later: unchanged in shape. Step 29's schema change
+// happened behind it (`migrations/002_players.sql`, applied by `migrate.ts`);
+// what this file exports grew by the player types and lost nothing.
 //
 // STEP 28 — WHAT ACTUALLY CHANGED HERE, against step 04's prediction ("step 28
 // changes the one line below"). The line changed, and the module grew one
@@ -35,15 +36,20 @@ const log = createLogger('platform');
 export type {
   Coins,
   NewRound,
+  Player,
+  PlayerRepository,
   RoundFinding,
   RoundRecord,
   RoundRepository,
   RoundReservation,
+  RoundSettleOutcome,
   RoundSettlement,
   RoundState,
   Session,
   SessionRepository,
+  SettledMoney,
   Storage,
+  Transport,
   WalletRepository,
 } from './Repository.js';
 
@@ -71,7 +77,7 @@ export function createStorage(): Storage {
 async function choose(): Promise<Storage> {
   const url = process.env.DATABASE_URL;
   if (url === undefined || url === '') {
-    log.boot(() => 'storage: IN MEMORY (DATABASE_URL is not set) — nothing survives a restart: sessions, wallets, rounds and fences die with the process');
+    log.boot(() => 'storage: IN MEMORY (DATABASE_URL is not set) — nothing survives a restart: players, sessions, wallets, rounds and fences die with the process, so every returning browser is a NEW player after one');
     return createInMemoryStorage();
   }
   try {

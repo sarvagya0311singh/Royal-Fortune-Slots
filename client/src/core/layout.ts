@@ -977,3 +977,24 @@ export const connectionOverlay = {
   /** The win box's own text inset (`game.winBoxTextInset`), for the same art, borrowed. */
   textInset: 20,
 } as const;
+
+/**
+ * THE OUT-OF-COINS POP-UP (step 29, owner's ruling on Q5) — shown when a spin
+ * is pressed with a bet larger than the player's balance. Same constraint as
+ * the connection overlay above: no panel and no button art exist, so it is
+ * THREE `bar.winBox` boxes over a scrim — what happened, the shop (inert until
+ * a shop exists), and the way back to the lobby. Positioned on the STAGE, like
+ * the overlay, because it is a DOM layer over the game's canvas.
+ *
+ *   x = 1180 / 2                       = 590
+ *   message y = 800 / 2 − (50 + 20)    = 330
+ *   shop    y = 800 / 2                = 400
+ *   lobby   y = 800 / 2 + (50 + 20)    = 470   (20 px gaps between three 50 px boxes)
+ */
+export const outOfCoinsPopup = {
+  message: { x: stage.width / 2, y: stage.height / 2 - 70 },
+  shop: { x: stage.width / 2, y: stage.height / 2 },
+  lobby: { x: stage.width / 2, y: stage.height / 2 + 70 },
+  /** The win box's own text inset, borrowed, as the overlay borrows it. */
+  textInset: 20,
+} as const;

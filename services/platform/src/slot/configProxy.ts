@@ -268,17 +268,18 @@ export async function proxySlotConfig(
   //
   // Read AFTER the upstream call, not before, so the number is as fresh as the
   // response it travels in. §5.1 and §9.4: the wallet lives here, and this is
-  // the only line in the assembly that touches player data.
-  const balance = await storage.wallets.balance(session.id);
+  // the only line in the assembly that touches player data. Step 29: the
+  // PLAYER's wallet — the session only points at it.
+  const balance = await storage.wallets.balance(session.playerId);
   if (balance === undefined) {
-    // A session with no wallet is a state `POST /session/open` is written to
-    // make impossible (it seeds the wallet in the same call). Reaching here
-    // means that invariant broke, which is a defect in this service and not
+    // A player with no wallet is a state `players.create` is written to make
+    // impossible (it opens the wallet in the same act). Reaching here means
+    // that invariant broke, which is a defect in this service and not
     // something the caller did — hence 500, and hence no advice.
-    log.error(`[platform] session ${session.id} has no wallet — /session/open's invariant broke`);
+    log.error(`[platform] player ${session.playerId} has no wallet — players.create's invariant broke`);
     return {
       status: 500,
-      body: { error: 'that session has no wallet' },
+      body: { error: "that session's player has no wallet" },
     };
   }
 

@@ -32,10 +32,10 @@
 // finds the round by its `clientRoundId` — in the session the drop released.
 // Before the round plays, the player is told what it was (`ResumeNotice`), and
 // it plays from its beginning: the reels land on its offsets, Stage A, Stage B.
-// When the platform says it settled in ANOTHER session (`sameSession: false`)
-// its two balances are a closed wallet's, so neither is shown: the bar takes
-// the server's CURRENT number with no rollup and the win box alone counts the
-// win. Step 29 (a wallet that is the player's) removes that special case.
+// STEP 29 REMOVED STEP 27's SPECIAL CASE. A round found after a drop settled
+// into the PLAYER's wallet — the same one the RECONNECT's session points at —
+// so its two balances are this player's money and it plays like any round:
+// the bar snaps to its `balanceAfterBet` and rolls to its `balance` (done-when 2).
 //
 // STEP 13 ADDED NO LOAD AND NO LIFETIME. The symbols atlas rides along inside
 // the asset pack this screen already fetched (`core/assets.ts`'s `loadGamePack`
@@ -110,6 +110,7 @@ import { newClientRoundId } from '../core/SpinSource';
 import type { ConnectionGate } from '../core/net/connection';
 import type { ConnState } from '../core/net/connectionTransitions';
 import type { ResumeFinding, ResumeNotice } from '../ui/ConnectionOverlay';
+import type { OutOfCoinsPopup } from '../ui/OutOfCoinsPopup';
 import { spinSourceStats } from '../core/net/HttpSpinSource';
 import { fitTextCalls, formatCoinsCalls } from '../core/money';
 import { SlotModel, slotModelStats } from './SlotModel';
@@ -264,8 +265,6 @@ declare global {
       recovery: () => { attempts: readonly RecoveryAttempt[]; pauses: readonly RecoveryPause[]; pendingTimers: number; finished: boolean } | null;
       /** Step 27: is a resume's notice up for this screen, waiting for the tap? */
       announcing: () => boolean;
-      /** Step 27: was the result on screen found in ANOTHER session (its balances withheld)? */
-      resultIsForeign: () => boolean;
       /** Step 23: is the 8 s watchdog armed right now? */
       watchdogArmed: () => boolean;
     } | null;
@@ -493,15 +492,11 @@ export interface RoundInFlight {
   readonly pressedAt: number;
   /** How it failed, if it did: the reason and the wall-clock ms after the press. */
   failure: { readonly reason: 'timeout' | 'request failed'; readonly afterMs: number } | null;
-  /**
-   * How recovery answered, if it has. `sameSession` (step 27) is the platform's
-   * word on whose wallet a SETTLED payload's balances are; null for UNKNOWN.
-   */
+  /** How recovery answered, if it has. */
   recovered: {
     readonly state: 'SETTLED' | 'UNKNOWN';
     readonly balance: number;
     readonly afterMs: number;
-    readonly sameSession: boolean | null;
   } | null;
   /**
    * STEP 27: the connection left READY while this round was unresolved. Over
@@ -766,12 +761,14 @@ export class GameScreen implements Screen {
   #announcing = false;
 
   /**
-   * STEP 27: the result being presented was found in ANOTHER session
-   * (`sameSession: false`), so its `balanceAfterBet` and `balance` are a closed
-   * wallet's and must not reach the bar. Set on entering `EVALUATING`, read on
-   * entering `PRESENTING` (by when `#round` has been cleared), reset at the press.
+   * STEP 29: the last balance the SERVER sent (`TopBarModel.balance` — never
+   * the prediction), read by the out-of-coins check at the press. In `IDLE`
+   * and `PRESENTING`, the only states a press can spin from, it is the last
+   * round's final `balance`: `WinPresentation` commits it at Stage A's start.
    */
-  #resultIsForeign = false;
+  readonly #serverBalance: () => number;
+  /** STEP 29: the ROC pop-up (`ui/OutOfCoinsPopup.ts`), narrowed to the two things a screen may do with it. */
+  readonly #outOfCoins: Pick<OutOfCoinsPopup, 'show' | 'hide'>;
 
   /**
    * Where the press's PREDICTION goes. §7.5, step 22, and one line in `main.ts`
@@ -805,6 +802,8 @@ export class GameScreen implements Screen {
     onPredictedDebit: (bet: number) => void,
     connection: ConnectionGate,
     resumeNotice: ResumeNotice,
+    serverBalance: () => number,
+    outOfCoins: Pick<OutOfCoinsPopup, 'show' | 'hide'>,
   ) {
     this.#gameId = gameId;
     this.#shell = shell;
@@ -814,6 +813,8 @@ export class GameScreen implements Screen {
     this.#onPredictedDebit = onPredictedDebit;
     this.#connection = connection;
     this.#resumeNotice = resumeNotice;
+    this.#serverBalance = serverBalance;
+    this.#outOfCoins = outOfCoins;
   }
 
   /**
@@ -1334,6 +1335,28 @@ export class GameScreen implements Screen {
        * order is not load-bearing yet; it is the order that stays right if one
        * ever does.
        */
+      /**
+       * STEP 29 — THE OUT-OF-COINS CHECK, asked before every `SPIN_PRESSED`
+       * (the player's tap here, and autoplay's own through `createAutoplay`).
+       * Owner's ruling: when the bet the player is pressing on is more than
+       * their balance, the spin does not happen and the ROC pop-up says so.
+       *
+       * Two SERVER numbers compared — the last balance the server sent and the
+       * bet's price on the server's ladder. Nothing is computed and nothing is
+       * kept; the server would refuse the spin with 402 anyway. This only spares
+       * the player a press that could not succeed. No machine row: the event is
+       * simply not sent, like a press the connection refused (§7.6(a)).
+       */
+      const mayPress = (): boolean => {
+        const balance = this.#serverBalance();
+        const coins = ladder[betLevel];
+        if (coins <= balance) return true;
+        autoplay?.stop();
+        if (import.meta.env.DEV) log.input(() => `SPIN refused at the press: bet ${coins.toLocaleString('en-US')} (level ${String(betLevel)}) is more than the balance ${balance.toLocaleString('en-US')} → OUT OF COINS`);
+        this.#outOfCoins.show(balance, coins);
+        return false;
+      };
+
       const perform = (intent: Intent): void => {
         if (intent.autoplay === true) autoplay?.start();
         if (intent.autoplay === false) autoplay?.stop();
@@ -1346,6 +1369,8 @@ export class GameScreen implements Screen {
           // the landing.
           scene.motion().requestStop();
           fsm.send('STOP_PRESSED');
+        } else if (intent.event === 'SPIN_PRESSED') {
+          if (mayPress()) fsm.send('SPIN_PRESSED');
         } else if (intent.event !== null) {
           fsm.send(intent.event);
         }
@@ -1392,7 +1417,7 @@ export class GameScreen implements Screen {
       // watches the machine, the recogniser reads autoplay's boolean, and the
       // enablement above reads both. All three are torn down in `teardown`.
       // ─────────────────────────────────────────────────────────────────
-      autoplay = createAutoplay(fsm);
+      autoplay = createAutoplay(fsm, mayPress);
       this.#autoplay = autoplay;
 
       // ─────────────────────────────────────────────────────────────────
@@ -1585,7 +1610,6 @@ export class GameScreen implements Screen {
           return r === null ? null : { attempts: r.attempts(), pauses: r.pauses(), pendingTimers: r.pendingTimers(), finished: r.finished() };
         },
         announcing: () => this.#announcing,
-        resultIsForeign: () => this.#resultIsForeign,
         watchdogArmed: () => this.#watchdog !== null,
       };
       // TEMPORARY DEBUG HANDLE — the machine. §10.6's overlay is the picture;
@@ -1783,7 +1807,6 @@ export class GameScreen implements Screen {
         // on its target (§9.6 rule 2) before the next round begins.
         this.#presentation?.end();
         this.#wins = null;
-        this.#resultIsForeign = false;
 
         // ───────────────────────────────────────────────────────────────
         // THE BET, TAKEN AT THE PRESS — AND THE PREDICTION (step 22, §7.5).
@@ -2018,20 +2041,12 @@ export class GameScreen implements Screen {
         // agree (part 2; test C's fabricated payload), the pill goes to the
         // server's number, because this is the only one it keeps.
         //
-        // STEP 27 — EXCEPT FOR A ROUND FOUND IN ANOTHER SESSION. Its
-        // `balanceAfterBet` is a closed wallet's (`sameSession: false`), so the
-        // bar takes the server's CURRENT number — the one the recovery answer
-        // carried, the asking session's own — and no rollup follows (see
-        // `PRESENTING`). Ruling 2: the presentation never asserts money the
-        // server does not hold.
-        const recovered = resolving?.recovered ?? null;
-        this.#resultIsForeign = recovered?.state === 'SETTLED' && recovered.sameSession === false;
-        if (this.#resultIsForeign && recovered !== null) {
-          if (import.meta.env.DEV) log.spin(() => `[${rid(resolving?.clientRoundId)}] a round from an ENDED session: its balances (afterBet ${result.balanceAfterBet.toLocaleString('en-US')} → ${result.balance.toLocaleString('en-US')}) are NOT shown · the bar takes the server's current ${recovered.balance.toLocaleString('en-US')}, no rollup`);
-          this.#onServerBalance(recovered.balance);
-        } else {
-          this.#onServerBalance(result.balanceAfterBet);
-        }
+        // STEP 29 — FOR EVERY ROUND, including one found after a drop. Step 27
+        // withheld a found round's balances here (they were a closed wallet's,
+        // `sameSession: false`) and wrote the server's current number instead.
+        // The round settled into the PLAYER's wallet now, so its
+        // `balanceAfterBet` is this player's money and goes in like any other.
+        this.#onServerBalance(result.balanceAfterBet);
 
         // §12.4's DISPATCH, ONCE PER RESULT (step 19). Every event is read here,
         // on a loss as much as on a win, so an event type nothing handles is
@@ -2058,9 +2073,7 @@ export class GameScreen implements Screen {
           // honest loss it equals `balanceAfterBet`, which is why computing it
           // would be invisible). Then §11.2's rotating message, and `NO_WINS`
           // takes the machine `EVALUATING → IDLE`.
-          // STEP 27: for a round from an ended session, the current number was
-          // written above and there is nothing further to write.
-          if (!this.#resultIsForeign) this.#onServerBalance(result.balance);
+          this.#onServerBalance(result.balance);
           this.#presentation?.loss();
           fsm.send('NO_WINS');
           return;
@@ -2152,14 +2165,11 @@ export class GameScreen implements Screen {
           return;
         }
         const result = this.#lastResult;
-        // STEP 27: no balances for a round from an ended session — `present`
-        // then leaves the bar alone (its own documented `null` case), so Stage A
-        // rolls the WIN BOX to `totalWin` and the pill does not move or glow.
+        // (Step 27 passed `null` here for a round from an ended session, so the
+        // pill did not move; step 29 removed that case with its reason.)
         this.#present(
           wins,
-          result === null || this.#resultIsForeign
-            ? null
-            : { balanceAfterBet: result.balanceAfterBet, balance: result.balance },
+          result === null ? null : { balanceAfterBet: result.balanceAfterBet, balance: result.balance },
         );
         return;
       }
@@ -2196,8 +2206,8 @@ export class GameScreen implements Screen {
     this.#recovery = recoverRound((abandon) => this.#spins.roundState(round.clientRoundId, abandon), {
       settled: (answer) => {
         if (!mine()) return;
-        round.recovered = { state: 'SETTLED', balance: answer.balance, afterMs: Math.round(performance.now() - round.pressedAt), sameSession: answer.sameSession };
-        if (import.meta.env.DEV) log.spin(() => `[${rid(round.clientRoundId)}] recovery: SETTLED after ${String(round.recovered?.afterMs)} ms · the round happened${answer.sameSession ? '' : ' · in ANOTHER session (sameSession false)'} · stops [${answer.result.reelStops.join(',')}] · win ${answer.result.totalWin.toLocaleString('en-US')} → RESULT_FOUND, landing late`);
+        round.recovered = { state: 'SETTLED', balance: answer.balance, afterMs: Math.round(performance.now() - round.pressedAt) };
+        if (import.meta.env.DEV) log.spin(() => `[${rid(round.clientRoundId)}] recovery: SETTLED after ${String(round.recovered?.afterMs)} ms · the round happened · stops [${answer.result.reelStops.join(',')}] · win ${answer.result.totalWin.toLocaleString('en-US')} → RESULT_FOUND, landing late`);
         // THE STORED PAYLOAD, byte for byte what the lost reply carried
         // (step 14 records the answer, not the ingredients). `STOPPING`
         // lands on its `reelStops`; `EVALUATING` reconciles its
@@ -2213,17 +2223,17 @@ export class GameScreen implements Screen {
           return;
         }
         // Every number here is the server's: the round's `totalWin` and the
-        // asking session's current balance. Nothing is computed.
-        const finding: ResumeFinding = answer.sameSession
-          ? { kind: 'found' }
-          : answer.result.totalWin > 0
+        // PLAYER's current balance — which, since step 29, already holds that
+        // win. Nothing is computed.
+        const finding: ResumeFinding =
+          answer.result.totalWin > 0
             ? { kind: 'won', win: answer.result.totalWin, balance: answer.balance }
             : { kind: 'noWin', balance: answer.balance };
         this.#afterNotice(round, fsm, scene, mine, finding, play);
       },
       unknown: (answer) => {
         if (!mine()) return;
-        round.recovered = { state: 'UNKNOWN', balance: answer.balance, afterMs: Math.round(performance.now() - round.pressedAt), sameSession: null };
+        round.recovered = { state: 'UNKNOWN', balance: answer.balance, afterMs: Math.round(performance.now() - round.pressedAt) };
         if (import.meta.env.DEV) log.spin(() => `[${rid(round.clientRoundId)}] recovery: UNKNOWN after ${String(round.recovered?.afterMs)} ms · the platform never saw it · reels snap back · balance ${answer.balance.toLocaleString('en-US')} → NO_ROUND`);
         const settle = (): void => {
           // THE AUTHORITY: the server's untouched balance replaces the
@@ -2532,6 +2542,9 @@ export class GameScreen implements Screen {
     if (import.meta.env.DEV) log.scene(() => `leaving ${this.#gameId} in ${this.#fsm?.state ?? 'no machine'}${this.#round ? ` · round [${rid(this.#round.clientRoundId)}] still in flight, abandoned to the server` : ''}`);
     const host = this.#host;
     this.#host = null;
+    // STEP 29: the ROC pop-up is this screen's to raise; a screen that has left
+    // takes it down (a remount after RECONNECT, or the top bar's home).
+    this.#outOfCoins.hide();
     // §7.1's third verb, AND OVER HTTP IT DOES NOTHING. It is called anyway,
     // and this call site is the entire reason `leave` exists — see
     // `core/SpinSource.ts`. Part 2's `SocketSpinSource` needs somewhere to

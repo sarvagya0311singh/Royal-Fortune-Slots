@@ -11,7 +11,9 @@
 // dead) and the IDLE TIMER (reset only by the client's `{t:"input"}`; at
 // IDLE_TIMEOUT_MS the connection is closed with CLOSE_IDLE_EXPIRED). However a
 // connection ends, its session is RELEASED — once nothing is still being worked
-// on for it. Later: step 27's resume asks its question through it.
+// on for it — and since step 29 that touches no money: the wallet is the
+// PLAYER's, and the next connection's session points at the same one. Later:
+// unchanged by steps 30–31.
 //
 // **WHY ITS OWN FILE rather than more of `index.ts`:** that file is HTTP —
 // headers, a body stream, a status line. This one is a connection that lives
@@ -258,8 +260,8 @@ class Connection {
     if (!this.#closed || this.working > 0 || this.session === null) return;
     const id = this.session;
     this.session = null;
-    void releaseSession(this.#storage, id).then(() => {
-      log.socket(() => `RELEASED #${String(this.n)} · session ${id.slice(0, 8)} ended · its wallet closed (§9.4: a new session starts at the starting bankroll)`);
+    void this.#storage.sessions.release(id).then(() => {
+      log.socket(() => `RELEASED #${String(this.n)} · session ${id.slice(0, 8)} ended · no money touched (step 29: the wallet is the player's, not the session's)`);
     });
   }
 
@@ -346,7 +348,9 @@ class Connection {
     const storage = this.#storage;
     switch (type) {
       case 'session.open': {
-        const answer = await answerSessionOpen(storage);
+        // STEP 29: the payload is the `SessionOpenRequest` — the player id the
+        // browser kept, passed as the HTTP route passes its parsed body.
+        const answer = await answerSessionOpen(storage, 'socket', payload);
         if (answer.status === 200) {
           const opened = (answer.body as { sessionId: string }).sessionId;
           // A second `session.open` on one socket opens a second session and
@@ -406,12 +410,6 @@ function parseControl(data: RawData): { t?: unknown; kind?: unknown } | null {
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
   return 't' in parsed ? (parsed as { t?: unknown; kind?: unknown }) : null;
-}
-
-/** §7.2's release: the session ends and its wallet closes. */
-async function releaseSession(storage: Storage, sessionId: string): Promise<void> {
-  await storage.sessions.release(sessionId);
-  await storage.wallets.close(sessionId);
 }
 
 /** A request envelope, or `null` when the frame is not one. */

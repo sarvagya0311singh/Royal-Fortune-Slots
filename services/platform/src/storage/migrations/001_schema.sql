@@ -1,11 +1,18 @@
--- services/platform/src/storage/schema.sql — THE platform's schema. Step 28.
+-- services/platform/src/storage/migrations/001_schema.sql — MIGRATION 001: the
+-- platform's first schema. Step 28 (as `src/storage/schema.sql`).
 --
--- Today: the five tables `PostgresRepository.ts` writes, applied by that file at
--- startup inside one transaction. Every statement is idempotent (IF NOT EXISTS,
--- OR REPLACE, DROP … IF EXISTS before a constraint trigger), so applying it to a
--- database that already has it changes nothing. Later: the SECOND schema change
--- brings a migration mechanism, designed against two real migrations rather than
--- guessed from one (owner's ruling 4). Until then this file is the schema.
+-- Today: the five tables step 28 built, unchanged except for this header and
+-- its path. Since step 29 it is the FIRST of the numbered migrations that
+-- `migrate.ts` applies once each, in order, and records in `schema_migrations`.
+-- Every statement is idempotent (IF NOT EXISTS, OR REPLACE, DROP … IF EXISTS
+-- before a constraint trigger) — that was step 28's whole mechanism — so a
+-- database step 28 already built runs it as a no-op and records it. Later: never
+-- edited again. A change to the schema is a new numbered file; 002 is step 29's.
+--
+-- READ IT AS HISTORY. Migration 002 renamed `wallets.session_id` to `id`,
+-- `wallet_entries.session_id` to `wallet_id`, re-keyed `rounds_once` and the
+-- fences on the player, and rewrote the three trigger functions. This file says
+-- what step 28 built; 002 says what changed and why.
 --
 -- THE POINT OF THE FILE: "exactly once" stops being a promise the code makes and
 -- becomes something the database refuses to violate (owner's ruling 2). Each

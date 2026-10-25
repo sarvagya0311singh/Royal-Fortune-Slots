@@ -3,8 +3,11 @@
 // Today: one call, `openSession(source)`, made once when the site loads, asked
 // through whichever `LobbySource` `main.ts` mounted (step 25 — over HTTP it is
 // `POST /session/open`; over the socket it is the first frame, and it binds the
-// session to the connection). Later: survives a reconnect (step 27), and carries
-// a real profile (step 29).
+// session to the connection). Since step 29 every open names the PLAYER this
+// browser kept (`core/playerId.ts`) and keeps whichever player the platform
+// answers with, so the session — still one per connection — opens onto the
+// same wallet across a reload, a RECONNECT and a closed browser. Later: steps
+// 30–31's XP and profile are the player's, found through the same id.
 //
 // IT IS KERNEL, AND THAT IS THE WHOLE REASON IT IS NOT IN lobby/. There is one
 // session for the whole site: the lobby opens it, and the game screen at step
@@ -24,6 +27,35 @@
 import type { SessionOpenResponse } from '@rfs/contracts';
 import type { LobbySource } from './LobbySource';
 import { log } from './log';
+import { keepPlayerId, readPlayerId } from './playerId';
+
+/**
+ * STEP 29: open a session AS THIS BROWSER's PLAYER, and keep the player the
+ * platform answers with. The two open functions below differ only in what they
+ * count; this is what both of them do on the wire.
+ *
+ * The platform MINTS player ids (owner's Q2). Sent nothing, or an id it does
+ * not know, it answers with a NEW player and the starting bankroll, and that
+ * new id replaces the kept one — said in the console, because it is the
+ * moment a browser's bankroll was reset, and a balance that changes with no
+ * explanation is the one thing this project refuses to ship.
+ */
+async function openAsPlayer(source: LobbySource, why: string): Promise<SessionOpenResponse> {
+  const kept = readPlayerId();
+  const opened = await source.openSession(kept);
+  keepPlayerId(opened.playerId);
+  if (import.meta.env.DEV) {
+    const who = opened.playerId.slice(0, 8);
+    log.conn(() =>
+      kept === opened.playerId
+        ? `${why}: player ${who} RETURNING · balance ${opened.balance.toLocaleString('en-US')} (the player's wallet, kept by the server)`
+        : kept === null
+          ? `${why}: player ${who} NEW — this browser had no player id · balance ${opened.balance.toLocaleString('en-US')}`
+          : `${why}: player ${who} NEW — the platform did not know ${kept.slice(0, 8)} (restarted in memory? database wiped?) · balance ${opened.balance.toLocaleString('en-US')}`,
+    );
+  }
+  return opened;
+}
 
 /**
  * How many times `openSession` has been called on this page load.
@@ -66,7 +98,7 @@ export async function openSession(source: LobbySource): Promise<SessionOpenRespo
         'It is almost certainly being called from a screen\u2019s mount() instead of from main.ts.',
     );
   }
-  return source.openSession();
+  return openAsPlayer(source, 'session');
 }
 
 /** How many RECONNECTs have opened a session on this page (step 26). */
@@ -88,11 +120,13 @@ export function sessionReopenCount(): number {
  * only way to play again. It is counted separately so the two can never be
  * confused in a log.
  *
- * **IT STARTS AT THE STARTING BANKROLL, AND THAT IS ACCEPTED** (step 26, ruling
- * 1: the wallet is the session's, §9.4). The overlay says so to the player; the
- * fix is step 29's persistent bankroll.
+ * **STEP 29: IT OPENS ONTO THE SAME PLAYER, SO THE SAME WALLET.** Until step 29
+ * a RECONNECT's session started at the starting bankroll (step 26's ruling 1:
+ * the wallet was the session's). It now names the player this browser kept,
+ * and the platform answers with that player's balance — including any win
+ * settled while the connection was down (debt 71, paid).
  */
 export async function reopenSession(source: LobbySource): Promise<SessionOpenResponse> {
   reopens += 1;
-  return source.openSession();
+  return openAsPlayer(source, 'RECONNECT session');
 }

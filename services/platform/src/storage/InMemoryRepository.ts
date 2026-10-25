@@ -1,28 +1,38 @@
 // services/platform/src/storage/InMemoryRepository.ts — the step 04
-// implementation, and the one step 28 replaces.
+// implementation, kept beside step 28's database one.
 //
-// Today: three Maps (sessions, wallets and — since step 14 — rounds).
-// Everything is lost when the process restarts, and that is
-// correct for part 1 — ARCHITECTURE §9.4 gives every session a fresh bankroll
-// and nothing is supposed to survive. Later: step 28 writes a database class
-// against the same interfaces and deletes nothing here except the line in
-// `index.ts` that chooses between them.
+// Today: Maps — players (step 29), sessions, wallets, rounds, fences.
+// Everything is lost when the process restarts, and the boot line says so;
+// `DATABASE_URL` unset mounts this one (step 28's ruling 1). Later: unchanged
+// in shape — it is the column the Postgres implementation is compared against.
+//
+// STEP 29 — THE SAME RE-KEYING AS POSTGRES. Wallets by player; rounds and
+// fences by (player, clientRoundId); `settle` carries the money and decides
+// affordability in the same synchronous turn as the move (no `await` between
+// the check and the write, so nothing can interleave). WHAT IT CANNOT DO, by
+// design: survive a restart. After one, a browser's stored player id is
+// unknown here, so it is handed a NEW player at the starting bankroll (owner's
+// Q2: the server mints) — the memory column's answer to done-when 3 is "no",
+// and step 29's test E names that rather than explaining it away.
 //
 // NOTHING OUTSIDE `src/storage/` MAY IMPORT THIS FILE. Not the routes, not
 // `index.ts` at the service root — only `storage/index.ts`, which hands back
-// the interface type. That constraint is the whole value of the exercise, so
-// step 04 checks it with a grep rather than trusting it.
+// the interface type. Step 04 checks that with a grep rather than trusting it.
 import type {
   Coins,
   NewRound,
+  Player,
+  PlayerRepository,
   RoundFinding,
   RoundRecord,
   RoundRepository,
   RoundReservation,
+  RoundSettleOutcome,
   RoundSettlement,
   Session,
   SessionRepository,
   Storage,
+  Transport,
   WalletRepository,
 } from './Repository.js';
 // STEP 28: one line when a release takes fences with it (debt 55's lifetime).
@@ -30,13 +40,39 @@ import { createLogger, rid } from '@rfs/server-log';
 
 const log = createLogger('platform');
 
+/**
+ * The wallets, shared by the three repositories that touch them: `players`
+ * opens one, `wallets` reads one, `rounds.settle` moves one. Keyed by PLAYER.
+ */
+type Balances = Map<string, Coins>;
+
+class InMemoryPlayerRepository implements PlayerRepository {
+  readonly #players = new Map<string, Player>();
+  readonly #balances: Balances;
+
+  constructor(balances: Balances) {
+    this.#balances = balances;
+  }
+
+  /** The player and its wallet in one synchronous turn: there is no moment with one and not the other. */
+  create(opening: Coins): Promise<Player> {
+    const player: Player = { id: crypto.randomUUID(), createdAt: Date.now() };
+    this.#players.set(player.id, player);
+    this.#balances.set(player.id, opening);
+    return Promise.resolve(player);
+  }
+
+  find(id: string): Promise<Player | undefined> {
+    return Promise.resolve(this.#players.get(id));
+  }
+}
+
 class InMemorySessionRepository implements SessionRepository {
   readonly #sessions = new Map<string, Session>();
   /**
    * STEP 28: what else ends with a session. Today one thing — the fences its
    * recovery queries wrote (debt 55, the owner's ruling: a fence lives while
-   * the session that wrote it does). Handed in by `createInMemoryStorage`, the
-   * one place that holds all three repositories.
+   * the session that wrote it does). STEP 29: NOT the wallet.
    */
   readonly #onRelease: (id: string) => void;
 
@@ -44,10 +80,14 @@ class InMemorySessionRepository implements SessionRepository {
     this.#onRelease = onRelease;
   }
 
-  create(): Promise<Session> {
+  /**
+   * `transport` is accepted and not kept: a process that forgets every session
+   * at a restart has no orphaned socket sessions to sweep at boot.
+   */
+  create(playerId: string, _transport: Transport): Promise<Session> {
     // randomUUID is in Node's standard library, so this costs no dependency.
     // Opaque and unordered on purpose — see the contract's note on sessionId.
-    const session: Session = { id: crypto.randomUUID(), openedAt: Date.now() };
+    const session: Session = { id: crypto.randomUUID(), openedAt: Date.now(), playerId };
     this.#sessions.set(session.id, session);
     return Promise.resolve(session);
   }
@@ -64,114 +104,64 @@ class InMemorySessionRepository implements SessionRepository {
 }
 
 class InMemoryWalletRepository implements WalletRepository {
-  readonly #balances = new Map<string, Coins>();
+  readonly #balances: Balances;
 
-  open(sessionId: string, opening: Coins): Promise<Coins> {
-    this.#balances.set(sessionId, opening);
-    return Promise.resolve(opening);
+  constructor(balances: Balances) {
+    this.#balances = balances;
   }
 
-  close(sessionId: string): Promise<void> {
-    this.#balances.delete(sessionId);
-    return Promise.resolve();
-  }
-
-  balance(sessionId: string): Promise<Coins | undefined> {
-    return Promise.resolve(this.#balances.get(sessionId));
-  }
-
-  credit(sessionId: string, amount: Coins): Promise<Coins> {
-    return this.#move(sessionId, amount);
-  }
-
-  debit(sessionId: string, amount: Coins): Promise<Coins> {
-    return this.#move(sessionId, -amount);
-  }
-
-  /**
-   * The one place a balance changes, so there is one place to look when one is
-   * wrong. Throws on an unknown session and on a debit that would go negative:
-   * both are programmer errors here, not player-reachable conditions, and a
-   * wallet that silently clamps to zero is how a missing bet check survives to
-   * production.
-   */
-  #move(sessionId: string, delta: Coins): Promise<Coins> {
-    const current = this.#balances.get(sessionId);
-    if (current === undefined) {
-      throw new Error(`wallet: no wallet for session '${sessionId}'.`);
-    }
-    const next = current + delta;
-    if (next < 0) {
-      throw new Error(
-        `wallet: session '${sessionId}' has ${String(current)} coins; ` +
-          `a change of ${String(delta)} would leave ${String(next)}.`,
-      );
-    }
-    this.#balances.set(sessionId, next);
-    return Promise.resolve(next);
+  balance(playerId: string): Promise<Coins | undefined> {
+    return Promise.resolve(this.#balances.get(playerId));
   }
 }
 
 class InMemoryRoundRepository implements RoundRepository {
   /**
-   * Keyed by session AND client id. See `RoundRepository`'s note and
-   * `SpinRequest.clientRoundId`: the id is the client's, so it is unique only
-   * within the session that chose it.
+   * Keyed by PLAYER and client id (step 29; by session before). See
+   * `RoundRepository`'s note and `SpinRequest.clientRoundId`: the id is the
+   * client's, so it is unique only within the player that chose it.
    */
   readonly #rounds = new Map<string, RoundRecord>();
 
   /**
-   * Step 23: round ids a recovery query declared `UNKNOWN`. Kept apart from
-   * `#rounds` because a fenced id is not a round (see `RoundRepository.fence`).
-   *
-   * **STEP 28: A MAP, id → the session that WROTE the fence**, because that
-   * session's release is now when the fence goes (`forgetFencesOf`, debt 55).
-   *
-   * **STEP 27: KEYED BY THE ID ALONE**, where step 23 keyed it like `#rounds`.
-   * An `UNKNOWN` answered to a RECONNECT's new session has to close the id in the
-   * session that minted it too, and the platform cannot know which that was —
-   * there is no record. So a fenced id is refused in every session.
+   * Step 23: (player, id) pairs a recovery query declared `UNKNOWN`, each
+   * mapped to the session that WROTE the fence — step 28's lifetime anchor
+   * (`forgetFencesOf`). Kept apart from `#rounds` because a fenced id is not a
+   * round (see `RoundRepository.fence`). Keyed by (player, id) since step 29;
+   * by the id alone at step 27.
    */
   readonly #fenced = new Map<string, string>();
 
-  /**
-   * Step 27: which sessions hold a round under each `clientRoundId` — the index
-   * `fence` reads to answer on the id alone. Kept beside `#rounds` by `reserve`
-   * and `release`, the two methods that add and remove a record; `settle`
-   * replaces a record under the same key and changes neither.
-   */
-  readonly #sessionsById = new Map<string, Set<string>>();
+  readonly #balances: Balances;
+
+  constructor(balances: Balances) {
+    this.#balances = balances;
+  }
 
   /**
    * `\u0000` as the separator, not `:` or `|`.
    *
-   * A session id is a UUID and a `clientRoundId` is whatever the client sent —
+   * A player id is a UUID and a `clientRoundId` is whatever the client sent —
    * an arbitrary string. With a printable separator, a client could send
-   * `clientRoundId = "x|" + someoneElsesSessionId + "|y"` and land on a key that
-   * a different (session, id) pair also produces. A NUL byte cannot appear in a
-   * JSON string that survived `JSON.parse` as a plain key here... and rather
-   * than rely on that, the spin proxy REJECTS a clientRoundId containing one.
-   * Two guards, because a key collision between two players is a wallet bug that
+   * `clientRoundId = "x|" + someoneElsesPlayerId + "|y"` and land on a key that
+   * a different (player, id) pair also produces. Rather than rely on a NUL byte
+   * never arriving, the spin proxy REJECTS a clientRoundId containing one. Two
+   * guards, because a key collision between two players is a wallet bug that
    * would look like a race.
    */
-  static #key(sessionId: string, clientRoundId: string): string {
-    return `${sessionId}\u0000${clientRoundId}`;
+  static #key(playerId: string, clientRoundId: string): string {
+    return `${playerId}\u0000${clientRoundId}`;
   }
 
   /**
    * THE TEST-AND-SET. `get` and `set` with **no `await` between them**, so no
    * other task can run in the gap — because in this implementation there is no
-   * gap. The method is not `async`; it returns an already-resolved promise, so
-   * the decision is taken synchronously by the time the caller has a promise at
-   * all.
-   *
-   * That is what makes the interface's guarantee real here. Behind a database it
-   * becomes `INSERT … ON CONFLICT DO NOTHING RETURNING *`, which is the same
-   * guarantee bought a different way.
+   * gap. Behind a database the same guarantee is bought with a lock and a
+   * unique constraint.
    */
   reserve(round: NewRound): Promise<RoundReservation> {
-    const key = InMemoryRoundRepository.#key(round.sessionId, round.clientRoundId);
-    if (this.#fenced.has(round.clientRoundId)) {
+    const key = InMemoryRoundRepository.#key(round.playerId, round.clientRoundId);
+    if (this.#fenced.has(key)) {
       // Step 23. Checked in the same synchronous turn as the `get` and the
       // `set` below, so a fence and a reservation cannot interleave.
       return Promise.resolve({ created: false, fenced: true });
@@ -190,50 +180,59 @@ class InMemoryRoundRepository implements RoundRepository {
       result: null,
     };
     this.#rounds.set(key, record);
-    const holders = this.#sessionsById.get(round.clientRoundId) ?? new Set<string>();
-    holders.add(round.sessionId);
-    this.#sessionsById.set(round.clientRoundId, holders);
     return Promise.resolve({ created: true, round: record });
   }
 
-  find(sessionId: string, clientRoundId: string): Promise<RoundRecord | undefined> {
-    return Promise.resolve(this.#rounds.get(InMemoryRoundRepository.#key(sessionId, clientRoundId)));
+  find(playerId: string, clientRoundId: string): Promise<RoundRecord | undefined> {
+    return Promise.resolve(this.#rounds.get(InMemoryRoundRepository.#key(playerId, clientRoundId)));
   }
 
-  settle(
-    sessionId: string,
-    clientRoundId: string,
-    settlement: RoundSettlement,
-  ): Promise<RoundRecord> {
-    const key = InMemoryRoundRepository.#key(sessionId, clientRoundId);
+  /**
+   * THE MONEY AND THE ROUND IN ONE SYNCHRONOUS TURN (step 29). The check
+   * "can the wallet cover the bet?" and the move are adjacent with no `await`,
+   * so two sessions of one player cannot both pass the check on the same coins
+   * — the in-memory twin of Postgres's guarded `UPDATE … WHERE balance >= bet`.
+   */
+  settle(playerId: string, clientRoundId: string, settlement: RoundSettlement): Promise<RoundSettleOutcome> {
+    const key = InMemoryRoundRepository.#key(playerId, clientRoundId);
     const existing = this.#rounds.get(key);
-    // Both throws below are programmer errors, not player-reachable conditions —
-    // the same standard the wallet's `#move` sets. Settling a round nobody
-    // reserved, or settling one twice, means the spin proxy's ordering broke,
-    // and a repository that quietly accepted either would hide the one bug that
-    // costs money.
+    // Both throws below are programmer errors, not player-reachable conditions.
+    // Settling a round nobody reserved, or settling one twice, means the spin
+    // proxy's ordering broke, and a repository that quietly accepted either
+    // would hide the one bug that costs money.
     if (existing === undefined) {
-      throw new Error(`rounds: no OPEN round '${clientRoundId}' for session '${sessionId}'.`);
+      throw new Error(`rounds: no OPEN round '${clientRoundId}' for player '${playerId}'.`);
     }
     if (existing.state !== 'OPEN') {
       throw new Error(
         `rounds: round '${clientRoundId}' is already ${existing.state}; §7.4 is OPEN → SETTLED, once.`,
       );
     }
+    const held = this.#balances.get(playerId);
+    if (held === undefined) {
+      throw new Error(`wallet: no wallet for player '${playerId}'.`);
+    }
+    if (held < settlement.totalBet) {
+      return Promise.resolve({ settled: false, balance: held });
+    }
+    const balanceAfterBet = held - settlement.totalBet;
+    const balance = balanceAfterBet + settlement.totalWin;
+    const result = settlement.result({ balanceAfterBet, balance });
+    this.#balances.set(playerId, balance);
     const settled: RoundRecord = {
       ...existing,
       state: 'SETTLED',
       settledAt: Date.now(),
       totalBet: settlement.totalBet,
       seed: settlement.seed,
-      result: settlement.result,
+      result,
     };
     this.#rounds.set(key, settled);
-    return Promise.resolve(settled);
+    return Promise.resolve({ settled: true, round: settled });
   }
 
-  release(sessionId: string, clientRoundId: string): Promise<void> {
-    const key = InMemoryRoundRepository.#key(sessionId, clientRoundId);
+  release(playerId: string, clientRoundId: string): Promise<void> {
+    const key = InMemoryRoundRepository.#key(playerId, clientRoundId);
     const existing = this.#rounds.get(key);
     if (existing !== undefined && existing.state !== 'OPEN') {
       // A settled round is a fact. Nothing may delete one, and a caller that
@@ -245,45 +244,36 @@ class InMemoryRoundRepository implements RoundRepository {
       );
     }
     this.#rounds.delete(key);
-    const holders = this.#sessionsById.get(clientRoundId);
-    holders?.delete(sessionId);
-    if (holders?.size === 0) this.#sessionsById.delete(clientRoundId);
     return Promise.resolve();
   }
 
   /**
-   * THE FENCE (step 23), WIDENED (step 27). Every read and the `add` happen with
-   * no `await` between them — the same test-and-set argument as `reserve`, so
-   * the two cannot interleave: whichever runs first decides, and the other sees
-   * its result.
+   * THE FENCE (step 23), scoped to the player and the id (step 29). The read
+   * and the `set` happen with no `await` between them — the same test-and-set
+   * argument as `reserve`.
    */
-  fence(askingSessionId: string, clientRoundId: string): Promise<RoundFinding> {
-    const own = this.#rounds.get(InMemoryRoundRepository.#key(askingSessionId, clientRoundId));
-    if (own !== undefined) return Promise.resolve({ found: 'own', round: own });
-    const holders = [...(this.#sessionsById.get(clientRoundId) ?? [])];
-    if (holders.length > 1) return Promise.resolve({ found: 'ambiguous', sessions: holders.length });
-    if (holders.length === 1) {
-      const other = this.#rounds.get(InMemoryRoundRepository.#key(holders[0], clientRoundId));
-      if (other !== undefined) return Promise.resolve({ found: 'another-session', round: other });
-    }
-    this.#fenced.set(clientRoundId, askingSessionId);
-    return Promise.resolve({ found: 'nowhere' });
+  fence(playerId: string, askingSessionId: string, clientRoundId: string): Promise<RoundFinding> {
+    const key = InMemoryRoundRepository.#key(playerId, clientRoundId);
+    const round = this.#rounds.get(key);
+    if (round !== undefined) return Promise.resolve({ found: true, round });
+    this.#fenced.set(key, askingSessionId);
+    return Promise.resolve({ found: false });
   }
 
   /**
    * STEP 28 — DEBT 55's LIFETIME, THE OWNER's RULING: a fence lives while the
-   * session that WROTE it does (the one whose recovery query was answered
-   * `UNKNOWN`), and goes when that session is released. Not on the interface:
-   * the session repository calls it, through `createInMemoryStorage`'s wiring,
-   * exactly as the database version deletes them in the release's transaction.
+   * session that WROTE it does, and goes when that session is released. Not on
+   * the interface: the session repository calls it, through
+   * `createInMemoryStorage`'s wiring, exactly as the database version deletes
+   * them in the release's transaction.
    */
   forgetFencesOf(sessionId: string): void {
     let removed = 0;
-    for (const [id, asker] of this.#fenced) {
+    for (const [key, asker] of this.#fenced) {
       if (asker === sessionId) {
-        this.#fenced.delete(id);
+        this.#fenced.delete(key);
         removed += 1;
-        log.round(() => `[${rid(id)}] fence removed · the session that wrote it (${sessionId.slice(0, 8)}) was released`);
+        log.round(() => `[${rid(key.slice(key.indexOf('\u0000') + 1))}] fence removed · the session that wrote it (${sessionId.slice(0, 8)}) was released`);
       }
     }
     if (removed > 0) log.round(() => `fences · ${String(removed)} removed with session ${sessionId.slice(0, 8)} · ${String(this.#fenced.size)} remain`);
@@ -292,12 +282,14 @@ class InMemoryRoundRepository implements RoundRepository {
 
 /** Not exported past `storage/index.ts`. See that file. */
 export function createInMemoryStorage(): Storage {
-  const rounds = new InMemoryRoundRepository();
+  const balances: Balances = new Map();
+  const rounds = new InMemoryRoundRepository(balances);
   return {
+    players: new InMemoryPlayerRepository(balances),
     sessions: new InMemorySessionRepository((id) => {
       rounds.forgetFencesOf(id);
     }),
-    wallets: new InMemoryWalletRepository(),
+    wallets: new InMemoryWalletRepository(balances),
     rounds,
   };
 }

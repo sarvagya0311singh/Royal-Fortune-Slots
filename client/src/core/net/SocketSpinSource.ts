@@ -174,10 +174,7 @@ export class SocketSpinSource implements SpinSource {
     if (body.state === 'SETTLED' && !Array.isArray(body.result.reelStops)) {
       throw new Error('round: the round frame said SETTLED with no reelStops to land on.');
     }
-    // STEP 27: the HTTP source's check, for the same reason.
-    if (body.state === 'SETTLED' && typeof body.sameSession !== 'boolean') {
-      throw new Error('round: the round frame said SETTLED without sameSession (step 27), so the client cannot tell whose wallet its balances are.');
-    }
+    // (STEP 29 removed step 27's `sameSession` check, as in the HTTP source.)
     return body;
   }
 

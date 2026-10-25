@@ -139,6 +139,14 @@ export interface SpinProxyResult {
 /**
  * Rounds currently being settled, keyed by session + client id.
  *
+ * STEP 29: STILL THE SESSION, deliberately. This table is consulted before the
+ * first `await` (see `settleSpin`), and the session's PLAYER is not known until
+ * `sessions.find` answers. So it joins concurrent duplicates arriving on one
+ * session — the browser's own re-send, the case it was built for. The same id
+ * sent concurrently from TWO sessions of one player is stopped one level down,
+ * by `rounds.reserve`'s (player, id) key: the second finds the first OPEN and
+ * is refused 409, never rolled and never charged.
+ *
  * MODULE-LEVEL and deliberately NOT in `Storage`: a promise cannot be persisted,
  * and this table must not survive anything. If the process dies mid-round, the
  * OPEN record is what recovery reads (§7.6) — an in-flight entry that outlived
@@ -338,6 +346,9 @@ async function runSpin(
   const reservation = await storage.rounds.reserve({
     clientRoundId: parsed.clientRoundId,
     roundId,
+    // STEP 29: the round is the PLAYER's — the key and the wallet — and the
+    // session is recorded as the one that spun it.
+    playerId: session.playerId,
     sessionId: session.id,
     gameId: request.gameId,
     betLevel: parsed.betLevel,
@@ -393,7 +404,7 @@ async function runSpin(
   );
   /** Every release, with its reason. Released first, then said. */
   const releaseRound = async (why: string): Promise<void> => {
-    await storage.rounds.release(session.id, parsed.clientRoundId);
+    await storage.rounds.release(session.playerId, parsed.clientRoundId);
     log.round(() => `[${id}] RELEASED ${roundId} · ${why} · nothing rolled into the ledger, nothing debited`);
   };
 
@@ -499,62 +510,66 @@ async function runSpin(
       return complaint;
     }
 
-    // -- THE MONEY --------------------------------------------------------
+    // -- THE MONEY, THE PAYLOAD AND THE RECORD — ONE ACT (step 29) ---------
     //
     // `totalBet` came BACK from the maths (see §2 of this file's header). This
     // is the first line in the whole request that touches player data;
     // everything above it could have been done for a player who does not exist.
-    const before = await storage.wallets.balance(session.id);
-    if (before === undefined) {
-      log.error(
-        `[platform] session ${session.id} has no wallet — /session/open's invariant broke`,
-      );
-      await releaseRound('the session has no wallet');
-      return { status: 500, body: { error: 'that session has no wallet' } };
-    }
-    if (before < outcome.totalBet) {
-      await releaseRound(`the wallet holds ${before.toLocaleString('en-US')} and the spin costs ${outcome.totalBet.toLocaleString('en-US')}`);
+    //
+    // UNTIL STEP 29 this was five calls: read the balance (the 402 check),
+    // debit, credit, build the payload, settle. Step 28 made them atomic under
+    // Postgres by holding the debit and credit as PENDING money on the
+    // session's open round (debt 76's assumption). Step 29 put the wallet on the
+    // player, whose several sessions could each pass the 402 check on the same
+    // coins, so the owner chose the alternative step 28 recorded (Q3): the bet
+    // and the win go INTO `settle`, which debits, credits, records the round
+    // and its ledger entries as one act, and decides "can the wallet cover
+    // it?" at the moment the money moves (under Postgres, a guarded UPDATE
+    // under the wallet row's lock). Nothing here reads a balance and then acts
+    // on it later.
+    //
+    // §12.2 in full, assembled HERE (storage does not learn the payload's
+    // shape) from the two balances the settlement produced. `roundId` is THIS
+    // platform's, not the slot service's — the maths keeps no ledger and has no
+    // id to give. Both balances computed here and neither by the client (§7.5).
+    const outcomeOfSettle = await storage.rounds.settle(session.playerId, parsed.clientRoundId, {
+      totalBet: outcome.totalBet,
+      totalWin: outcome.totalWin,
+      seed: outcome.seed,
+      result: ({ balanceAfterBet, balance }): SpinResult => ({
+        schemaVersion: SCHEMA_VERSION,
+        roundId,
+        reelStops: outcome.reelStops,
+        totalWin: outcome.totalWin,
+        balanceAfterBet,
+        balance,
+        events: outcome.events,
+      }),
+    });
+
+    if (!outcomeOfSettle.settled) {
+      const held = outcomeOfSettle.balance;
+      await releaseRound(`the wallet holds ${held.toLocaleString('en-US')} and the spin costs ${outcome.totalBet.toLocaleString('en-US')}`);
       return bad(
         402,
         `that spin costs ${outcome.totalBet.toLocaleString('en-US')} coins and this wallet holds ` +
-          `${before.toLocaleString('en-US')}`,
+          `${held.toLocaleString('en-US')}`,
         'Nothing was rolled into a ledger, nothing was debited, and the round was released — so ' +
-          'the same clientRoundId may be sent again at a lower bet level. §9.4: a new session ' +
-          'starts with the default bankroll, so opening one is the part-1 way to get more.',
+          'the same clientRoundId may be sent again at a lower bet level. STEP 29: the bankroll is ' +
+          "the PLAYER's and persists, so a new session no longer refills it. More coins will come " +
+          'from a shop, which is not built (the client shows OUT OF COINS).',
       );
     }
 
-    const balanceAfterBet = await storage.wallets.debit(session.id, outcome.totalBet);
-    log.wallet(() => `[${id}] debit ${outcome.totalBet.toLocaleString('en-US')} · ${before.toLocaleString('en-US')} → ${balanceAfterBet.toLocaleString('en-US')}`);
-    const balance =
-      outcome.totalWin > 0
-        ? await storage.wallets.credit(session.id, outcome.totalWin)
-        : balanceAfterBet;
+    const result = outcomeOfSettle.round.result;
+    if (result === null) throw new Error(`rounds: settle answered settled with no result for '${parsed.clientRoundId}'.`);
+    const { balanceAfterBet, balance } = result;
+    // AFTER the commit, so these two lines describe money that moved — not
+    // pending money a kill could still undo (debt 77's premise, removed by Q3).
+    log.wallet(() => `[${id}] debit ${outcome.totalBet.toLocaleString('en-US')} · ${(balanceAfterBet + outcome.totalBet).toLocaleString('en-US')} → ${balanceAfterBet.toLocaleString('en-US')}`);
     if (outcome.totalWin > 0) {
       log.wallet(() => `[${id}] credit ${outcome.totalWin.toLocaleString('en-US')} · ${balanceAfterBet.toLocaleString('en-US')} → ${balance.toLocaleString('en-US')}`);
     }
-
-    // -- THE PAYLOAD ------------------------------------------------------
-    //
-    // §12.2 in full. `roundId` is THIS platform's, not the slot service's — the
-    // maths keeps no ledger and has no id to give. Two balances, both computed
-    // here and neither by the client (§7.5, §9.4).
-    const result: SpinResult = {
-      schemaVersion: SCHEMA_VERSION,
-      roundId,
-      reelStops: outcome.reelStops,
-      totalWin: outcome.totalWin,
-      balanceAfterBet,
-      balance,
-      events: outcome.events,
-    };
-
-    // -- THE RECORD, AND THEN THE REPLY. NOT THE OTHER WAY ROUND ----------
-    await storage.rounds.settle(session.id, parsed.clientRoundId, {
-      totalBet: outcome.totalBet,
-      seed: outcome.seed,
-      result,
-    });
 
     // ONE LINE PER SETTLED ROUND, AND IT EXISTS FOR THE SEED.
     //
@@ -596,9 +611,11 @@ async function runSpin(
     return { status: 200, body: result };
   } catch (error) {
     // The round is OPEN and this process is still alive, so it can say so. It is
-    // NOT released: an exception between the debit and the settle would mean the
-    // money moved, and releasing then would erase the only record of it. An OPEN
-    // round is recoverable (§7.6); a deleted one is not.
+    // NOT released. Since step 29 the money moves inside `settle`'s one act, so
+    // a throw from it means nothing was written — but a throw from AFTER it
+    // (the crash seam's neighbours, a logging fault) would follow a commit, and
+    // this catch cannot tell which. Releasing would then erase the only record
+    // of a paid round. An OPEN round is recoverable (§7.6); a deleted one is not.
     log.error(`[platform] spin ${roundId} failed after its round was opened:`, error);
     return bad(
       500,

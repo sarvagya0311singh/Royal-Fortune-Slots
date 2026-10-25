@@ -26,7 +26,7 @@
 // network failing — a different problem with a different fix. Over the socket
 // that is worse: it would reject every OTHER request in flight on the same
 // connection, not just this one.
-import type { GamesListResponse, SessionOpenResponse } from '@rfs/contracts';
+import type { GamesListResponse, SessionOpenRequest, SessionOpenResponse } from '@rfs/contracts';
 import { SCHEMA_VERSION } from '@rfs/contracts';
 import { createLogger } from '@rfs/server-log';
 
@@ -35,7 +35,7 @@ import { STARTING_BANKROLL } from './config.js';
 import { proxySlotConfig } from './slot/configProxy.js';
 import { queryRound } from './slot/roundQuery.js';
 import { settleSpin } from './slot/spinProxy.js';
-import type { Storage } from './storage/index.js';
+import type { Storage, Transport } from './storage/index.js';
 import { queryBalance } from './wallet/balanceQuery.js';
 
 const log = createLogger('platform');
@@ -47,29 +47,73 @@ export interface Answer {
 }
 
 /**
- * `POST /session/open` · frame `session.open`. Open a session and its wallet.
+ * `POST /session/open` · frame `session.open`. Find or mint the PLAYER, then
+ * open a session that points at it (step 29).
  *
- * The wallet is seeded here, at the moment the session is created, rather than
- * lazily on first use: a session without a wallet is a state nothing in the
- * system knows how to handle, and the way to make an impossible state
- * impossible is to never create it.
+ * **The player id is the browser's to keep and the SERVER's to mint** (owner's
+ * Q2). A request naming a player this platform knows gets a session on that
+ * player's wallet — the persistent bankroll. A request naming none, or one it
+ * does not know (an in-memory platform after a restart, a wiped database, an id
+ * that is not a UUID), gets a NEW player with the starting bankroll, and its id
+ * comes back for the browser to keep instead. Nobody is ever refused a session
+ * over their id: there is no login to fail (ruling 1).
+ *
+ * The wallet is opened by `players.create`, in the same act as the player —
+ * "a player without a wallet is a state nothing in the system knows how to
+ * handle, and the way to make an impossible state impossible is to never create
+ * it" (this function's argument since step 04, moved one level up).
+ *
+ * `transport` is recorded on the session for debt 78's boot sweep (see
+ * `SessionRepository.create`).
  */
-export async function answerSessionOpen(storage: Storage): Promise<Answer> {
+export async function answerSessionOpen(storage: Storage, transport: Transport, body: unknown): Promise<Answer> {
   try {
-    const session = await storage.sessions.create();
-    const balance = await storage.wallets.open(session.id, STARTING_BANKROLL);
-    const body: SessionOpenResponse = {
+    const asked = askedPlayerId(body);
+    const known = asked === null ? undefined : await storage.players.find(asked);
+    const player = known ?? (await storage.players.create(STARTING_BANKROLL));
+    const session = await storage.sessions.create(player.id, transport);
+    const balance = await storage.wallets.balance(player.id);
+    if (balance === undefined) {
+      log.error(`[platform] player ${player.id} has no wallet — players.create's invariant broke`);
+      return { status: 500, body: { error: 'that player has no wallet' } };
+    }
+    // ONE LINE ON THE `wallet` CHANNEL (the player is whose wallet this is):
+    // which of the three cases this was, with ids cut to 8 characters — a player
+    // id is a bearer token for a wallet and is never logged whole.
+    log.wallet(() =>
+      `player ${player.id.slice(0, 8)} · ` +
+      (known !== undefined
+        ? `RETURNING · balance ${balance.toLocaleString('en-US')}`
+        : asked === null
+          ? `NEW (the browser sent no player id) · balance ${balance.toLocaleString('en-US')}`
+          : `NEW (the browser sent ${asked.slice(0, 8)}…, which this platform does not know) · balance ${balance.toLocaleString('en-US')}`) +
+      ` · session ${session.id.slice(0, 8)} over ${transport}`,
+    );
+    const answer: SessionOpenResponse = {
       schemaVersion: SCHEMA_VERSION,
       sessionId: session.id,
+      playerId: player.id,
       balance,
     };
-    return { status: 200, body };
+    return { status: 200, body: answer };
   } catch (error) {
     // The client must be able to tell "the server said no" from "the server
     // said something I could not parse". A 500 with a JSON body does that.
     log.error('[platform] /session/open failed:', error);
     return { status: 500, body: { error: 'could not open a session' } };
   }
+}
+
+/**
+ * The `playerId` a session-open body names, or `null`. Anything that is not a
+ * `{ playerId: string }` — no body at all (a step-28 client), `null`, a number —
+ * is "no id", which is a new player, never an error: the worst a malformed id
+ * can do is cost its sender their own bankroll.
+ */
+function askedPlayerId(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const id = (body as SessionOpenRequest).playerId;
+  return typeof id === 'string' && id !== '' ? id : null;
 }
 
 /** `GET /games` · frame `games`. Needs no session, and cannot fail. */

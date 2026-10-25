@@ -15,6 +15,12 @@
 //    REQUEST_FAILED — otherwise it keeps firing spins into a dead connection
 //    and piles up unresolved rounds."
 //
+// STEP 29 — ONE QUESTION BEFORE EACH SPIN IT FIRES: `mayPress()`, the game
+// screen's out-of-coins check. A run whose next bet the player cannot afford
+// stops there — autoplay turns itself off and the screen shows OUT OF COINS —
+// rather than firing a spin the server would refuse with 402. The screen's own
+// tap asks the same function, so the rule has one home.
+//
 // So: one boolean, one subscription, two rules. There is no autoplay state in
 // `transitions.ts` and this file adds none; §10.5 lists autoplay under "never
 // states — separate machines" and the reason is visible here — it would double
@@ -77,9 +83,19 @@ export interface Autoplay {
  * @param fsm the machine to watch and to fire into. **It is handed the machine
  *   and not the screen**, so the only thing this controller can do to the world
  *   is send one event — it cannot touch the reels, the balance or the view.
+ * @param mayPress STEP 29: asked before every `SPIN_PRESSED` this controller
+ *   fires. `false` means the player cannot afford the next spin; the screen
+ *   has already said so, and autoplay turns itself off.
  */
-export function createAutoplay(fsm: SpinFsm): Autoplay {
+export function createAutoplay(fsm: SpinFsm, mayPress: () => boolean): Autoplay {
   let on = false;
+  const fire = (): void => {
+    if (mayPress()) {
+      fsm.send('SPIN_PRESSED');
+      return;
+    }
+    on = false;
+  };
 
   const unsubscribe = fsm.onChange((to, _from, event) => {
     // §10.4, sentence two. **CHECKED BEFORE `on`**, so a failure that arrives
@@ -93,7 +109,7 @@ export function createAutoplay(fsm: SpinFsm): Autoplay {
     // §10.4, sentence one. `IDLE` and ONLY `IDLE`: `PRESENTING` also accepts
     // `SPIN_PRESSED`, and firing there would make autoplay skip the win
     // presentation the moment step 20 builds it.
-    if (to === 'IDLE') fsm.send('SPIN_PRESSED');
+    if (to === 'IDLE') fire();
     // (STEP 20 REMOVED THE STALL DIAGNOSTIC that stood here — a `console.info`
     // on entering `PRESENTING` during autoplay, added 2026-09-25 so the stall
     // read as expected rather than random. It said to delete it when step 20
@@ -115,7 +131,7 @@ export function createAutoplay(fsm: SpinFsm): Autoplay {
       // transition is coming to trigger the subscription. Without this line,
       // turning autoplay on would do nothing until the player spun by hand,
       // which is the opposite of what they asked for.
-      if (fsm.state === 'IDLE') fsm.send('SPIN_PRESSED');
+      if (fsm.state === 'IDLE') fire();
     },
     stop(): void {
       on = false;

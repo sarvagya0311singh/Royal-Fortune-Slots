@@ -1,89 +1,124 @@
 // services/platform/src/storage/Repository.ts — the interfaces, and only the
 // interfaces.
 //
-// Today: sessions, wallets, and — since step 14 — ROUND RECORDS, which since
-// step 23 can also FENCE an id that has no record (`RoundRepository.fence`), which since
-// step 27 looks for the id in ANY session before it fences. Step 04 wrote
-// the first two and promised the third by name; this is that promise being kept,
-// and the promise's real test was whether keeping it required changing the first
-// two. It did not: `SessionRepository` and `WalletRepository` are byte-identical
-// to step 04's, and `Storage` gained one field.
+// Today: PLAYERS (step 29), sessions, wallets, and — since step 14 — ROUND
+// RECORDS, which since step 23 can also FENCE an id that has no record
+// (`RoundRepository.fence`). Step 04 wrote sessions and wallets and promised
+// rounds by name; step 28 put a database behind all of them without changing a
+// signature.
 //
-// Later: at step 28 a database implementation slotted in behind these same
-// signatures — ARCHITECTURE §14 says that swap must be "one new class and no
-// changes anywhere else".
+// STEP 29 — THE WALLET BELONGS TO THE PLAYER; THE SESSION ONLY POINTS AT IT.
+// Until now the session owned the money (§9.4: "session ends" and "bankroll
+// resets" were one event), and §7.3's promise that the balance "survives every
+// disconnect" could not be true while §7.2 released the session on every close
+// (step 26 measured the conflict). The signatures changed accordingly, and this
+// time callers changed with them — no zero-diff rule governs step 29:
+//
+//   * `PlayerRepository` is new. A player is created WITH its wallet, in one
+//     step, so "a player with no wallet" is a state nothing can produce.
+//   * `Session` carries `playerId`. A session is the connection's and still
+//     ends (`release`); it no longer takes anything with it but its fences.
+//   * `WalletRepository` is keyed by player and is READ-ONLY: `balance`. Its
+//     `open` moved into `players.create`; `close` was deleted (a wallet that
+//     closes with a session is the bug ruling 2 removes); `debit` and `credit`
+//     were deleted because money now moves inside `rounds.settle` (owner's Q3,
+//     below).
+//   * Rounds and fences are keyed by (player, clientRoundId), not (session, id).
 //
 // THE POINT OF THE FILE. An interface written after a second implementation
-// exists is a description; one written before is a bet. This is the bet, and
-// it is only worth anything if nothing outside `src/storage/` ever names a
-// concrete class — which is why `storage/index.ts` is the only export surface
-// and why step 04's acceptance test is a grep rather than a promise.
+// exists is a description; one written before is a bet. Nothing outside
+// `src/storage/` ever names a concrete class — `storage/index.ts` is the only
+// export surface, and step 04's acceptance test is a grep rather than a promise.
 //
 // WHAT IS DELIBERATELY NOT HERE: the catalog. A list of games is static
 // configuration, the same for every player and every process, and it does not
 // need to survive a restart because it is not state — it is the program. It
-// lives in `src/catalog/` and it will not move behind a Repository at step 28.
-// Putting it here would make "what does the database own?" a harder question
-// for no benefit.
+// lives in `src/catalog/`.
 
 import type { SpinResult } from '@rfs/contracts';
 
 /** Whole coins (§9.1). A player's spendable balance. */
 export type Coins = number;
 
-/** One player's session. Opaque to the client; a record to the server. */
-export interface Session {
+/** Which transport opened a session. Step 29, for debt 78's boot sweep (see `SessionRepository`). */
+export type Transport = 'http' | 'socket';
+
+/**
+ * A player. Step 29. Anonymous: an id the browser keeps, and nothing else — no
+ * name, no login, no email (ruling 1; names are step 31's). The id is a bearer
+ * token for the wallet, minted by the SERVER (owner's Q2).
+ */
+export interface Player {
   readonly id: string;
-  /** Epoch milliseconds. Part 2's idle timer (§7.2) reads this; nothing does yet. */
-  readonly openedAt: number;
+  /** Epoch milliseconds. */
+  readonly createdAt: number;
 }
 
 /**
- * Sessions.
+ * Players. Step 29.
+ *
+ * `create` makes the player AND its wallet, seeded with `opening`, as one
+ * atomic act. `answers.ts` used to open a wallet right after creating a session
+ * "because a session without a wallet is a state nothing knows how to handle";
+ * the same reasoning now applies one level up, and behind a database "right
+ * after" is a window a crash can land in. One call has no window.
+ */
+export interface PlayerRepository {
+  create(opening: Coins): Promise<Player>;
+  /** `undefined` for an id that is unknown — or not shaped like one. */
+  find(id: string): Promise<Player | undefined>;
+}
+
+/** One connection's session. Opaque to the client; a record to the server. */
+export interface Session {
+  readonly id: string;
+  /** Epoch milliseconds. */
+  readonly openedAt: number;
+  /** Step 29. Whose wallet this session spends. Every session has one. */
+  readonly playerId: string;
+}
+
+/**
+ * Sessions — the CONNECTION's (§7.3: "the connection session is ephemeral. It
+ * dies with the socket. A fresh one is free.").
  *
  * Every method is async even though the in-memory implementation answers
- * instantly. That is not ceremony: a database implementation cannot be
- * synchronous, and an interface that is synchronous today forces every caller
- * to change shape at step 28 — which is exactly the rewrite the interface
- * exists to prevent. The cost is an `await` that resolves immediately.
+ * instantly: a database cannot be synchronous, and step 28 slotted one in
+ * behind these signatures for exactly that reason.
  */
 export interface SessionRepository {
-  create(): Promise<Session>;
+  /**
+   * Open a session for a player. `transport` is recorded because a SOCKET
+   * session cannot outlive the process holding its socket, and step 29's rule
+   * for debt 78 releases, at boot, every socket session a dead process left
+   * open. An HTTP session has no connection to die with, so it is not swept.
+   */
+  create(playerId: string, transport: Transport): Promise<Session>;
   find(id: string): Promise<Session | undefined>;
   /**
-   * END a session (step 26, ADDITIVE). §7.2: a dead connection "closes it and
-   * releases the session", and the idle timeout "closes the session". Until
-   * step 26 nothing ended a session — they lived until the process died. After
-   * this, `find` returns `undefined` for the id, so every decider answers it
-   * with the same 401 a never-opened id gets. Releasing an unknown id is not
-   * an error: a socket can close twice in a log, and the second is a no-op.
+   * END a session (step 26). After this, `find` returns `undefined` for the id,
+   * so every decider answers it with the same 401 a never-opened id gets.
+   * Releasing an unknown id is not an error.
+   *
+   * **STEP 29: IT TOUCHES NO MONEY.** It used to be followed by
+   * `wallets.close`, which ended the bankroll with the connection — step 26's
+   * conflict between §7.2 and §7.3, and debt 71's lost win. The player's wallet
+   * is untouched by any session ending. What does go with the session: the
+   * fences it wrote (step 28's ruling on debt 55, kept).
    */
   release(id: string): Promise<void>;
 }
 
 /**
- * Wallets, keyed by session.
+ * Wallets — ONE PER PLAYER (step 29), and read-only from outside storage.
  *
- * `credit` and `debit` rather than a `setBalance`, because the server decides
- * money (§9.4) and a setter would let a caller compute a balance and hand it
- * over — which is the arithmetic the architecture keeps on one side of the
- * wire. Neither is called in step 04; they exist because designing them now,
- * while there is no caller to accommodate, is the only time the shape is free.
+ * There is no setter, and since step 29 no `debit` or `credit` either: the only
+ * way money moves is `rounds.settle`, which moves it together with the round
+ * that justifies it (owner's ruling Q3 at step 29, closing debt 76). A wallet
+ * is opened by `players.create` and is never closed.
  */
 export interface WalletRepository {
-  /** Open a wallet for a session, seeded with the starting bankroll. */
-  open(sessionId: string, opening: Coins): Promise<Coins>;
-  balance(sessionId: string): Promise<Coins | undefined>;
-  credit(sessionId: string, amount: Coins): Promise<Coins>;
-  debit(sessionId: string, amount: Coins): Promise<Coins>;
-  /**
-   * Close a session's wallet when the session is released (step 26, ADDITIVE).
-   * §9.4: "session ends" and "bankroll resets" are the same event — this is the
-   * first time a session CAN end, so it is the first time the wallet goes with
-   * it. The next session opens a new wallet at the starting bankroll (step 26's
-   * ruling 1: the reset is accepted, and owned by step 29).
-   */
-  close(sessionId: string): Promise<void>;
+  balance(playerId: string): Promise<Coins | undefined>;
 }
 
 // ===========================================================================
@@ -131,13 +166,18 @@ export interface RoundRecord {
   /**
    * The CLIENT's id (§7.4), and the idempotency key.
    *
-   * **Unique per SESSION, not globally** — see `RoundRepository` below, where
-   * every method takes a session id alongside it.
+   * **Unique per PLAYER (step 29; per session before), not globally** — see
+   * `RoundRepository` below, where every method takes a player id alongside it.
    */
   readonly clientRoundId: string;
   /** The SERVER's id, in the `SpinResult`. Assigned once, at reservation. */
   readonly roundId: string;
-  /** Whose round. Half of the key, and the reason another session cannot read it. */
+  /** Whose round — whose WALLET it settles into. Half of the key (step 29). */
+  readonly playerId: string;
+  /**
+   * Which session SPUN it. History, not ownership, since step 29: a round
+   * belongs to its player, and any of that player's sessions can find it.
+   */
   readonly sessionId: string;
   /** Which game. A session may enter more than one over its life. */
   readonly gameId: string;
@@ -162,18 +202,59 @@ export interface RoundRecord {
 export interface NewRound {
   readonly clientRoundId: string;
   readonly roundId: string;
+  readonly playerId: string;
   readonly sessionId: string;
   readonly gameId: string;
   readonly betLevel: number;
   readonly forcedOffsets: readonly number[] | null;
 }
 
-/** What settlement fills in. Everything that was unknown at reservation. */
-export interface RoundSettlement {
-  readonly totalBet: number;
-  readonly seed: string | null;
-  readonly result: SpinResult;
+/** The two balances a settlement produced (§12.2): after the bet, and after the win. */
+export interface SettledMoney {
+  readonly balanceAfterBet: Coins;
+  readonly balance: Coins;
 }
+
+/**
+ * What settlement fills in. Everything that was unknown at reservation —
+ * INCLUDING THE MONEY, since step 29.
+ *
+ * **WHY `settle` CARRIES THE MONEY NOW (owner's Q3, step 29; debt 76).** Step
+ * 28 kept `wallets.debit` / `credit` as separate calls and made them atomic
+ * with the round by an implicit unit of work: while a SESSION had a round open,
+ * its moves were held as pending and written by `settle`. That rested on "every
+ * wallet move made while a session has a round open belongs to that round" —
+ * and step 29 broke it, not with a top-up (step 28's guess) but with a SECOND
+ * SESSION ON THE SAME WALLET: a RECONNECT's session while the dropped one's
+ * round still settles, or a second tab. Each session's pending money was
+ * invisible to the other's 402 check. So the money moved in here, the
+ * alternative step 28 recorded: the bet and the win are numbers on the
+ * settlement, and the implementation debits, credits, records the round and its
+ * ledger entries as ONE act — in Postgres one transaction whose debit is a
+ * guarded `UPDATE … WHERE balance >= bet`, so the affordability check is the
+ * database's and no pending state exists anywhere.
+ *
+ * **`result` is a FUNCTION of the two balances**, because the payload embeds
+ * them (§12.2) and they are only known inside the act that moves the money. The
+ * spin proxy still assembles the payload — storage does not learn its shape —
+ * and the stored bytes are the bytes that are sent.
+ */
+export interface RoundSettlement {
+  readonly totalBet: Coins;
+  readonly totalWin: Coins;
+  readonly seed: string | null;
+  readonly result: (money: SettledMoney) => SpinResult;
+}
+
+/**
+ * The answer to `settle`. `settled: false` means the wallet could not cover
+ * `totalBet` at the moment of settlement: NOTHING was written, the round is
+ * still OPEN (the caller releases it), and `balance` is what the wallet holds.
+ * That is the 402, decided where the money is (step 29).
+ */
+export type RoundSettleOutcome =
+  | { readonly settled: true; readonly round: RoundRecord }
+  | { readonly settled: false; readonly balance: Coins };
 
 /**
  * The answer to `reserve`: whether THIS call created the round, and the record
@@ -192,25 +273,22 @@ export type RoundReservation =
   | { readonly created: false; readonly fenced: true };
 
 /**
- * The answer to `fence` (step 27): where a `clientRoundId` was found, if
- * anywhere, as seen by the session that asked.
+ * The answer to `fence`: did the asking PLAYER play a round under this id?
  *
- *   own              the asking session's own round — step 23's only case.
- *   another-session  no round of the asker's, and exactly ONE other session's.
- *                    Identification, not inheritance: the record is returned to
- *                    be read; nothing about that session passes to the asker.
- *   ambiguous        no round of the asker's, and more than one other session
- *                    used the id. An honest client never reuses one, so this is
- *                    a client re-sending ids it did not mint fresh; the caller
- *                    refuses rather than picking one.
- *   nowhere          no session has it, and the id is now FENCED FOR EVERY
- *                    SESSION — see `fence`.
+ * Step 27 had four answers — the asker's own session, exactly one other
+ * session, several other sessions (refused), nowhere — because it looked across
+ * sessions by the id alone. **Step 29 scoped the read to the player and the id**
+ * (debt 73), and the middle two collapsed: every session of a player sees that
+ * player's rounds, the (player, id) pair is unique, and another player's round
+ * is simply not found.
+ *
+ *   found    this player's round, OPEN or SETTLED.
+ *   nowhere  this player has no round under the id, and it is now FENCED for
+ *            this player — see `fence`.
  */
 export type RoundFinding =
-  | { readonly found: 'own'; readonly round: RoundRecord }
-  | { readonly found: 'another-session'; readonly round: RoundRecord }
-  | { readonly found: 'ambiguous'; readonly sessions: number }
-  | { readonly found: 'nowhere' };
+  | { readonly found: true; readonly round: RoundRecord }
+  | { readonly found: false };
 
 /**
  * Round records. Step 04 named this file's third repository and step 14 wrote it.
@@ -241,15 +319,14 @@ export type RoundFinding =
  * `INSERT … ON CONFLICT DO NOTHING RETURNING`. **The atomicity is a property of
  * the SIGNATURE, which is the only place it can be guaranteed for both.**
  *
- * Every method takes `sessionId` as well as `clientRoundId`, and that pair is
- * the key. See `SpinRequest.clientRoundId` in `@rfs/contracts` for why the id is
- * scoped rather than global — in one sentence: it is chosen by a client this
- * server does not control, so a global key lets one player's replay of another's
- * id return that other player's balance.
- *
- * **The one exception is `fence`, since step 27** — §7.6's READ, which answers on
- * the id alone so that a RECONNECT's new session can find a round its released
- * session played. Every method that can SPEND keeps the pair.
+ * Every method takes `playerId` as well as `clientRoundId`, and that pair is
+ * the key — the session's until step 29. See `SpinRequest.clientRoundId` in
+ * `@rfs/contracts` for why the id is scoped rather than global (a global key
+ * lets one player's replay of another's id return that other player's balance)
+ * and why the scope moved from the session to the player (keyed by session, the
+ * same id from a player's new session would be a second charge to one wallet).
+ * The READ (`fence`) has the same key since step 29; step 27 had widened it to
+ * the id alone.
  */
 export interface RoundRepository {
   /**
@@ -257,14 +334,18 @@ export interface RoundRepository {
    * Never mutates an existing record.
    */
   reserve(round: NewRound): Promise<RoundReservation>;
-  /** Read one. `undefined` when this session has no such round — including when another session does. */
-  find(sessionId: string, clientRoundId: string): Promise<RoundRecord | undefined>;
-  /** `OPEN → SETTLED`, with everything that was unknown at reservation. */
+  /** Read one. `undefined` when this player has no such round — including when another player does. */
+  find(playerId: string, clientRoundId: string): Promise<RoundRecord | undefined>;
+  /**
+   * `OPEN → SETTLED` AND THE MONEY, as one act (step 29): debit `totalBet`,
+   * credit `totalWin`, record the round and its ledger entries — or, if the
+   * wallet cannot cover the bet, none of it (`settled: false`).
+   */
   settle(
-    sessionId: string,
+    playerId: string,
     clientRoundId: string,
     settlement: RoundSettlement,
-  ): Promise<RoundRecord>;
+  ): Promise<RoundSettleOutcome>;
   /**
    * Remove an OPEN round, so that the id can be used again.
    *
@@ -277,7 +358,7 @@ export interface RoundRepository {
    *
    * It is NOT a rollback of a settled round, and there is no method that is.
    */
-  release(sessionId: string, clientRoundId: string): Promise<void>;
+  release(playerId: string, clientRoundId: string): Promise<void>;
 
   /**
    * CLOSE A ROUND ID THAT HAS NO RECORD, SO THAT IT CAN NEVER HAPPEN. Atomic.
@@ -313,39 +394,36 @@ export interface RoundRepository {
    * which a round is both reported `UNKNOWN` and then charged.
    *
    * ---------------------------------------------------------------------------
-   * STEP 27 WIDENED IT: THE ASKING SESSION FIRST, THEN ANY SESSION, THEN THE FENCE.
+   * STEP 27 WIDENED IT; STEP 29 SCOPED IT TO THE PLAYER.
    * ---------------------------------------------------------------------------
    *
-   * A socket drop releases the session (step 26), so a round whose reply was
-   * lost in the drop sits under a session nobody can speak for any more, and
-   * the RECONNECT's new session asks about it. Scoped to the asker, this method
-   * found nothing, FENCED the id and let the query answer `UNKNOWN` — "it never
-   * reached the server" — for a round that was taken and paid (step 27's
-   * report (a), measured). So it now looks in three places, in one atomic step:
-   * the asker's own round; else exactly one other session's; else nowhere, and
-   * then it fences.
+   * Step 27: a socket drop released the session, so the RECONNECT's new session
+   * asked about a round its old session played; scoped to the asking session
+   * this found nothing, fenced the id and answered `UNKNOWN` about a round that
+   * was taken and paid. So it looked in any session by the id alone — argued as
+   * an idempotency key with no account behind it, and recorded as debt 73.
    *
-   * **The fence became the id's, not the (session, id) pair's.** An `UNKNOWN`
-   * is a promise that the round can never happen, and a promise scoped to the
-   * asker would not cover the session the id was minted in — the one place a
-   * late copy of the spin could still arrive. A fenced id is refused by
-   * `reserve` in every session. An honest client mints a fresh UUID per press
-   * and never reuses one, so this costs it nothing.
+   * Step 29: there is an account. The read is (player, id): every session of
+   * the player finds the round, another player's id is `nowhere`. The FENCE is
+   * the (player, id) pair's too: a late copy of the spin can only be a spend by
+   * the same player, because spending is keyed by player (`reserve`).
    *
-   * **The SPEND is not widened.** `reserve`, `settle` and `release` keep the
-   * (session, id) key, so the argument on `SpinRequest.clientRoundId` — a
-   * replay of another session's id must spin, not be handed that session's
-   * result — is untouched. Only this READ answers on the id.
+   * `askingSessionId` is not part of the key. It is the fence's LIFETIME: a
+   * fence lives while the session that wrote it does (step 28's ruling on debt
+   * 55), and step 29's boot sweep ends socket sessions a dead process left open
+   * (debt 78).
    *
-   * One method rather than a `locate` beside the old `fence`, for this
-   * interface's own reason: "look everywhere, and fence if nothing" as two
-   * calls would have a gap between them for a `reserve` to land in.
+   * One method rather than a `find` beside a `fence`, for this interface's own
+   * reason: "look, and fence if nothing" as two calls would have a gap between
+   * them for a `reserve` to land in.
    */
-  fence(askingSessionId: string, clientRoundId: string): Promise<RoundFinding>;
+  fence(playerId: string, askingSessionId: string, clientRoundId: string): Promise<RoundFinding>;
 }
 
 /** Everything the service persists, handed over as one object. */
 export interface Storage {
+  /** Added at step 29. */
+  readonly players: PlayerRepository;
   readonly sessions: SessionRepository;
   readonly wallets: WalletRepository;
   /** Added at step 14. Step 04 named it here before it existed. */
