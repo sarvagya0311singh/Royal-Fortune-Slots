@@ -8,7 +8,7 @@
 // **THE FIRST FRAME ON THE SOCKET IS `session.open`**, sent by `main.ts` at boot,
 // and it binds the session to the connection on the server. Every later frame
 // — the catalog, a config, a spin — is that session's without naming it.
-import type { GamesListResponse, SessionOpenRequest, SessionOpenResponse } from '@rfs/contracts';
+import type { GamesListResponse, PlayerNameRequest, PlayerNameResponse, SessionOpenRequest, SessionOpenResponse } from '@rfs/contracts';
 import { SCHEMA_VERSION } from '@rfs/contracts';
 
 import { assertSchemaVersion } from '../http';
@@ -33,6 +33,14 @@ export class SocketLobbySource implements LobbySource {
   async catalog(): Promise<GamesListResponse> {
     const body = (await this.#socket.request('games', {})) as GamesListResponse;
     assertSchemaVersion('games', body.schemaVersion, SCHEMA_VERSION);
+    return body;
+  }
+
+  /** STEP 31. The connection's session is the caller, as for every frame after `session.open`. */
+  async setPlayerName(name: string): Promise<PlayerNameResponse> {
+    const ask: PlayerNameRequest = { schemaVersion: SCHEMA_VERSION, name };
+    const body = (await this.#socket.request('player.name', ask)) as PlayerNameResponse;
+    assertSchemaVersion('player.name', body.schemaVersion, SCHEMA_VERSION);
     return body;
   }
 }

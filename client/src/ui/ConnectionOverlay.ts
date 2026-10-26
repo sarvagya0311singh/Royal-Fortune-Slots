@@ -31,21 +31,21 @@
 // lobby (DOM) as much as in the game (Pixi), so it is one DOM layer on the
 // stage above both, built once by `main.ts` and never torn down by the router.
 // It reads the machine; it never assigns its state — RECONNECT is a `send`.
+//
+// STEP 31 — THE SCRIM AND THE BOXES ARE `Panel.ts`'s. This file and the
+// out-of-coins pop-up each built the same scrim, ruler and `bar.winBox` box
+// (debt 84: "repeats ConnectionOverlay.ts's on purpose"); the profile panel was
+// the third copy, so the builder moved into one component and all three use it.
+// What stays here is what is THIS overlay's: the copy, the modes, and the button.
 import type { Assets } from '../core/assets';
 import { connectionOverlay } from '../core/layout';
-import { fitText, formatCoins } from '../core/money';
+import { formatCoins } from '../core/money';
 import type { ConnectionGate } from '../core/net/connection';
 import type { ConnState } from '../core/net/connectionTransitions';
-import { applySprite } from './domAssets';
+import { createPanel } from './Panel';
 
-/** The scrim. A colour at alpha, not an asset — ruling 3. */
-const SCRIM = 'rgba(8, 6, 20, 0.66)';
-/** Above the lobby DOM and the game canvas, both of which the router mounts later. */
-const Z_INDEX = '1000';
-const FONT_STACK = "Poppins, system-ui, -apple-system, 'Segoe UI', sans-serif";
-const WEIGHT = 700;
-const FULL_SIZE = 20;
-const BOX_ID = 'bar.winBox';
+/** Above the lobby DOM, the game canvas, and (step 31) the other two panels. */
+const Z_INDEX = 1000;
 
 /** What the overlay is showing. `notice` is the after-RECONNECT "your session is new". */
 export type OverlayMode = 'hidden' | 'lost' | 'expired' | 'connecting' | 'notice';
@@ -125,61 +125,13 @@ export interface ConnectionOverlay {
   destroy(): void;
 }
 
-let ruler: CanvasRenderingContext2D | null = null;
-function measure(text: string, size: number): number {
-  ruler ??= document.createElement('canvas').getContext('2d');
-  if (ruler === null) return 0;
-  ruler.font = `${String(WEIGHT)} ${String(size)}px ${FONT_STACK}`;
-  return ruler.measureText(text).width;
-}
-
 export function createConnectionOverlay(mount: HTMLElement, assets: Assets, gate: ConnectionGate): ConnectionOverlay {
-  const frame = assets.frameFor(BOX_ID);
-  const textRoom = frame.width - 2 * connectionOverlay.textInset;
-
-  const root = document.createElement('div');
-  root.dataset.overlay = 'connection';
-  Object.assign(root.style, {
-    position: 'absolute',
-    left: '0',
-    top: '0',
-    width: '100%',
-    height: '100%',
-    background: SCRIM,
-    zIndex: Z_INDEX,
-    display: 'none',
-    // THE SCRIM BLOCKS: every pointer event on the stage lands here, not on
-    // the spin button, the stepper or a lobby tile underneath (§7.6(a)'s first
-    // line of defence; the machine's ignored INPUT is the second).
-    pointerEvents: 'auto',
-  } satisfies Partial<CSSStyleDeclaration>);
-
-  const box = (tag: 'div' | 'button', at: { x: number; y: number }): { el: HTMLElement; text: HTMLSpanElement } => {
-    const el = document.createElement(tag);
-    applySprite(el, assets, BOX_ID);
-    Object.assign(el.style, {
-      position: 'absolute',
-      left: `${String(at.x - frame.anchor[0] * frame.width)}px`,
-      top: `${String(at.y - frame.anchor[1] * frame.height)}px`,
-      border: 'none',
-      padding: '0',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      fontFamily: FONT_STACK,
-      fontWeight: String(WEIGHT),
-      color: '#ffffff',
-      whiteSpace: 'nowrap',
-      cursor: tag === 'button' ? 'pointer' : 'default',
-    } satisfies Partial<CSSStyleDeclaration>);
-    const text = document.createElement('span');
-    el.append(text);
-    root.append(el);
-    return { el, text };
-  };
-  const message = box('div', connectionOverlay.message);
-  const action = box('button', connectionOverlay.action);
-  mount.append(root);
+  // THE SCRIM BLOCKS: every pointer event on the stage lands on the panel, not
+  // on the spin button, the stepper or a lobby tile underneath (§7.6(a)'s first
+  // line of defence; the machine's ignored INPUT is the second).
+  const panel = createPanel(mount, assets, { name: 'connection', zIndex: Z_INDEX, textInset: connectionOverlay.textInset });
+  const message = panel.box('div', connectionOverlay.message);
+  const action = panel.box('button', connectionOverlay.action);
 
   let mode: OverlayMode = 'hidden';
   let everReady = gate.state === 'READY';
@@ -192,10 +144,7 @@ export function createConnectionOverlay(mount: HTMLElement, assets: Assets, gate
     resolve?.(tapped);
   };
 
-  const write = (target: { text: HTMLSpanElement }, copy: string): void => {
-    target.text.textContent = copy;
-    target.text.style.fontSize = `${String(fitText(copy, textRoom, FULL_SIZE, measure))}px`;
-  };
+  const write = panel.write;
 
   const render = (state: ConnState): void => {
     if (state === 'READY') everReady = true;
@@ -221,8 +170,11 @@ export function createConnectionOverlay(mount: HTMLElement, assets: Assets, gate
     } else {
       mode = 'hidden';
     }
-    root.style.display = copy === null ? 'none' : 'block';
-    if (copy === null) return;
+    if (copy === null) {
+      panel.hide();
+      return;
+    }
+    panel.show();
     write(message, copy.message);
     write(action, copy.action);
     (action.el as HTMLButtonElement).disabled = mode === 'connecting';
@@ -272,13 +224,13 @@ export function createConnectionOverlay(mount: HTMLElement, assets: Assets, gate
       render(gate.state);
     },
     read() {
-      return { mode, message: message.text.textContent ?? '', action: action.text.textContent ?? '', blocking: root.style.display !== 'none' };
+      return { mode, message: message.text.textContent ?? '', action: action.text.textContent ?? '', blocking: panel.shown };
     },
-    nodeCount: () => root.querySelectorAll('*').length + 1,
+    nodeCount: () => panel.nodeCount(),
     destroy(): void {
       settle(false);
       unsubscribe();
-      root.remove();
+      panel.destroy();
     },
   };
 }

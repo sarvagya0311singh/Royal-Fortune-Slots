@@ -30,6 +30,7 @@ import type { Assets } from '../../core/assets';
 import { applySprite } from '../domAssets';
 import type { TopBarIntents, TopBarView } from './TopBarView';
 import type { TopBarState } from './TopBarModel';
+import { readLevel } from './levelProgress';
 
 // Type colours, sampled from docs/reference/mock-lobby.png. Not art: these are
 // the colours of live text drawn on top of the art, which is exactly why the
@@ -134,6 +135,8 @@ export class TopBarDomView implements TopBarView {
   // touched again — a bar that rebuilt itself on every balance change would
   // throw away the artwork sixty times a second at step 21.
   readonly #home: HTMLButtonElement;
+  /** STEP 31: the profile ring, enabled from the model like `#home`. */
+  readonly #profile: HTMLButtonElement;
   readonly #balanceText: HTMLDivElement;
   readonly #badgeText: HTMLDivElement;
   readonly #fillClip: HTMLDivElement;
@@ -168,10 +171,10 @@ export class TopBarDomView implements TopBarView {
     root.appendChild(this.#home);
 
     // --- profile: ring + avatar, one button ------------------------------
-    const profile = spriteButton(assets, 'topbar.profile.ring', topBar.profileRing, 'Profile', () => {
+    this.#profile = spriteButton(assets, 'topbar.profile.ring', topBar.profileRing, 'Profile', () => {
       intents.profile();
     });
-    root.appendChild(profile);
+    root.appendChild(this.#profile);
     const avatar = sprite(assets, 'topbar.avatar.default', topBar.avatar);
     avatar.style.pointerEvents = 'none'; // the ring is the button
     root.appendChild(avatar);
@@ -264,12 +267,13 @@ export class TopBarDomView implements TopBarView {
 
     this.#badgeText.textContent = String(state.level);
 
-    // Guard xpToNext: a zero would make this Infinity and blow the bar out.
-    const progress = state.xpToNext > 0 ? Math.min(1, Math.max(0, state.xp / state.xpToNext)) : 0;
+    // STEP 30: the fill and the caption from ONE derivation shared with the
+    // Pixi bar (`levelProgress.ts`), which also owns the top of the table.
+    const level = readLevel(state);
     // Whole pixels. A fractional width puts the fill's clipped edge on a half
     // pixel and softens it — the same crispness rule as step 01.
-    this.#fillClip.style.width = `${String(Math.round(progress * this.#trackWidth))}px`;
-    this.#caption.textContent = `${String(Math.floor(progress * 100))}% TO LEVEL ${String(state.level + 1)}`;
+    this.#fillClip.style.width = `${String(Math.round(level.fraction * this.#trackWidth))}px`;
+    this.#caption.textContent = level.caption;
 
     // Derived from the route, arriving here already computed by the model.
     // The view never decides whether home is enabled; it only shows it.
@@ -280,6 +284,11 @@ export class TopBarDomView implements TopBarView {
     // When an artist supplies `topbar.home.disabled`, this becomes an id swap.
     this.#home.style.filter = state.homeEnabled ? 'none' : 'grayscale(1) brightness(0.55)';
     this.#home.style.opacity = state.homeEnabled ? '1' : '0.65';
+    // STEP 31: the profile ring, the same placeholder disabled look as home.
+    this.#profile.disabled = !state.profileEnabled;
+    this.#profile.style.cursor = state.profileEnabled ? 'pointer' : 'default';
+    this.#profile.style.filter = state.profileEnabled ? 'none' : 'grayscale(1) brightness(0.55)';
+    this.#profile.style.opacity = state.profileEnabled ? '1' : '0.65';
   }
 
   /**

@@ -1,10 +1,11 @@
 // client/src/ui/topbar/TopBarModel.ts — the top bar's state, and nothing else.
 //
-// Today: five facts and a change notification. Later: the balance is written by
-// server payloads (step 14+) and level/xp/xpToNext by the `levelUp` event and
-// `xpGained` field (step 13+); the route is written by the router (step 05).
-// The model does not change shape when any of that arrives — those are all
-// writes to fields that already exist.
+// Today: five facts and a change notification. The balance is written by server
+// payloads (step 14+); level / xp / xpToNext by the server's `progress` (step
+// 30: on session open and with every spin result, through `progress`); the
+// route by the router (step 05). The model did not change shape when any of
+// that arrived — those are all writes to fields that already existed. Step 30
+// changed one TYPE: `xpToNext` may be `null`, the top of the table.
 //
 // It exists apart from the view because at step 08 a SECOND view (Pixi, on the
 // game screen) renders this same state. That is the whole reason the split is
@@ -35,6 +36,7 @@
 // THE `money` CHANNEL (logging pass): every prediction and every server balance,
 // as the model receives them. toLocaleString, never formatCoins (step 21 counts it).
 import { log } from '../../core/log';
+import type { PlayerProgress } from '@rfs/contracts';
 
 export type Route = 'lobby' | 'game';
 
@@ -50,22 +52,41 @@ export interface TopBarState {
   readonly predicted: boolean;
   readonly level: number;
   readonly xp: number;
-  readonly xpToNext: number;
+  /** STEP 30: `null` at the top of the level table — there is no next level (`PlayerProgress`). */
+  readonly xpToNext: number | null;
   readonly route: Route;
   /** Derived from route. Not stored. See below. */
   readonly homeEnabled: boolean;
+  /** STEP 31: derived from the connection and the screen. Not stored. See `profileEnabled`. */
+  readonly profileEnabled: boolean;
 }
 
 export type TopBarListener = (state: TopBarState) => void;
 
 export class TopBarModel {
-  // Hardcoded starting values this step. Earning XP needs the server and the
-  // spin (§9.7) and arrives at step 13+; the balance becomes real at step 04.
+  // What the bar shows for the milliseconds before the server's first answer —
+  // stand-ins, like the balance's 50,000,000 (step 02). STEP 30 replaced step
+  // 02's `4 / 1,320 / 2,000` (§9.7's illustration) with a new player's level 1
+  // and an empty bar, so the stand-in can no longer be mistaken for progress:
+  // `xpToNext` 0 is not a real cost (every real one is positive), and the
+  // view's derivation shows an empty bar for it. `session.open` overwrites all
+  // three within one round trip.
   #balance = 50_000_000;
-  #level = 4;
-  #xp = 1_320;
-  #xpToNext = 2_000;
+  #level = 1;
+  #xp = 0;
+  #xpToNext: number | null = 0;
   #route: Route = 'lobby';
+  /**
+   * STEP 31 — the two FACTS the profile button's enablement is derived from.
+   * `#connectionReady`: the connection machine is `READY` (§10.3's "plus the
+   * connection machine"; always true over HTTP, which has none). Written by
+   * `main.ts` from the machine. `#screenAllowsProfile`: the mounted screen says
+   * a modal may open now — the game screen writes it from its own enablement
+   * (§10.3's function); the lobby never objects. Neither is the answer; the
+   * getter below is.
+   */
+  #connectionReady = true;
+  #screenAllowsProfile = true;
   /** Step 22's guess. `null` whenever the last word was the server's. See the header. */
   #prediction: number | null = null;
 
@@ -167,12 +188,32 @@ export class TopBarModel {
     this.#emit();
   }
 
-  get xpToNext(): number {
+  get xpToNext(): number | null {
     return this.#xpToNext;
   }
-  set xpToNext(value: number) {
+  set xpToNext(value: number | null) {
     if (value === this.#xpToNext) return;
     this.#xpToNext = value;
+    this.#emit();
+  }
+
+  /**
+   * STEP 30 — THE SERVER's PROGRESS, all three numbers in ONE write and ONE
+   * notification. Written on session open and with every spin result, exactly
+   * where the balance is. Three separate setters would emit three snapshots,
+   * and the two in the middle would be states no server ever sent — a level-up
+   * would briefly show the NEW level with the OLD level's XP. The individual
+   * setters above stay for the debug handle (`topBar.model.xp = 1900`).
+   */
+  get progress(): PlayerProgress {
+    return { level: this.#level, xp: this.#xp, xpToNext: this.#xpToNext };
+  }
+  set progress(value: PlayerProgress) {
+    if (value.level === this.#level && value.xp === this.#xp && value.xpToNext === this.#xpToNext) return;
+    if (import.meta.env.DEV) log.level(() => `server progress · level ${String(value.level)} · xp ${value.xp.toLocaleString('en-US')} / ${value.xpToNext === null ? 'MAX (the top of the table)' : value.xpToNext.toLocaleString('en-US')} (model had level ${String(this.#level)}, ${this.#xp.toLocaleString('en-US')} / ${this.#xpToNext === null ? 'MAX' : this.#xpToNext.toLocaleString('en-US')})`);
+    this.#level = value.level;
+    this.#xp = value.xp;
+    this.#xpToNext = value.xpToNext;
     this.#emit();
   }
 
@@ -201,6 +242,36 @@ export class TopBarModel {
     return this.#route !== 'lobby';
   }
 
+  set connectionReady(value: boolean) {
+    if (value === this.#connectionReady) return;
+    this.#connectionReady = value;
+    this.#emit();
+  }
+  get connectionReady(): boolean {
+    return this.#connectionReady;
+  }
+
+  set screenAllowsProfile(value: boolean) {
+    if (value === this.#screenAllowsProfile) return;
+    this.#screenAllowsProfile = value;
+    this.#emit();
+  }
+  get screenAllowsProfile(): boolean {
+    return this.#screenAllowsProfile;
+  }
+
+  /**
+   * STEP 31 — `profile` IS ENABLED WHEN THE CONNECTION IS READY AND THE SCREEN
+   * ALLOWS A MODAL. A GETTER, for `homeEnabled`'s reason: there is no field to
+   * assign, so the button and its two facts cannot disagree. While the
+   * connection overlay is up the connection is not `READY`, so the button is
+   * dark and the controller refuses the intent — and the overlay's scrim is
+   * over the bar anyway, which is the first line of defence; this is the second.
+   */
+  get profileEnabled(): boolean {
+    return this.#connectionReady && this.#screenAllowsProfile;
+  }
+
   /** An immutable snapshot for a view to render. */
   get state(): TopBarState {
     return {
@@ -212,6 +283,7 @@ export class TopBarModel {
       xpToNext: this.#xpToNext,
       route: this.#route,
       homeEnabled: this.homeEnabled,
+      profileEnabled: this.profileEnabled,
     };
   }
 

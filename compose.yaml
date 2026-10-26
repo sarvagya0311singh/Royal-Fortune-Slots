@@ -1,0 +1,96 @@
+# compose.yaml — the whole stack, one command: `docker compose up --build`. Step 32.
+#
+# §14 row 32: "A fresh clone runs the whole stack with no manual setup."
+# Four services — Postgres, the slot service, the platform, the client — on one
+# private network. Open http://localhost:8080 when it is up.
+#
+# WHAT IS PUBLISHED, AND WHY ONLY THAT:
+#   8080 → client     the page, served by nginx with §13's hosting rules.
+#   4000 → platform   the BROWSER talks to the platform directly (the socket and
+#                     the HTTP routes), and the client bundle is built to look for
+#                     it at localhost:4000 (Dockerfile, VITE_PLATFORM_URL).
+#   nothing → slot    §5: browser → platform → slot. Nothing outside reaches the
+#                     maths, here as everywhere.
+#   nothing → db      only the platform talks to the database. A Postgres already
+#                     running on the host's 5432 is not disturbed.
+# A `pnpm platform` already on :4000 must be stopped first, or Compose cannot
+# publish that port.
+#
+# NO SECRET IS COMMITTED. The database password comes from the environment —
+# `RFS_DB_PASSWORD` — and when it is unset, the LOCAL DEFAULT `rfs-local-only`
+# below is used. That default is for a database that is never published off this
+# machine (see above); anything else sets RFS_DB_PASSWORD. The same variable
+# feeds the database and the platform's DATABASE_URL, so they cannot disagree.
+#
+# THE BALANCE SURVIVES `docker compose down` / `up`: Postgres keeps its files in
+# the named volume `db-data`. `docker compose down -v` deletes the volume — and
+# with it every player, wallet and round — which is the one way to start empty.
+#
+# THE GATES RUN INSIDE THE CONTAINERS exactly as on the host: the slot service's
+# start runs the math validator and §9.3's ceiling; the platform applies the
+# migrations and checks §9.7's XP ceiling at load. Each refuses to start, and
+# Compose then reports the service as exited, not serving.
+
+name: royal-fortune-slots
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: rfs
+      POSTGRES_DB: rfs
+      # The local default, used only when RFS_DB_PASSWORD is unset. See the header.
+      POSTGRES_PASSWORD: ${RFS_DB_PASSWORD:-rfs-local-only}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rfs -d rfs"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  slot:
+    build:
+      context: .
+      target: slot
+    environment:
+      LOG: boot,round
+      # §8.7's forced-offsets gate is OFF here, as in `pnpm slot`. For the debug
+      # gate, run `SLOT_DEBUG=1 docker compose up` — and remember it is on.
+      SLOT_DEBUG: ${SLOT_DEBUG:-}
+    healthcheck:
+      # Healthy = it answered the config route, which it can only do after the
+      # gate and the ceiling passed and the maths loaded.
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4100/slot/dragon-run/config').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  platform:
+    build:
+      context: .
+      target: platform
+    environment:
+      DATABASE_URL: postgres://rfs:${RFS_DB_PASSWORD:-rfs-local-only}@db:5432/rfs
+      SLOT_SERVICES: dragon-run=http://slot:4100
+      ALLOWED_ORIGINS: http://localhost:8080
+      LOG: boot,round,socket,wallet
+    ports:
+      - "4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+      slot:
+        condition: service_healthy
+
+  client:
+    build:
+      context: .
+      target: client
+    ports:
+      - "8080:80"
+    depends_on:
+      - platform
+
+volumes:
+  db-data:

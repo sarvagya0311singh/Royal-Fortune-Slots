@@ -90,7 +90,7 @@
 // (14 rolls them, 16 animates the change). Scale-to-fit and the
 // letterbox ARE done as of step 07 and are NOT here either: they are one transform on `#stage-root`, installed once
 // per page by main.ts, and this screen is simply inside it (§6.0).
-import type { SpinResult } from '@rfs/contracts';
+import type { PlayerProgress, SpinResult } from '@rfs/contracts';
 import { loadGamePack, gamePackUrl } from '../core/assets';
 import type { Assets } from '../core/assets';
 import { stage, topBar } from '../core/layout';
@@ -771,6 +771,28 @@ export class GameScreen implements Screen {
   readonly #outOfCoins: Pick<OutOfCoinsPopup, 'show' | 'hide'>;
 
   /**
+   * STEP 30: where a result's `progress` goes — `TopBarModel.progress`, one line
+   * in `main.ts`, beside `#onServerBalance` and for its reason: the screen
+   * cannot reach the model, and §9.7's three numbers are the server's, like the
+   * balance.
+   */
+  readonly #onServerProgress: (progress: PlayerProgress) => void;
+
+  /**
+   * STEP 30: the player's level as the server last said it (the model's), read
+   * by the stepper to PREDICT the bet gate (ruling 4). The platform enforces the
+   * gate whatever this says.
+   */
+  readonly #playerLevel: () => number;
+
+  /**
+   * STEP 31: whether a modal (the profile panel) may open over this screen now
+   * — written into `TopBarModel.screenAllowsProfile` by `main.ts`, from the same
+   * `applyEnablement` that lights every other control (§10.3's function).
+   */
+  readonly #onProfileAllowed: (allowed: boolean) => void;
+
+  /**
    * Where the press's PREDICTION goes. §7.5, step 22, and one line in `main.ts`
    * — `TopBarModel.predictDebit`. Handed in beside `#onServerBalance` rather
    * than merged with it, so the guess and the authority are two names: this one
@@ -804,6 +826,9 @@ export class GameScreen implements Screen {
     resumeNotice: ResumeNotice,
     serverBalance: () => number,
     outOfCoins: Pick<OutOfCoinsPopup, 'show' | 'hide'>,
+    onServerProgress: (progress: PlayerProgress) => void,
+    playerLevel: () => number,
+    onProfileAllowed: (allowed: boolean) => void,
   ) {
     this.#gameId = gameId;
     this.#shell = shell;
@@ -815,6 +840,9 @@ export class GameScreen implements Screen {
     this.#resumeNotice = resumeNotice;
     this.#serverBalance = serverBalance;
     this.#outOfCoins = outOfCoins;
+    this.#onServerProgress = onServerProgress;
+    this.#playerLevel = playerLevel;
+    this.#onProfileAllowed = onProfileAllowed;
   }
 
   /**
@@ -1051,7 +1079,22 @@ export class GameScreen implements Screen {
       // screen, read at the moment it matters.
       // ─────────────────────────────────────────────────────────────────
       const ladder = config.betLevels;
+      // STEP 30 — THE GATE, PREDICTED (ruling 4). `minPlayerLevels[i]` is the
+      // player level rung `i` opens at (the ladder's own file, ruling 3). The
+      // stepper will not step onto a locked rung; the PLATFORM refuses one
+      // whatever this screen does (403). `open(i)` reads the player's level at
+      // the moment of asking, so a level-up mid-visit opens the next rung on
+      // the next enablement without anything being re-fetched.
+      const gates = config.minPlayerLevels;
+      const open = (rung: number): boolean => (gates[rung] ?? Number.POSITIVE_INFINITY) <= this.#playerLevel();
+      // THE TRAP (step 30): `defaultLevel` is 2, and a gate above level 1 on it
+      // would open every new player's game on a bet they cannot place. The
+      // validator's B6 refuses that ladder, so this clamp never moves the bet on
+      // the shipped data; it is here so a ladder that slipped past the validator
+      // opens on the highest OPEN rung at or below the default rather than a
+      // locked one.
       let betLevel = config.defaultLevel;
+      while (betLevel > 0 && !open(betLevel)) betLevel -= 1;
       // Declared here and assigned below, like `autoplay`: the scene's `−` / `+`
       // callback closes over it, and the scene is built before enablement is.
       let stepBet: ((delta: -1 | 1) => boolean) | null = null;
@@ -1245,7 +1288,12 @@ export class GameScreen implements Screen {
           // spent. Step 22 builds the stepper; this stays as §10.3 writes it.
           bet,
           betMinus: bet && level > 0,
-          betPlus: bet && level < ladder.length - 1,
+          // STEP 30: `+` is dark when the next rung is LOCKED for this player,
+          // as it is dark at the top of the ladder. Unaffordable rungs are NOT
+          // darkened (debt 50, decided): affordability changes with every spin
+          // and the owner's ROC pop-up answers the press (step 29); the gate is
+          // a fixed fact of (ladder, level) that only a level-up changes.
+          betPlus: bet && level < ladder.length - 1 && open(level + 1),
         };
       };
 
@@ -1302,7 +1350,7 @@ export class GameScreen implements Screen {
       };
 
       const applyEnablement = (state: SpinState): void => {
-        const { spin, betMinus, betPlus } = enablementFor(state, scene.motion().wantsStop());
+        const { spin, bet, betMinus, betPlus } = enablementFor(state, scene.motion().wantsStop());
         // Step 22: the stepper's two buttons, from the same verdict as the spin
         // button, on every accepted event — so `SPIN_PRESSED` darkens them in
         // the same synchronous block that starts the reels.
@@ -1317,6 +1365,13 @@ export class GameScreen implements Screen {
         if (!spin) intents?.cancel();
         scene.setSpinEnabled(spin);
         scene.setSpinFace(faceFor(state));
+        // STEP 31 — THE PROFILE RING, FROM THE SAME VERDICT. It may open the
+        // panel when the bet may change (§10.3's `bet`: IDLE or PRESENTING, no
+        // STOP pending) AND autoplay is not running. A modal over a round in
+        // flight would hide the landing; over autoplay it would hide spins the
+        // player can no longer stop, because the scrim covers the button that
+        // stops it. The connection half is the model's (`connectionReady`).
+        this.#onProfileAllowed(bet && !(autoplay?.running() ?? false));
       };
 
       /**
@@ -2048,12 +2103,25 @@ export class GameScreen implements Screen {
         // `balanceAfterBet` is this player's money and goes in like any other.
         this.#onServerBalance(result.balanceAfterBet);
 
+        // STEP 30 — §9.7's THREE NUMBERS, WRITTEN WHERE THE BALANCE IS. On the
+        // landing, not the press: the same moment the round's money becomes
+        // visible, so the bar never moves before the reels say why. A result
+        // stored before step 30 (a recovery or a replay of a pre-30 round)
+        // carries no `progress` — the field is required for every round since,
+        // and this guard is the only concession to the rows that predate it.
+        if ((result as Partial<SpinResult>).progress !== undefined) this.#onServerProgress(result.progress);
+
         // §12.4's DISPATCH, ONCE PER RESULT (step 19). Every event is read here,
         // on a loss as much as on a win, so an event type nothing handles is
         // refused on the spin that carried it — a throw in development, a log
         // in production — rather than only on spins that happened to win.
         const wins = readWins(result);
         this.#wins = wins;
+        // STEP 30: the kernel's second event. Printed with the numbers it
+        // arrived with; the banner, sound and badge animation hang here later.
+        for (const up of wins.levelUps) {
+          if (import.meta.env.DEV) log.level(() => `[${rid(resolving?.clientRoundId)}] LEVEL UP ${String(up.from)} → ${String(up.to)} (the event) · now level ${String(result.progress.level)}, xp ${result.progress.xp.toLocaleString('en-US')} / ${result.progress.xpToNext === null ? 'MAX' : result.progress.xpToNext.toLocaleString('en-US')} (the three numbers) · xpGained ${result.xpGained.toLocaleString('en-US')}`);
+        }
         if (import.meta.env.DEV) log.spin(() => `[${rid(resolving?.clientRoundId)}] resolved · ${wins.lineWins.length === 0 ? 'a loss' : `win ${wins.totalWin.toLocaleString('en-US')} over ${String(wins.lineWins.length)} lines`} · balanceAfterBet ${result.balanceAfterBet.toLocaleString('en-US')} → balance ${result.balance.toLocaleString('en-US')}`);
 
         // THE ONE DECISION THIS STATE MAKES, AND IT IS READ OFF THE PAYLOAD.
@@ -2545,6 +2613,9 @@ export class GameScreen implements Screen {
     // STEP 29: the ROC pop-up is this screen's to raise; a screen that has left
     // takes it down (a remount after RECONNECT, or the top bar's home).
     this.#outOfCoins.hide();
+    // STEP 31: a screen that has left no longer objects to a modal — the lobby
+    // never does. Without this, leaving mid-spin would keep the ring dark.
+    this.#onProfileAllowed(true);
     // §7.1's third verb, AND OVER HTTP IT DOES NOTHING. It is called anyway,
     // and this call site is the entire reason `leave` exists — see
     // `core/SpinSource.ts`. Part 2's `SocketSpinSource` needs somewhere to

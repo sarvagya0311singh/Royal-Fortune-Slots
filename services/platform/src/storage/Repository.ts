@@ -1,9 +1,10 @@
 // services/platform/src/storage/Repository.ts — the interfaces, and only the
 // interfaces.
 //
-// Today: PLAYERS (step 29), sessions, wallets, and — since step 14 — ROUND
-// RECORDS, which since step 23 can also FENCE an id that has no record
-// (`RoundRepository.fence`). Step 04 wrote sessions and wallets and promised
+// Today: PLAYERS (step 29; their level and XP, step 30), sessions, wallets,
+// and — since step 14 — ROUND RECORDS, which since step 23 can also FENCE an id
+// that has no record (`RoundRepository.fence`). Step 30 added the bet gate and
+// the XP to `settle`, the one act in which a player's money already moved. Step 04 wrote sessions and wallets and promised
 // rounds by name; step 28 put a database behind all of them without changing a
 // signature.
 //
@@ -37,6 +38,8 @@
 
 import type { SpinResult } from '@rfs/contracts';
 
+import type { Standing } from '../levels.js';
+
 /** Whole coins (§9.1). A player's spendable balance. */
 export type Coins = number;
 
@@ -44,14 +47,20 @@ export type Coins = number;
 export type Transport = 'http' | 'socket';
 
 /**
- * A player. Step 29. Anonymous: an id the browser keeps, and nothing else — no
- * name, no login, no email (ruling 1; names are step 31's). The id is a bearer
- * token for the wallet, minted by the SERVER (owner's Q2).
+ * A player. Step 29. Anonymous: an id the browser keeps, and — since step 31 —
+ * a display name it may choose. No login, no email (ruling 1). The id is a
+ * bearer token for the wallet, minted by the SERVER (owner's Q2).
  */
 export interface Player {
   readonly id: string;
   /** Epoch milliseconds. */
   readonly createdAt: number;
+  /**
+   * STEP 31. The name the player chose, or `null` until they choose one — shown
+   * meanwhile as one derived from the id (`player/name.ts`). Already checked by
+   * `checkPlayerName` when it was stored; the database checks it again.
+   */
+  readonly name: string | null;
 }
 
 /**
@@ -67,6 +76,18 @@ export interface PlayerRepository {
   create(opening: Coins): Promise<Player>;
   /** `undefined` for an id that is unknown — or not shaped like one. */
   find(id: string): Promise<Player | undefined>;
+  /**
+   * STEP 30. The player's level and the XP into it (§9.7), as the row holds
+   * them — a new player is `{ level: 1, xp: 0 }`. Read-only from outside
+   * storage, like the wallet: a standing moves only inside `rounds.settle`,
+   * with the round that earned it (ruling 2).
+   */
+  standing(id: string): Promise<Standing | undefined>;
+  /**
+   * STEP 31. Store a name the caller has ALREADY checked (`checkPlayerName`).
+   * `false` when no such player exists. Not unique: two players may share one.
+   */
+  rename(id: string, name: string): Promise<boolean>;
 }
 
 /** One connection's session. Opaque to the client; a record to the server. */
@@ -243,18 +264,45 @@ export interface RoundSettlement {
   readonly totalBet: Coins;
   readonly totalWin: Coins;
   readonly seed: string | null;
-  readonly result: (money: SettledMoney) => SpinResult;
+  /**
+   * STEP 30 — THE GATE. The player level this bet opens at, from the maths'
+   * answer (`SlotSpinOutcome.minPlayerLevel`). Checked against the level read
+   * INSIDE the act, under the player row's lock, so the platform — not the
+   * client — enforces it (ruling 4). Below it: nothing is written and the answer
+   * is `refused: 'locked'`.
+   */
+  readonly minPlayerLevel: number;
+  /**
+   * STEP 30 — THE XP, IN THE SAME ACT AS THE MONEY (ruling 2). A PURE function
+   * from the standing before this round to the standing after it (`levels.ts`'s
+   * `award`, closed over the spin's `xpGained`). Storage calls it on the row it
+   * has locked and writes what it returns in the same transaction as the debit,
+   * the credit and the round — so a crash between paying a round and awarding
+   * its XP is impossible, not unlikely. Storage learns no XP rule, as it learns
+   * no payload shape.
+   */
+  readonly advance: (before: Standing) => Standing;
+  /**
+   * Builds the stored and sent payload from what only the act knows: the two
+   * balances and (step 30) the standing before and after, from which the proxy
+   * reads `progress` and whether a level was crossed.
+   */
+  readonly result: (money: SettledMoney, standing: { readonly before: Standing; readonly after: Standing }) => SpinResult;
 }
 
 /**
- * The answer to `settle`. `settled: false` means the wallet could not cover
- * `totalBet` at the moment of settlement: NOTHING was written, the round is
- * still OPEN (the caller releases it), and `balance` is what the wallet holds.
- * That is the 402, decided where the money is (step 29).
+ * The answer to `settle`. `settled: false` means NOTHING was written and the
+ * round is still OPEN (the caller releases it), for one of two reasons, each
+ * decided where its data is:
+ *
+ *   'locked'  (step 30) the player's level is below the bet's gate — the 403.
+ *             Checked FIRST: a locked bet is refused whatever the wallet holds.
+ *   'funds'   the wallet could not cover `totalBet` — the 402 (step 29).
  */
 export type RoundSettleOutcome =
   | { readonly settled: true; readonly round: RoundRecord }
-  | { readonly settled: false; readonly balance: Coins };
+  | { readonly settled: false; readonly refused: 'locked'; readonly level: number }
+  | { readonly settled: false; readonly refused: 'funds'; readonly balance: Coins };
 
 /**
  * The answer to `reserve`: whether THIS call created the round, and the record

@@ -1,8 +1,8 @@
 // services/platform/src/storage/PostgresRepository.ts — the step 28
 // implementation: the same repositories, durable.
 //
-// Today: players (step 29), sessions, wallets, settled rounds and fences are
-// rows in Postgres, behind exactly the interfaces `InMemoryRepository.ts`
+// Today: players (step 29; their level and XP, step 30), sessions, wallets,
+// settled rounds and fences are rows in Postgres, behind exactly the interfaces `InMemoryRepository.ts`
 // implements. `openPostgresStorage` connects, applies the pending numbered
 // migrations (`migrate.ts`, step 29), sweeps the socket sessions a dead process
 // left open (debt 78, step 29), and describes what it found. `storage/index.ts`
@@ -45,6 +45,8 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
 import { createLogger, rid } from '@rfs/server-log';
+
+import type { Standing } from '../levels.js';
 
 import { migrate } from './migrate.js';
 import type {
@@ -192,7 +194,7 @@ class PostgresPlayerRepository implements PlayerRepository {
 
   /** The player and its wallet in ONE transaction: no crash can leave one without the other. */
   async create(opening: Coins): Promise<Player> {
-    const player: Player = { id: crypto.randomUUID(), createdAt: Date.now() };
+    const player: Player = { id: crypto.randomUUID(), createdAt: Date.now(), name: null };
     await this.#s.tx(async (c) => {
       await c.query('INSERT INTO players (id, created_at) VALUES ($1, $2)', [player.id, player.createdAt]);
       // A player's wallet has the PLAYER's id as its own (`wallets_player_is_id`).
@@ -203,12 +205,26 @@ class PostgresPlayerRepository implements PlayerRepository {
 
   async find(id: string): Promise<Player | undefined> {
     if (!UUID.test(id)) return undefined;
-    const { rows } = await this.#s.pool.query<{ id: string; created_at: number }>(
-      'SELECT id, created_at FROM players WHERE id = $1',
+    const { rows } = await this.#s.pool.query<{ id: string; created_at: number; name: string | null }>(
+      'SELECT id, created_at, name FROM players WHERE id = $1',
       [id],
     );
     const row = rows[0];
-    return row === undefined ? undefined : { id: row.id, createdAt: row.created_at };
+    return row === undefined ? undefined : { id: row.id, createdAt: row.created_at, name: row.name };
+  }
+
+  /** Step 31. `players_name_shape` refuses what `checkPlayerName` should already have refused. */
+  async rename(id: string, name: string): Promise<boolean> {
+    if (!UUID.test(id)) return false;
+    const { rowCount } = await this.#s.pool.query('UPDATE players SET name = $2 WHERE id = $1', [id, name]);
+    return (rowCount ?? 0) > 0;
+  }
+
+  /** Step 30. Committed only — a standing moves inside `settle`'s transaction and nowhere else. */
+  async standing(id: string): Promise<Standing | undefined> {
+    if (!UUID.test(id)) return undefined;
+    const { rows } = await this.#s.pool.query<Standing>('SELECT level, xp FROM players WHERE id = $1', [id]);
+    return rows[0];
   }
 }
 
@@ -328,11 +344,18 @@ class PostgresRoundRepository implements RoundRepository {
   }
 
   /**
-   * ONE TRANSACTION: the guarded debit-and-credit, the round, its ledger
-   * entries. The database checks the ledger at COMMIT (`wallet_matches_ledger`).
-   * Nothing is visible until all of it is. A wallet that cannot cover the bet
-   * writes NOTHING and answers `settled: false` — the round stays OPEN in this
-   * process for the caller to release.
+   * ONE TRANSACTION: the gate, the guarded debit-and-credit, the XP, the round,
+   * its ledger entries. The database checks the ledger at COMMIT
+   * (`wallet_matches_ledger`). Nothing is visible until all of it is. A locked
+   * bet or a wallet that cannot cover it writes NOTHING and answers `settled:
+   * false` — the round stays OPEN in this process for the caller to release.
+   *
+   * STEP 30 — THE PLAYER ROW IS LOCKED FIRST (`FOR UPDATE`), and that is the
+   * order in every settlement, so two sessions of one player settling at once
+   * queue on the player row and never deadlock on the wallet. The level read
+   * under that lock is the one the gate is checked against, and the one `award`
+   * advances — so a level-up in one session is seen by the other's gate, and no
+   * two settlements can both add XP to the same starting point.
    */
   async settle(playerId: string, clientRoundId: string, settlement: RoundSettlement): Promise<RoundSettleOutcome> {
     const open = this.#s.openRound(playerId, clientRoundId);
@@ -346,6 +369,15 @@ class PostgresRoundRepository implements RoundRepository {
     // no money moved. The round is left in `#open`, so this process keeps
     // answering OPEN for it — it can say no more.
     const outcome = await this.#s.tx(async (c): Promise<RoundSettleOutcome> => {
+      // STEP 30 · 1 — the player's standing, LOCKED for the rest of the act.
+      const locked = await c.query<Standing>('SELECT level, xp FROM players WHERE id = $1 FOR UPDATE', [playerId]);
+      const before = locked.rows[0];
+      if (before === undefined) throw new Error(`rounds: player '${playerId}' does not exist to settle for.`);
+      // STEP 30 · 2 — THE GATE, before any money: a locked bet is refused
+      // whatever the wallet holds. Nothing has been written; COMMIT is a no-op.
+      if (before.level < settlement.minPlayerLevel) {
+        return { settled: false, refused: 'locked', level: before.level };
+      }
       const moved = await c.query<{ balance: number }>(
         'UPDATE wallets SET balance = balance - $2 + $3 WHERE id = $1 AND player_id = $1 AND balance >= $2 RETURNING balance',
         [playerId, totalBet, totalWin],
@@ -356,10 +388,18 @@ class PostgresRoundRepository implements RoundRepository {
         const { rows } = await c.query<{ balance: number }>('SELECT balance FROM wallets WHERE id = $1 AND player_id = $1', [playerId]);
         const held = rows[0];
         if (held === undefined) throw new Error(`rounds: player '${playerId}' has no wallet to settle into.`);
-        return { settled: false, balance: held.balance };
+        return { settled: false, refused: 'funds', balance: held.balance };
       }
-      // The payload embeds both balances; they exist only now, inside the act.
-      const result = settlement.result({ balanceAfterBet: after.balance - totalWin, balance: after.balance });
+      // STEP 30 · 3 — THE XP, in the same transaction as the money (ruling 2).
+      // `advance` is pure (`levels.ts`'s `award`); this writes what it returns.
+      const standing = settlement.advance(before);
+      await c.query('UPDATE players SET level = $2, xp = $3 WHERE id = $1', [playerId, standing.level, standing.xp]);
+      // The payload embeds both balances and the standing either side; they
+      // exist only now, inside the act.
+      const result = settlement.result(
+        { balanceAfterBet: after.balance - totalWin, balance: after.balance },
+        { before, after: standing },
+      );
       await c.query(
         `INSERT INTO rounds (round_id, player_id, session_id, client_round_id, game_id, bet_level, opened_at, settled_at,
                              total_bet, seed, forced_offsets, result)

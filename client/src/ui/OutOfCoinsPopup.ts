@@ -23,9 +23,10 @@
 // **WHAT IS MISSING, PLAINLY:** no panel, no button art, no shop. Nothing here
 // is a `Graphics` call or a CSS-drawn panel; the scrim is a colour at alpha,
 // the same category as the connection overlay's (step 26, ruling 3). Its box
-// builder repeats `ConnectionOverlay.ts`'s by design rather than sharing it —
-// the art pass replaces both, and a shared helper for two improvisations
-// would be a third thing to unpick.
+// builder repeated `ConnectionOverlay.ts`'s by design at step 29 — two
+// improvisations did not yet earn a shared helper. STEP 31: the profile panel
+// was the third, so the scrim and the boxes moved into `Panel.ts` and this file
+// keeps only its copy and its two buttons (debt 84's duplication, closed).
 //
 // DOM, built once by `main.ts` over the stage, BELOW the connection overlay
 // (z-index 999 under its 1000): a connection that drops while this is up must
@@ -33,15 +34,11 @@
 import type { Assets } from '../core/assets';
 import { outOfCoinsPopup } from '../core/layout';
 import { log } from '../core/log';
-import { fitText, formatCoins } from '../core/money';
-import { applySprite } from './domAssets';
+import { formatCoins } from '../core/money';
+import { createPanel } from './Panel';
 
-const SCRIM = 'rgba(8, 6, 20, 0.66)';
-const Z_INDEX = '999';
-const FONT_STACK = "Poppins, system-ui, -apple-system, 'Segoe UI', sans-serif";
-const WEIGHT = 700;
-const FULL_SIZE = 20;
-const BOX_ID = 'bar.winBox';
+/** Under the connection overlay (1000), over the profile panel (998). */
+const Z_INDEX = 999;
 
 /** The copy, in one place, so the doc and the tests can quote it. */
 export const OUT_OF_COINS_COPY = {
@@ -60,77 +57,21 @@ export interface OutOfCoinsPopup {
   destroy(): void;
 }
 
-let ruler: CanvasRenderingContext2D | null = null;
-function measure(text: string, size: number): number {
-  ruler ??= document.createElement('canvas').getContext('2d');
-  if (ruler === null) return 0;
-  ruler.font = `${String(WEIGHT)} ${String(size)}px ${FONT_STACK}`;
-  return ruler.measureText(text).width;
-}
-
 /**
  * @param backToLobby what BACK TO LOBBY does. `main.ts` hands in the router's
  *   navigation, so neither this file nor the game screen can name a route.
  */
 export function createOutOfCoinsPopup(mount: HTMLElement, assets: Assets, backToLobby: () => void): OutOfCoinsPopup {
-  const frame = assets.frameFor(BOX_ID);
-  const textRoom = frame.width - 2 * outOfCoinsPopup.textInset;
+  // THE SCRIM BLOCKS: no press reaches the spin button underneath while it is up.
+  const panel = createPanel(mount, assets, { name: 'out-of-coins', zIndex: Z_INDEX, textInset: outOfCoinsPopup.textInset });
+  const message = panel.box('div', outOfCoinsPopup.message, '');
+  const shop = panel.box('button', outOfCoinsPopup.shop, OUT_OF_COINS_COPY.shop);
+  const lobby = panel.box('button', outOfCoinsPopup.lobby, OUT_OF_COINS_COPY.lobby);
 
-  const root = document.createElement('div');
-  root.dataset.overlay = 'out-of-coins';
-  Object.assign(root.style, {
-    position: 'absolute',
-    left: '0',
-    top: '0',
-    width: '100%',
-    height: '100%',
-    background: SCRIM,
-    zIndex: Z_INDEX,
-    display: 'none',
-    // THE SCRIM BLOCKS: no press reaches the spin button underneath while it is up.
-    pointerEvents: 'auto',
-  } satisfies Partial<CSSStyleDeclaration>);
-
-  const box = (tag: 'div' | 'button', at: { x: number; y: number }, copy: string): { el: HTMLElement; text: HTMLSpanElement } => {
-    const el = document.createElement(tag);
-    applySprite(el, assets, BOX_ID);
-    Object.assign(el.style, {
-      position: 'absolute',
-      left: `${String(at.x - frame.anchor[0] * frame.width)}px`,
-      top: `${String(at.y - frame.anchor[1] * frame.height)}px`,
-      border: 'none',
-      padding: '0',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      fontFamily: FONT_STACK,
-      fontWeight: String(WEIGHT),
-      color: '#ffffff',
-      whiteSpace: 'nowrap',
-      cursor: tag === 'button' ? 'pointer' : 'default',
-    } satisfies Partial<CSSStyleDeclaration>);
-    const text = document.createElement('span');
-    el.append(text);
-    root.append(el);
-    write(text, copy);
-    return { el, text };
-  };
-  const write = (text: HTMLSpanElement, copy: string): void => {
-    text.textContent = copy;
-    text.style.fontSize = `${String(fitText(copy, textRoom, FULL_SIZE, measure))}px`;
-  };
-
-  const message = box('div', outOfCoinsPopup.message, '');
-  const shop = box('button', outOfCoinsPopup.shop, OUT_OF_COINS_COPY.shop);
-  const lobby = box('button', outOfCoinsPopup.lobby, OUT_OF_COINS_COPY.lobby);
-  mount.append(root);
-
-  let shown = false;
   let shopPresses = 0;
 
   const hide = (): void => {
-    shown = false;
-    root.style.display = 'none';
+    panel.hide();
   };
 
   shop.el.addEventListener('click', () => {
@@ -146,14 +87,13 @@ export function createOutOfCoinsPopup(mount: HTMLElement, assets: Assets, backTo
 
   return {
     show(balance: number, bet: number): void {
-      write(message.text, OUT_OF_COINS_COPY.message(formatCoins(balance), formatCoins(bet)));
-      shown = true;
-      root.style.display = 'block';
+      panel.write(message, OUT_OF_COINS_COPY.message(formatCoins(balance), formatCoins(bet)));
+      panel.show();
     },
     hide,
     read() {
       return {
-        shown,
+        shown: panel.shown,
         message: message.text.textContent ?? '',
         shop: shop.text.textContent ?? '',
         lobby: lobby.text.textContent ?? '',
@@ -161,7 +101,7 @@ export function createOutOfCoinsPopup(mount: HTMLElement, assets: Assets, backTo
       };
     },
     destroy(): void {
-      root.remove();
+      panel.destroy();
     },
   };
 }

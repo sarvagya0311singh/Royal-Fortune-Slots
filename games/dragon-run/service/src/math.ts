@@ -153,6 +153,10 @@ export const DEFINITION: SlotDefinition = Object.freeze({
   symbols: projectSymbolIds(),
   betLevels: field<readonly number[]>(betsFile, 'betLevels', 'betLevels.json'),
   defaultLevel: field<number>(betsFile, 'defaultLevel', 'betLevels.json'),
+  // STEP 30: the player level each bet level opens at (ruling 3: the gate lives
+  // on the ladder). Projected by name like every field here; the validator's
+  // B4–B6 have already checked it before this module is imported.
+  minPlayerLevels: field<readonly number[]>(betsFile, 'minPlayerLevels', 'betLevels.json'),
 });
 
 /** For the wrapper's startup log — the one place that reports what was loaded. */

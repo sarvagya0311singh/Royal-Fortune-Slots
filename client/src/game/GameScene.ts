@@ -290,6 +290,8 @@ export interface GameScene {
     pill: ReturnType<TopBarPixiView['money']>;
     winBox: { text: string; fontSize: number; width: number; maxWidth: number; tabular: boolean };
     topBarMeasure: ReturnType<TopBarPixiView['measure']>;
+    /** Step 30: the bar's level half — badge, caption and the fill's crop. */
+    topBarLevel: ReturnType<TopBarPixiView['level']>;
   };
 
   /** TEMPORARY DEBUG: the win overlay, for measuring frames and pool counts. */
@@ -870,6 +872,7 @@ export async function createGameScene(
           tabular: winFitter.tabular,
         },
         topBarMeasure: bar.measure(),
+        topBarLevel: bar.level(),
       };
     },
 

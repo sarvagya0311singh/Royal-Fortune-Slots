@@ -11,13 +11,20 @@
 // a one-file swap quietly became three (debt 17). `lobby/catalog.ts` was
 // deleted; `core/session.ts` kept its once-per-page counter and now asks
 // through whichever `LobbySource` it is handed.
-import type { GamesListResponse, SessionOpenRequest, SessionOpenResponse } from '@rfs/contracts';
+import type { GamesListResponse, PlayerNameRequest, PlayerNameResponse, SessionOpenRequest, SessionOpenResponse } from '@rfs/contracts';
 import { SCHEMA_VERSION } from '@rfs/contracts';
 
 import { assertSchemaVersion, requestJson } from '../http';
 import type { LobbySource } from '../LobbySource';
 
 export class HttpLobbySource implements LobbySource {
+  /**
+   * STEP 31: the session this source opened, for the one later call that needs
+   * it (the name). Over HTTP a session is a header on every call; the socket's
+   * is the connection's, so `SocketLobbySource` keeps nothing.
+   */
+  #sessionId: string | null = null;
+
   /**
    * POST, not GET, because it CREATES something — a session and a wallet. A GET
    * that has side effects is the kind of thing a browser prefetcher or a retry
@@ -30,6 +37,7 @@ export class HttpLobbySource implements LobbySource {
     const ask: SessionOpenRequest = { playerId };
     const body = await requestJson<SessionOpenResponse>('/session/open', 'POST', undefined, ask);
     assertSchemaVersion('/session/open', body.schemaVersion, SCHEMA_VERSION);
+    this.#sessionId = body.sessionId;
     return body;
   }
 
@@ -37,6 +45,15 @@ export class HttpLobbySource implements LobbySource {
   async catalog(): Promise<GamesListResponse> {
     const body = await requestJson<GamesListResponse>('/games');
     assertSchemaVersion('/games', body.schemaVersion, SCHEMA_VERSION);
+    return body;
+  }
+
+  /** STEP 31. Needs the session this source opened; before one exists there is no player to name. */
+  async setPlayerName(name: string): Promise<PlayerNameResponse> {
+    if (this.#sessionId === null) throw new Error('setPlayerName: no session has been opened on this page yet.');
+    const ask: PlayerNameRequest = { schemaVersion: SCHEMA_VERSION, name };
+    const body = await requestJson<PlayerNameResponse>('/player/name', 'POST', { 'x-session-id': this.#sessionId }, ask);
+    assertSchemaVersion('/player/name', body.schemaVersion, SCHEMA_VERSION);
     return body;
   }
 }

@@ -154,6 +154,41 @@ export function installStageOutlines(
 }
 
 /**
+ * The PROFILE PANEL's declared rectangles, outlined inside the panel. Step 31.
+ *
+ * `installStageOutlines`'s shape — one `pointer-events: none` div per region
+ * inside `host` — with the panel's own closing line rather than the game
+ * grid's. The panel is built once per page, so its outlines are too: they are
+ * children of the panel's root and are seen whenever the panel is open.
+ */
+export function installPanelOutlines(
+  host: HTMLElement,
+  regions: readonly ReservedRegion[],
+  packs: readonly Assets[],
+): void {
+  if (!requested()) return;
+  const held: HeldRegion[] = regions.map((region) => {
+    const el = document.createElement('div');
+    el.style.position = 'absolute';
+    el.style.left = `${String(region.rect.x)}px`;
+    el.style.top = `${String(region.rect.y)}px`;
+    el.style.width = `${String(region.rect.width)}px`;
+    el.style.height = `${String(region.rect.height)}px`;
+    el.style.pointerEvents = 'none';
+    el.dataset.outline = 'profile';
+    host.appendChild(el);
+    return { ...region, el };
+  });
+  const reserved = regions.filter((r) => r.label.includes('RESERVED')).length;
+  outline(
+    held,
+    packs,
+    `        profile panel: ${String(regions.length)} regions, ${String(reserved)} of them RESERVED for later; ` +
+      'every region inside the body, none overlapping (checked at build).',
+  );
+}
+
+/**
  * The shared half: outline every region, label it, and audit its size.
  *
  * `closes` is the one line that differs between the two screens — what each one

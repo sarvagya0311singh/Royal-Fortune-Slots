@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+
+  "note": "The level table (ARCHITECTURE §9.7). XP to get from each level to the next, authored the way a designer edits it. ONE TABLE FOR THE WHOLE PLATFORM: a player has one level across every slot, so this file lives in the platform and not in any game's math folder — at slot #2 a per-game copy would be an obvious bug. It knows no game and no bet: which bet a level opens is each game's `betLevels.json` (`minPlayerLevels`), and how much XP a spin earns is the platform's rule, xpGained = totalBet, one for one (the owner's answer).",
+
+  "theTop": "The LAST entry's `xpToNext` is null: there is no next level. A player who reaches it stays there: `xp` is 0, the bar is full, the caption reads MAX LEVEL, and XP earned at the top is earned into nothing (step 30's ruling 5, decided without the owner). A player whose stored level is ABOVE this table's top — the table shortened by an edit — reads as the top; a level is never taken away.",
+
+  "theCeiling": "§9.7: 'XP is another unbounded integer. The same ceiling discipline as §9.3 applies: assert at load rather than discover at the top of the range.' The platform asserts at load, from this file, that every xpToNext is a positive whole number BELOW Number.MAX_SAFE_INTEGER and that their SUM — the most XP this table can ever describe — is below it too (`<`, §9.3's own reading), and REFUSES TO START otherwise (services/platform/src/levels.ts). Awarding XP only ever subtracts within one level (see `award`), so no intermediate can exceed max(xpGained, xpToNext), and both are checked.",
+
+  "provenance": "UNTUNED PLACEHOLDERS (step 30, 2026-10-25), chosen without the owner, for him to tune together with the ladder's gates (games/dragon-run/math/betLevels.json, `minPlayerLevels`), as §9.7 says the two must be balanced in one pass. The shape is a rounded curve that roughly doubles every two levels. MEASURED before choosing (docs/steps/30-xp-and-levels.md §2): a default-bet spin earns 20,000 XP; the 50,000,000 opening bankroll buys 2,500 default spins before any win comes back; and an autoplay spin at the default bet takes 4.1 seconds (20 timed in headless Chrome: 81,898 ms, and those 20 took a new player from level 1 to level 2). At these values, at the default bet: level 2 is 20 spins (1.4 minutes), level 3 is 50 (3.4 minutes; the 100,000 gate), level 5 is 175 (12 minutes; the 500,000 gate), level 8 is 800 (55 minutes; the 2,000,000 gate), and the whole opening bankroll with no wins, 2,500 spins or 2.8 hours, reaches level 10. Higher bets level proportionally faster — §9.7's intended incentive. The top, level 20, is 4,166,000,000 XP: 208,300 default spins or 2,083 maximum bets.",
+
+  "levels": [
+    { "level": 1,  "xpToNext": 400000 },
+    { "level": 2,  "xpToNext": 600000 },
+    { "level": 3,  "xpToNext": 1000000 },
+    { "level": 4,  "xpToNext": 1500000 },
+    { "level": 5,  "xpToNext": 2500000 },
+    { "level": 6,  "xpToNext": 4000000 },
+    { "level": 7,  "xpToNext": 6000000 },
+    { "level": 8,  "xpToNext": 10000000 },
+    { "level": 9,  "xpToNext": 15000000 },
+    { "level": 10, "xpToNext": 25000000 },
+    { "level": 11, "xpToNext": 40000000 },
+    { "level": 12, "xpToNext": 60000000 },
+    { "level": 13, "xpToNext": 100000000 },
+    { "level": 14, "xpToNext": 150000000 },
+    { "level": 15, "xpToNext": 250000000 },
+    { "level": 16, "xpToNext": 400000000 },
+    { "level": 17, "xpToNext": 600000000 },
+    { "level": 18, "xpToNext": 1000000000 },
+    { "level": 19, "xpToNext": 1500000000 },
+    { "level": 20, "xpToNext": null }
+  ]
+}

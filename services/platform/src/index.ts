@@ -61,6 +61,7 @@ import { SOCKET_PATH } from '@rfs/contracts';
 
 import {
   answerBalance,
+  answerPlayerName,
   answerGames,
   answerRound,
   answerSessionOpen,
@@ -79,6 +80,7 @@ import {
   PORT,
   STARTING_BANKROLL,
 } from './config.js';
+import { LEVELS_SUMMARY } from './levels.js';
 import { SESSION_HEADER } from './slot/configProxy.js';
 import { attachSocket } from './socket.js';
 import { createStorage } from './storage/index.js';
@@ -314,6 +316,30 @@ const server = createServer((request, response) => {
     return;
   }
 
+  // THE NAME — `POST /player/name` (step 31). The body is read before anything
+  // decides anything, for the spin route's reason below; `player/name.ts`
+  // decides, through `answers.ts`, exactly as the socket's `player.name` does.
+  if (request.method === 'POST' && path === '/player/name') {
+    const sessionId = sessionOf(request);
+    void readBody(request).then((text) => {
+      if (text === null) {
+        sendJson(response, 413, { error: `request body exceeded ${String(MAX_BODY_BYTES)} bytes, or the connection failed`, hint: 'A name request is under a hundred bytes.' });
+        return;
+      }
+      let body: unknown;
+      try {
+        body = text === '' ? undefined : JSON.parse(text);
+      } catch (error) {
+        sendJson(response, 400, { error: 'the request body is not valid JSON', hint: String(error) });
+        return;
+      }
+      void answerPlayerName(storage, sessionId, body).then((answer) => {
+        sendJson(response, answer.status, answer.body);
+      });
+    });
+    return;
+  }
+
   // THE SPIN — `POST /slot/:gameId/spin` (step 14). Same path shape as the
   // config route and for the same reason: the slot service answers this exact
   // path, so the only "rewriting" the proxy does is prepending an origin.
@@ -361,6 +387,7 @@ const server = createServer((request, response) => {
       'POST /slot/:gameId/spin',
       'GET /round?clientRoundId=',
       'GET /balance',
+      'POST /player/name',
     ],
   });
 });
@@ -424,6 +451,9 @@ server.listen(PORT, () => {
   log.boot(() => `listening on http://localhost:${String(PORT)}`);
   log.boot(() => `catalog: ${String(CATALOG.length)} game(s) — ${CATALOG.map((g) => g.id).join(', ')}`);
   log.boot(() => `starting bankroll: ${STARTING_BANKROLL.toLocaleString('en-US')} coins`);
+  // STEP 30: the level table, read and checked at load — reaching this line
+  // means §9.7's ceiling passed.
+  log.boot(() => LEVELS_SUMMARY);
   log.boot(() => `cors allows: ${ALLOWED_ORIGINS.join(', ')} (+ ${SESSION_HEADER} header)`);
   log.boot(() => `socket: ws://localhost:${String(PORT)}${SOCKET_PATH} (same origins; request/response, plus §7.2's ping)`);
   // §7.2's three numbers AS THEY ARE IN THIS PROCESS — an environment override

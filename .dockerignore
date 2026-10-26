@@ -1,0 +1,19 @@
+# .dockerignore — what never enters the build context. Step 32.
+#
+# Everything the HOST built is left out, so an image is built from the
+# repository's sources and lockfile alone — never from a warm node_modules or a
+# stale dist/ that happened to be on this machine (the "fresh clone" rule, applied
+# to the image).
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+.git
+.lambda
+.claude
+.venv
+tools/assetgen/.venv
+tools/assetgen/preview
+**/__pycache__
+.DS_Store
+# The documentation and its reference images are not needed to run anything.
+docs

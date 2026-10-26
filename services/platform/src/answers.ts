@@ -1,4 +1,4 @@
-// services/platform/src/answers.ts — THE SIX ANSWERS, ONCE, FOR BOTH TRANSPORTS (step 25).
+// services/platform/src/answers.ts — THE SEVEN ANSWERS, ONCE, FOR BOTH TRANSPORTS (step 25; the seventh, the name, step 31).
 //
 // Today: one function per question the platform answers — open a session, list
 // the games, a slot's config, a spin, a round's state, the balance — each
@@ -32,6 +32,8 @@ import { createLogger } from '@rfs/server-log';
 
 import { CATALOG } from './catalog/games.js';
 import { STARTING_BANKROLL } from './config.js';
+import { progressFor } from './levels.js';
+import { defaultPlayerName, updateName } from './player/name.js';
 import { proxySlotConfig } from './slot/configProxy.js';
 import { queryRound } from './slot/roundQuery.js';
 import { settleSpin } from './slot/spinProxy.js';
@@ -77,6 +79,14 @@ export async function answerSessionOpen(storage: Storage, transport: Transport, 
       log.error(`[platform] player ${player.id} has no wallet — players.create's invariant broke`);
       return { status: 500, body: { error: 'that player has no wallet' } };
     }
+    // STEP 30: where the player stands, §9.7's three numbers. A player has ONE
+    // level across every slot, so it travels with the session, not a config.
+    const standing = await storage.players.standing(player.id);
+    if (standing === undefined) {
+      log.error(`[platform] player ${player.id} has no standing — players.create's invariant broke`);
+      return { status: 500, body: { error: 'that player has no level' } };
+    }
+    const progress = progressFor(standing);
     // ONE LINE ON THE `wallet` CHANNEL (the player is whose wallet this is):
     // which of the three cases this was, with ids cut to 8 characters — a player
     // id is a bearer token for a wallet and is never logged whole.
@@ -87,6 +97,7 @@ export async function answerSessionOpen(storage: Storage, transport: Transport, 
         : asked === null
           ? `NEW (the browser sent no player id) · balance ${balance.toLocaleString('en-US')}`
           : `NEW (the browser sent ${asked.slice(0, 8)}…, which this platform does not know) · balance ${balance.toLocaleString('en-US')}`) +
+      ` · level ${String(progress.level)}` +
       ` · session ${session.id.slice(0, 8)} over ${transport}`,
     );
     const answer: SessionOpenResponse = {
@@ -94,6 +105,9 @@ export async function answerSessionOpen(storage: Storage, transport: Transport, 
       sessionId: session.id,
       playerId: player.id,
       balance,
+      progress,
+      // STEP 31: the chosen name, or the one derived from the id until there is one.
+      name: player.name ?? defaultPlayerName(player.id),
     };
     return { status: 200, body: answer };
   } catch (error) {
@@ -176,6 +190,16 @@ export async function answerRound(
   } catch (error) {
     log.error('[platform] /round failed:', error);
     return { status: 500, body: { error: 'could not read that round' } };
+  }
+}
+
+/** `POST /player/name` · frame `player.name`. Step 31: the player chooses a name. */
+export async function answerPlayerName(storage: Storage, sessionId: string | null, body: unknown): Promise<Answer> {
+  try {
+    return await updateName({ sessionId, body }, storage);
+  } catch (error) {
+    log.error('[platform] /player/name failed:', error);
+    return { status: 500, body: { error: 'could not store that name' } };
   }
 }
 

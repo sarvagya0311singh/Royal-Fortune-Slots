@@ -6,6 +6,6 @@
   "seed": "6895ac644a13c4652354e1242d92b521",
   "spins": 100000,
   "spinHash": "1f1cf5f8e38fd4e11b47d74fef836c46953ad4b12a94433bf3ec77df96b3b984",
-  "mathsHash": "85c7c33ab15eb81224e7d4cd46641d518bd041564f030b3de9ed5bc7786127c6",
+  "mathsHash": "312f28f826d3b9ec3141be414638ce04d8567c1380bd45d8ce2287e589c9216c",
   "// recorded on": "node v22.17.1 · darwin-arm64 · 2026-10-01. Informational only — nothing reads it. The argument that the hash does not depend on the machine is in docs/steps/24-golden-test-and-deploy-shape.md."
 }

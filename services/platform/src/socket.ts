@@ -39,6 +39,7 @@ import type { RawData, WebSocket } from 'ws';
 import type { Answer } from './answers.js';
 import {
   answerBalance,
+  answerPlayerName,
   answerGames,
   answerRound,
   answerSessionOpen,
@@ -60,7 +61,7 @@ const log = createLogger('platform');
 const MAX_FRAME_BYTES = 64 * 1024;
 
 /** The six types, for the "no such type" answer — the socket's version of the 404's route list. */
-const TYPES: readonly SocketRequestType[] = ['session.open', 'games', 'slot.config', 'slot.spin', 'round', 'balance'];
+const TYPES: readonly SocketRequestType[] = ['session.open', 'games', 'slot.config', 'slot.spin', 'round', 'balance', 'player.name'];
 
 /** Page-load-independent counters, for the boot banner's neighbours and for test C ("count opens server-side"). */
 let opened = 0;
@@ -391,6 +392,9 @@ class Connection {
       }
       case 'balance':
         return answerBalance(storage, this.session);
+      case 'player.name':
+        // STEP 31: the payload is the `PlayerNameRequest`, as the HTTP route's body is.
+        return answerPlayerName(storage, this.session, payload);
       default:
         return {
           status: 404,

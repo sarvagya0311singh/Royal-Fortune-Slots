@@ -6,9 +6,10 @@
 // `SpinRequest`, `SlotSpinRequest`, `SlotSpinOutcome`, `SpinResult` (§12.2) and
 // `RoundStateResponse` (§7.6), step 22's `BalanceResponse` (§7.5), and step 25's
 // socket ENVELOPE (`SocketRequest` / `SocketReply` / `SocketError`, §7.1), and step
-// 26's liveness messages (`SocketControl`, `CLOSE_IDLE_EXPIRED`, §7.2).
-// Later: the event UNION at §12.4 once a second event type exists, and the JSON
-// schemas that validate all of them.
+// 26's liveness messages (`SocketControl`, `CLOSE_IDLE_EXPIRED`, §7.2), and step
+// 30's `PlayerProgress` and `LevelUpEvent` (§9.7) with the `ResultEvent` union
+// (named apart from the client FSM's `SpinEvent`, which is a machine event).
+// Later: the JSON schemas that validate all of them.
 //
 // It exists as its own package rather than as a folder in either side because
 // it is the one thing BOTH the client and the services import. A copy in each
@@ -102,7 +103,79 @@ export interface SessionOpenResponse {
   readonly playerId: string;
   /** Whole coins (§9.1). The PLAYER's wallet (step 29), the server's number, never the client's. */
   readonly balance: number;
+  /**
+   * STEP 31. The player's display name — the one they chose, or, until they
+   * choose, one the server derives from the player id (`PLAYER 4F2A`). Always
+   * present and always passes `checkPlayerName`. The server's, like the balance.
+   */
+  readonly name: string;
+  /**
+   * STEP 30. The player's level and XP, §9.7's three raw numbers — the server's,
+   * written into the top bar's model exactly as `balance` is. A player has ONE
+   * level across every slot, so it arrives with the session and not with a
+   * game's config.
+   */
+  readonly progress: PlayerProgress;
 }
+
+// ---------------------------------------------------------------------------
+// `PlayerProgress` and `LevelUpEvent` — §9.7, step 30
+// ---------------------------------------------------------------------------
+//
+// ```ts
+// progress: { level: 4, xp: 1320, xpToNext: 2000 }
+// events:   [ …lineWins, { type: "levelUp", from: 4, to: 5 } ]
+// ```
+//
+// **THE SERVER DECIDES XP, EXACTLY LIKE MONEY** (§9.7). The client never
+// computes XP from a bet and never infers a level-up by comparing numbers: the
+// platform awards `xpGained` inside the round's settlement, says where the
+// player now stands in `progress`, and appends a `levelUp` event when a level
+// was crossed. The client writes `progress` into its model and plays the event.
+//
+// **THREE RAW NUMBERS, NOT A PERCENTAGE** (§9.7, step 30's ruling 1). The bar's
+// fill and its caption are derived in the view from these three, so they
+// cannot disagree. No stored percentage, and no lifetime total (nothing reads
+// one).
+//
+// **THE TOP OF THE TABLE** (step 30's ruling 5, decided without the owner):
+// `xpToNext` is `null` there — there is no next level — and `xp` is `0`. XP
+// earned at the top is earned into nothing: the bar is full and stays full.
+// `null` rather than a sentinel number, because `0` or `Infinity` would be a
+// value a view could divide by.
+
+/** §9.7's model: where a player stands. Whole numbers, the server's. */
+export interface PlayerProgress {
+  /** The badge. 1 is a new player. */
+  readonly level: number;
+  /** Progress INTO the current level, `0 ≤ xp < xpToNext`. `0` at the top. */
+  readonly xp: number;
+  /** What this level requires to reach the next; `null` at the top of the table. */
+  readonly xpToNext: number | null;
+}
+
+/**
+ * A level was crossed in this round (§9.7). One event per round however many
+ * levels a single spin's XP crossed: `{ from: 4, to: 7 }`.
+ *
+ * **A KERNEL EVENT, NOT A GAME'S** (ARCHITECTURE §9.7 as corrected at the
+ * maintenance pass after step 29). The level is the platform's and spans every
+ * slot, so the platform appends this event to every slot's payload, and the
+ * client plays it with a second `case` beside `lineWin`. §12.4's registry, which
+ * routes events the kernel does NOT recognise to a game, still has no case.
+ */
+export interface LevelUpEvent {
+  readonly type: 'levelUp';
+  readonly from: number;
+  readonly to: number;
+}
+
+/**
+ * Every event a `SpinResult` can carry. The slot service produces `lineWin`s
+ * (`SlotSpinOutcome.events` stays `LineWinEvent[]`); the platform appends the
+ * `levelUp`. Discriminated on `type`.
+ */
+export type ResultEvent = LineWinEvent | LevelUpEvent;
 
 // ---------------------------------------------------------------------------
 // `GamesListResponse` — GET /games
@@ -352,6 +425,18 @@ export interface SlotDefinition {
   readonly betLevels: readonly number[];
   /** An INDEX into `betLevels`, not a coin amount. */
   readonly defaultLevel: number;
+  /**
+   * STEP 30. The PLAYER level each bet level opens at — one per entry of
+   * `betLevels`, the same length, from `betLevels.json` (the gate lives on the
+   * ladder, step 30's ruling 3). `minPlayerLevels[defaultLevel]` is always 1
+   * (the validator's B6), so a brand-new player can use their own default bet.
+   *
+   * **THE CLIENT PREDICTS THE GATE WITH THIS; THE PLATFORM ENFORCES IT** (ruling
+   * 4, §7.5's rule applied to gating). The stepper will not step onto a locked
+   * level, and a request for one is refused 403 by the platform whatever the
+   * client did — see `SlotSpinOutcome.minPlayerLevel`.
+   */
+  readonly minPlayerLevels: readonly number[];
 }
 
 /**
@@ -526,6 +611,20 @@ export interface SlotSpinOutcome {
   readonly betLevel: number;
   /** What that level costs, in whole coins (§9.1). The maths is the authority. */
   readonly totalBet: number;
+  /**
+   * STEP 30. The player level this bet level opens at — `minPlayerLevels
+   * [betLevel]`, travelling BACK for `totalBet`'s reason: the ladder (and its
+   * gate) is this service's file, and the platform cannot read it.
+   *
+   * **WHY THE GATE IS ENFORCED BY THE PLATFORM AND NOT HERE.** The slot service
+   * "touches no player data" (§5.2) and does not know who is spinning, let
+   * alone their level; the platform holds the level and does not hold the
+   * ladder. So the maths states the gate and the platform applies it, inside the
+   * round's settlement where the player's level is read under a lock — the same
+   * division of labour as the price itself. A refused round is released like a
+   * 402: nothing is written and nothing is debited.
+   */
+  readonly minPlayerLevel: number;
   /** Five offsets. **This array is the entire spin** (§8.2). */
   readonly reelStops: readonly number[];
   /** The winning lines added up (§8.3), exact whole coins. */
@@ -592,8 +691,21 @@ export interface SpinResult {
   readonly balanceAfterBet: number;
   /** After the bet AND the win. The number the top bar ends on. */
   readonly balance: number;
-  /** An ordered list of things that happened. Empty on a losing spin. */
-  readonly events: readonly LineWinEvent[];
+  /**
+   * An ordered list of things that happened. Empty on a losing spin that
+   * crossed no level. The `lineWin`s first, in payline order (the slot
+   * service's); then at most one `levelUp` (step 30, the platform's).
+   */
+  readonly events: readonly ResultEvent[];
+  /**
+   * STEP 30. The XP this spin earned: `totalBet`, one for one (the owner's
+   * answer). The platform's number — the client never computes it (§9.7).
+   * Earned on every settled spin, win or lose; at the top of the table it is
+   * earned into nothing (`progress` stays full).
+   */
+  readonly xpGained: number;
+  /** STEP 30. Where the player stands AFTER this spin's XP — §9.7's three numbers. */
+  readonly progress: PlayerProgress;
 }
 
 // ---------------------------------------------------------------------------
@@ -695,7 +807,8 @@ export interface BalanceResponse {
 // ← { id: 7, type: 'slot.spin', status: 200, payload: { …SpinResult… } }
 // ```
 //
-// **THE SAME SIX QUESTIONS THE HTTP ROUTES ASK, WITH THE SAME PAYLOADS.** One
+// **THE SAME SEVEN QUESTIONS THE HTTP ROUTES ASK, WITH THE SAME PAYLOADS** (six
+// until step 31 added `player.name`). One
 // frame type per route, and no new ones: a socket that could ask something HTTP
 // cannot would be a second API, and the two transports could no longer be
 // compared. A reply's `payload` is, byte for byte, the body the HTTP route sends
@@ -723,7 +836,7 @@ export interface BalanceResponse {
 /** Where the platform listens for the socket. One path, beside the HTTP routes on the same port. */
 export const SOCKET_PATH = '/socket';
 
-/** The six questions — one per HTTP route, named in §12.0 / §12.1 / §12.2 / §7.5 / §7.6. */
+/** The seven questions — one per HTTP route, named in §12.0 / §12.1 / §12.2 / §7.5 / §7.6, and step 31's name. */
 export interface SocketRequestPayloads {
   /** `POST /session/open`. Binds the new session to this connection. Step 29: the player the browser kept. */
   readonly 'session.open': SessionOpenRequest;
@@ -737,6 +850,8 @@ export interface SocketRequestPayloads {
   readonly round: { readonly clientRoundId: string };
   /** `GET /balance`. */
   readonly balance: Readonly<Record<string, never>>;
+  /** `POST /player/name` (step 31). The session's PLAYER takes this name, or the request is refused 400. */
+  readonly 'player.name': PlayerNameRequest;
 }
 
 export type SocketRequestType = keyof SocketRequestPayloads;
@@ -804,3 +919,126 @@ export type SocketControl =
   | { readonly t: 'ping' }
   | { readonly t: 'pong' }
   | { readonly t: 'input'; readonly kind: InputKind };
+
+// ---------------------------------------------------------------------------
+// THE PLAYER's NAME — `POST /player/name` · frame `player.name` (step 31)
+// ---------------------------------------------------------------------------
+//
+// ```ts
+// → { schemaVersion: 1, name: "Dragon Hunter" }
+// ← { schemaVersion: 1, name: "Dragon Hunter" }        200
+// ← { error, hint }                                      400 — refused, nothing stored
+// ```
+//
+// **THE FIRST STRING IN THE PROJECT THAT A PLAYER TYPES.** Every other string
+// that crosses a wire was written by this code or by a designer. So the rule
+// for what a name may be lives HERE, in the one package both sides import —
+// the client runs it to PREDICT a refusal before sending (§7.5's discipline,
+// applied to text), and the platform runs it to ENFORCE one (and the database
+// refuses the same things a third time, `004_names.sql`). One rule, three
+// places that apply it, no place that restates it.
+//
+// **WHAT IS DELIBERATELY NOT A RULE** (step 31's brief): uniqueness (two
+// players may share a name; the id is the identity), a profanity list, and case
+// (kept as typed). Each is a guess until a second case asks for it.
+
+/** At most this many characters (code points, after trimming). Step 31, decided without the owner. */
+export const PLAYER_NAME_MAX = 16;
+
+/** `POST /player/name`'s body · the `player.name` frame's payload. */
+export interface PlayerNameRequest {
+  readonly schemaVersion: number;
+  /** What the player typed. Checked by `checkPlayerName` on both sides. */
+  readonly name: string;
+}
+
+/** The name as stored — trimmed. The client shows THIS, not what it sent. */
+export interface PlayerNameResponse {
+  readonly schemaVersion: number;
+  readonly name: string;
+}
+
+/** One character the guard refused: where, and which. */
+export interface ControlCharacter {
+  /** The UTF-16 index in the string, as `String.prototype.indexOf` would report it. */
+  readonly index: number;
+  /** The code point, e.g. `0x0000`. */
+  readonly codePoint: number;
+}
+
+/**
+ * THE CONTROL-CHARACTER GUARD (debt 16, open since step 14). Every character
+ * nobody can SEE, in order: the C0 controls (U+0000–U+001F), DEL (U+007F), the
+ * C1 controls (U+0080–U+009F), and the bidirectional embedding, override and
+ * isolate controls (U+202A–U+202E, U+2066–U+2069) that can make text read in
+ * a different order from the bytes ("Trojan Source").
+ *
+ * **WHY IT EXISTS.** Step 14 wrote two raw NUL bytes into `spinProxy.ts` where
+ * an escape sequence was meant: valid TypeScript, identical behaviour, and
+ * invisible to the code, the diff, the typecheck and the lint. Text a person
+ * cannot see is text no review can check. That was a SOURCE file; a player's
+ * NAME is the same problem arriving from outside, and step 31 is the first
+ * caller. The second caller is `tools/control-chars` (`pnpm chars`), which runs
+ * this same function over every tracked source file.
+ *
+ * `allow` lists code points a caller accepts — the source scan allows TAB, LF
+ * and CR, which every text file has; the name allows none.
+ */
+export function controlCharactersIn(text: string, allow: readonly number[] = []): readonly ControlCharacter[] {
+  const found: ControlCharacter[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    const control =
+      c <= 0x1f || (c >= 0x7f && c <= 0x9f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069);
+    if (control && !allow.includes(c)) found.push({ index: i, codePoint: c });
+  }
+  return found;
+}
+
+/** `U+0000`. How a refusal names the character it refused. */
+export function codePointName(codePoint: number): string {
+  return `U+${codePoint.toString(16).toUpperCase().padStart(4, '0')}`;
+}
+
+/**
+ * Is this a name? Checked IN THIS ORDER, and the order is the point:
+ *
+ *   1. a string at all;
+ *   2. **the guard, on the RAW text** — before trimming, so a name that is a
+ *      tab or ends in a newline is refused for the character it contains,
+ *      rather than having it silently trimmed away;
+ *   3. trimmed of surrounding spaces, not empty;
+ *   4. at most `PLAYER_NAME_MAX` characters, counting code points (`"🐉"` is 1).
+ *
+ * On success, the TRIMMED name — the one to store and show.
+ */
+/** Why a name was refused — for a screen that words it in its own copy. `error` is the sentence. */
+export type PlayerNameRefusal =
+  | { readonly ok: false; readonly reason: 'type'; readonly error: string }
+  | { readonly ok: false; readonly reason: 'control'; readonly codePoint: number; readonly error: string }
+  | { readonly ok: false; readonly reason: 'empty'; readonly error: string }
+  | { readonly ok: false; readonly reason: 'length'; readonly length: number; readonly error: string };
+
+export function checkPlayerName(raw: unknown): { readonly ok: true; readonly name: string } | PlayerNameRefusal {
+  if (typeof raw !== 'string') return { ok: false, reason: 'type', error: 'a name must be text' };
+  const hidden = controlCharactersIn(raw);
+  if (hidden.length > 0) {
+    const first = hidden[0];
+    return {
+      ok: false,
+      reason: 'control',
+      codePoint: first.codePoint,
+      error:
+        `the name contains a control character (${codePointName(first.codePoint)} at position ${String(first.index + 1)})` +
+        (hidden.length > 1 ? ` and ${String(hidden.length - 1)} more` : '') +
+        ' — characters nobody can see are refused',
+    };
+  }
+  const name = raw.trim();
+  if (name === '') return { ok: false, reason: 'empty', error: 'the name is empty' };
+  const length = [...name].length;
+  if (length > PLAYER_NAME_MAX) {
+    return { ok: false, reason: 'length', length, error: `the name is ${String(length)} characters; at most ${String(PLAYER_NAME_MAX)}` };
+  }
+  return { ok: true, name };
+}

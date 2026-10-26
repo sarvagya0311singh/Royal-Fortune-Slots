@@ -2,7 +2,8 @@
 //
 // Today: `POST /slot/:gameId/spin` — identify the caller, RESERVE the round,
 // ask the slot service to roll and score, move the wallet, RECORD the round, and
-// only then answer. Later: at step 25 the browser's half of this becomes a
+// only then answer. Since step 30 the same act also checks the bet's gate
+// against the player's level (403) and awards the spin's XP (`../levels.ts`). Later: at step 25 the browser's half of this becomes a
 // socket frame and this file does not change at all; step 23 builds the client
 // that retries into it.
 //
@@ -103,6 +104,7 @@
 // every restart, and losing it costs nothing, because the RECORD is what
 // decides.
 import type {
+  LevelUpEvent,
   SlotSpinOutcome,
   SlotSpinRequest,
   SpinRequest,
@@ -112,6 +114,7 @@ import { SCHEMA_VERSION } from '@rfs/contracts';
 
 import { slotServiceOrigin } from '../catalog/slotServices.js';
 import { CRASH_AFTER_SETTLE, CRASH_ENV, isUpstreamTimeout, UPSTREAM_TIMEOUT_MS } from '../config.js';
+import { award, progressFor, xpFor } from '../levels.js';
 import type { Storage } from '../storage/index.js';
 // THE LOGGER (logging pass): `round` for the round's life — open, replay,
 // refusal, release, settle — and `wallet` for every debit and credit with the
@@ -532,20 +535,53 @@ async function runSpin(
     // shape) from the two balances the settlement produced. `roundId` is THIS
     // platform's, not the slot service's — the maths keeps no ledger and has no
     // id to give. Both balances computed here and neither by the client (§7.5).
+    //
+    // STEP 30 — THE GATE AND THE XP JOIN THE SAME ACT (rulings 2 and 4). The
+    // maths said which player level this bet opens at (`minPlayerLevel`, sent
+    // back like `totalBet`); `settle` checks it against the level it reads under
+    // the player row's lock, so the PLATFORM enforces the gate and the client
+    // only predicts it. The XP is `xpFor(totalBet)` — one for one, the owner's
+    // answer — and `award` moves the player's standing in the same transaction
+    // as the money, so no crash can pay a round and not award its XP, or the
+    // reverse. A `levelUp` is appended AFTER the slot service's `lineWin`s: the
+    // maths' events stay in payline order, and the platform's comes last.
+    const xpGained = xpFor(outcome.totalBet);
     const outcomeOfSettle = await storage.rounds.settle(session.playerId, parsed.clientRoundId, {
       totalBet: outcome.totalBet,
       totalWin: outcome.totalWin,
       seed: outcome.seed,
-      result: ({ balanceAfterBet, balance }): SpinResult => ({
-        schemaVersion: SCHEMA_VERSION,
-        roundId,
-        reelStops: outcome.reelStops,
-        totalWin: outcome.totalWin,
-        balanceAfterBet,
-        balance,
-        events: outcome.events,
-      }),
+      minPlayerLevel: outcome.minPlayerLevel,
+      advance: (before) => award(before, xpGained),
+      result: ({ balanceAfterBet, balance }, { before, after }): SpinResult => {
+        const levelUp: readonly LevelUpEvent[] =
+          after.level > before.level ? [{ type: 'levelUp', from: before.level, to: after.level }] : [];
+        return {
+          schemaVersion: SCHEMA_VERSION,
+          roundId,
+          reelStops: outcome.reelStops,
+          totalWin: outcome.totalWin,
+          balanceAfterBet,
+          balance,
+          events: [...outcome.events, ...levelUp],
+          xpGained,
+          progress: progressFor(after),
+        };
+      },
     });
+
+    if (!outcomeOfSettle.settled && outcomeOfSettle.refused === 'locked') {
+      const level = outcomeOfSettle.level;
+      await releaseRound(`bet level ${String(parsed.betLevel)} opens at player level ${String(outcome.minPlayerLevel)} and this player is level ${String(level)}`);
+      return bad(
+        403,
+        `bet level ${String(parsed.betLevel)} (${outcome.totalBet.toLocaleString('en-US')} coins) is locked: ` +
+          `it opens at player level ${String(outcome.minPlayerLevel)}, and this player is level ${String(level)}`,
+        'STEP 30: bet levels are gated by player level (games/<id>/math/betLevels.json, minPlayerLevels). ' +
+          'The gate is enforced HERE, by the platform, whatever the client shows. Nothing was rolled into a ' +
+          'ledger, nothing was debited and no XP was awarded; the round was released, so the same ' +
+          'clientRoundId may be sent again at an open level.',
+      );
+    }
 
     if (!outcomeOfSettle.settled) {
       const held = outcomeOfSettle.balance;
@@ -563,7 +599,7 @@ async function runSpin(
 
     const result = outcomeOfSettle.round.result;
     if (result === null) throw new Error(`rounds: settle answered settled with no result for '${parsed.clientRoundId}'.`);
-    const { balanceAfterBet, balance } = result;
+    const { balanceAfterBet, balance, progress } = result;
     // AFTER the commit, so these two lines describe money that moved — not
     // pending money a kill could still undo (debt 77's premise, removed by Q3).
     log.wallet(() => `[${id}] debit ${outcome.totalBet.toLocaleString('en-US')} · ${(balanceAfterBet + outcome.totalBet).toLocaleString('en-US')} → ${balanceAfterBet.toLocaleString('en-US')}`);
@@ -591,8 +627,16 @@ async function runSpin(
         `stops ${JSON.stringify(outcome.reelStops)} · ` +
         (outcome.seed === null
           ? `FORCED ${JSON.stringify(parsed.forcedOffsets)} (§8.7, no seed)`
-          : `seed ${outcome.seed}`),
+          : `seed ${outcome.seed}`) +
+        // STEP 30: the XP, on the round's own line — committed with it.
+        ` · xp +${String(xpGained)} → level ${String(progress.level)} ` +
+        (progress.xpToNext === null ? '(MAX, xp 0)' : `(${String(progress.xp)} / ${String(progress.xpToNext)})`),
     );
+    for (const event of result.events) {
+      if (event.type === 'levelUp') {
+        log.round(() => `[${id}] LEVEL UP ${String(event.from)} → ${String(event.to)} · appended to the payload's events by the platform`);
+      }
+    }
 
     if (CRASH_AFTER_SETTLE) {
       // The seam, made visible. Everything above has happened: the wallet has
@@ -684,6 +728,18 @@ function checkOutcome(
       `the slot service for '${gameId}' serves '${String(outcome.gameId)}' instead`,
       `Asked ${upstream}. Rolling a spin on a different game's maths and charging for it under ` +
         'this id would be worse than refusing, because nothing downstream could tell.',
+    );
+  }
+  if (!Number.isSafeInteger(outcome.minPlayerLevel) || outcome.minPlayerLevel < 1) {
+    // STEP 30: FAIL CLOSED. A gate the platform was not told is a gate it cannot
+    // enforce, and enforcing it is the platform's job (ruling 4) — so an outcome
+    // without one is refused, never settled as if the bet were open.
+    return bad(
+      502,
+      `the slot service for '${gameId}' did not say which player level this bet opens at`,
+      `Asked ${upstream}. Step 30: every SlotSpinOutcome carries minPlayerLevel (from betLevels.json's ` +
+        'minPlayerLevels). Without it the platform cannot enforce the bet gate, so it refuses rather ' +
+        'than settle a bet that may be locked. The round was released; nothing was debited.',
     );
   }
   if (

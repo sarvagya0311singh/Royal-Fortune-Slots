@@ -52,6 +52,8 @@ export class TopBarController implements TopBarIntents, TopBarViewHost {
   readonly #model: TopBarModel;
   readonly #unsubscribe: () => void;
   readonly #onHome: () => void;
+  /** STEP 31: what pressing the profile ring does — open the profile panel. */
+  readonly #onProfile: () => void;
 
   /**
    * The view that belongs to the PAGE. Built here, destroyed only by `destroy`.
@@ -93,9 +95,12 @@ export class TopBarController implements TopBarIntents, TopBarViewHost {
      * direction `makeView` runs — the controller is told how, never what by.
      */
     onHome: () => void,
+    /** STEP 31: what "profile" means — the panel `main.ts` built. Same reason as `onHome` for being a function. */
+    onProfile: () => void,
   ) {
     this.#model = model;
     this.#onHome = onHome;
+    this.#onProfile = onProfile;
     this.#pageView = makeView(this);
     this.#unsubscribe = model.subscribe((state) => {
       this.#renderAll(state);
@@ -156,8 +161,19 @@ export class TopBarController implements TopBarIntents, TopBarViewHost {
     this.#onHome();
   }
 
+  /**
+   * STEP 31: the profile panel. Ignored when disabled — `home`'s discipline, and
+   * §10.2's. A synthetic press (the console, a test) is refused exactly as the
+   * dark button refuses a finger: "the console cannot do something the button
+   * does not".
+   */
   profile(): void {
-    if (import.meta.env.DEV) log.input(() => '[topbar] profile pressed — inert in v1 (ARCHITECTURE §6.3)');
+    if (!this.#model.profileEnabled) {
+      if (import.meta.env.DEV) log.input(() => `[topbar] profile refused · connection ${this.#model.connectionReady ? 'READY' : 'NOT READY'} · screen ${this.#model.screenAllowsProfile ? 'allows it' : 'does not allow a modal now'}`);
+      return;
+    }
+    if (import.meta.env.DEV) log.input(() => '[topbar] profile pressed → the profile panel');
+    this.#onProfile();
   }
 
   store(): void {

@@ -250,6 +250,10 @@ export function spin(body: unknown, drawSeed: () => string = newSeed): ServiceRe
     gameId: GAME_ID,
     betLevel: level,
     totalBet,
+    // STEP 30: the gate, sent back for `totalBet`'s reason — this service holds
+    // the ladder and the platform holds the player's level, so the maths states
+    // who may place this bet and the platform applies it (`SlotSpinOutcome`).
+    minPlayerLevel: DEFINITION.minPlayerLevels[level],
     reelStops,
     totalWin: outcome.totalWin,
     // The engine's events, forwarded unchanged. `readonly LineWinEvent[]` on

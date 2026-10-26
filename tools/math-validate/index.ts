@@ -697,6 +697,56 @@ if (isObj(betsFile)) {
       `why it lives in this file rather than config.json, so the index and the array it indexes ` +
       `cannot be edited apart. A bad index means a new session opens at an undefined bet.`,
   );
+
+  // --- THE GATE (step 30) ----------------------------------------------------
+  //
+  // `minPlayerLevels` is the player level each bet level opens at — one per
+  // entry, beside the ladder it gates (step 30's ruling 3). The PLATFORM enforces
+  // it (the slot service sends each spin's gate back, as it sends `totalBet`);
+  // these three rules are what make the numbers enforceable at all.
+  const gates: unknown = betsFile.minPlayerLevels;
+  const gatesOk = check(
+    'B4 · minPlayerLevels gives every bet level a player level of at least 1',
+    'betLevels.json',
+    Array.isArray(gates) &&
+      gates.length === betLevels.length &&
+      gates.every((v) => isInt(v) && (v as number) >= 1),
+    () =>
+      `\`minPlayerLevels\` is ${JSON.stringify(gates)} beside a ladder of ${betLevels.length} ` +
+      `levels. It must be an array of the SAME length — one gate per bet level, read by index ` +
+      `exactly as \`betLevels\` is — holding whole numbers of 1 or more, because a player's ` +
+      `level starts at 1 (§9.7). A missing entry is a bet nobody can say who may place, and the ` +
+      `platform refuses a spin whose gate it was not told.`,
+  );
+
+  if (gatesOk) {
+    const g = gates as number[];
+    const falls = g.map((v, i) => [i, v] as const).filter(([i, v]) => i > 0 && v < g[i - 1]);
+    check(
+      'B5 · a higher bet never opens before a lower one',
+      'betLevels.json',
+      falls.length === 0,
+      () =>
+        `\`minPlayerLevels\` is ${JSON.stringify(g)}; at index ${falls.map(([i]) => i).join(', ')} ` +
+        `a bigger bet opens at a LOWER player level than the bet below it. The stepper walks the ` +
+        `ladder one step at a time (§9.4), so a locked rung below an open one would be a wall the ` +
+        `player could never climb past — the open bet above it unreachable by \`+\`.`,
+    );
+
+    const atDefault = isInt(defaultLevel) ? g[defaultLevel as number] : undefined;
+    check(
+      'B6 · the default bet is open to a brand-new player',
+      'betLevels.json',
+      atDefault === 1,
+      () =>
+        `The default bet is index ${JSON.stringify(defaultLevel)} ` +
+        `(${(betLevels[defaultLevel as number] ?? NaN).toLocaleString('en-US')} coins), and ` +
+        `\`minPlayerLevels\` opens it at player level ${JSON.stringify(atDefault)}. Every new ` +
+        `player is level 1 and every game opens on the default bet, so a default locked above 1 ` +
+        `means EVERY NEW PLAYER ARRIVES UNABLE TO USE THEIR OWN DEFAULT BET (step 30's trap). ` +
+        `Open that rung at 1, or move \`defaultLevel\` to a rung that is.`,
+    );
+  }
 }
 
 // --- CROSS-FILE · §9.3's ceiling -------------------------------------------

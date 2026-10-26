@@ -998,3 +998,92 @@ export const outOfCoinsPopup = {
   /** The win box's own text inset, borrowed, as the overlay borrows it. */
   textInset: 20,
 } as const;
+
+/**
+ * THE PROFILE PANEL (step 31) — the owner's "a pop-up showing the current
+ * level, a name and an avatar picture, with space deliberately left for many
+ * more features later". A DOM layer over the stage, like the two above, built
+ * on the same `Panel.ts`. No panel art exists (debts 67, 84), so the BODY is a
+ * region with nothing drawn in it but the scrim, and every live line is a
+ * `bar.winBox` box.
+ *
+ * RESERVED SPACE IS BUILT, NOT LEFT OUT (step 03's lesson). The five `reserved`
+ * rectangles are real, empty elements in the panel, each one a place a later
+ * feature mounts into without moving anything already there; `?debug=layout`
+ * outlines them, and `ui/profileRegions.ts` audits them the way
+ * `game/gameRegions.ts` audits the game screen.
+ *
+ *   body           800 × 600 at (190, 100) — centred: (1180 − 800) / 2, (800 − 600) / 2
+ *   left column    centre x = 190 + 40 + 320 / 2 = 390 (a 320-wide box, 40 px from the edge)
+ *     avatar        y 175  (`topbar.avatar.default`, 56 × 56, its own [0.5, 0.5] anchor)
+ *     avatarChoices 320 × 64 at y 220 — RESERVED: a chooser's other pictures (one picture today)
+ *     name          y 330  (a box: 305..355)
+ *     level         y 400
+ *     message       y 470
+ *     close         y 625  (600..650, 50 px above the body's bottom)
+ *   right column   x 600..950 (350 wide, 40 px from the edge), four RESERVED rows of
+ *                  120 with 20 between, from y 130: stats · achievements · settings · history
+ */
+const PROFILE_BODY: Rect = { x: (stage.width - 800) / 2, y: (stage.height - 600) / 2, width: 800, height: 600 };
+const PROFILE_LEFT_X = PROFILE_BODY.x + 40 + 320 / 2;
+const PROFILE_RIGHT: Pick<Rect, 'x' | 'width'> = { x: 600, width: 350 };
+const profileRow = (i: number): Rect => ({ x: PROFILE_RIGHT.x, y: 130 + i * (120 + 20), width: PROFILE_RIGHT.width, height: 120 });
+
+export const profilePanel = {
+  /** The panel's body. No art yet: the scrim is the only thing drawn behind the boxes. */
+  body: PROFILE_BODY,
+  avatar: { x: PROFILE_LEFT_X, y: 175 },
+  /**
+   * The avatar's SLOT — a declared 56 × 56 around the position above, so the
+   * audit has a size to hold the art to (a rectangle taken from the art would
+   * agree with the art by construction). This is the slot a chooser fills: it
+   * changes which picture is drawn here, never the slot's size (§1.5).
+   */
+  avatarSlot: { x: PROFILE_LEFT_X - 56 / 2, y: 175 - 56 / 2, width: 56, height: 56 },
+  name: { x: PROFILE_LEFT_X, y: 330 },
+  level: { x: PROFILE_LEFT_X, y: 400 },
+  message: { x: PROFILE_LEFT_X, y: 470 },
+  close: { x: PROFILE_LEFT_X, y: 625 },
+  /** The win box's own text inset, borrowed, as both other layers borrow it. */
+  textInset: 20,
+  /**
+   * HELD OPEN FOR WHAT COMES LATER — five, each named for its purpose. None is
+   * drawn and none has art; each is an empty element a feature mounts into.
+   */
+  reserved: {
+    /** Where a chooser's other pictures go. One avatar exists, so no chooser is built (debt 95). */
+    avatarChoices: { x: PROFILE_LEFT_X - 320 / 2, y: 220, width: 320, height: 64 },
+    /** Lifetime numbers: spins, biggest win, time played. */
+    stats: profileRow(0),
+    /** Badges and milestones. */
+    achievements: profileRow(1),
+    /** The player's own settings: sound, turbo by default, notifications. */
+    settings: profileRow(2),
+    /** Recent rounds — the player's own ledger, readable. */
+    history: profileRow(3),
+  },
+} as const;
+
+/**
+ * THE PANEL CLOSES — checked at load, from the numbers above, like the game's
+ * `GRID_CLOSES`: every reserved region sits inside the body, and no two
+ * overlap. A region that leaks out of the panel, or two that collide, is a
+ * layout defect, so this THROWS (the house style: `assertReelFrameSize`). The
+ * boxes' own rectangles come from the art, so `ui/profileRegions.ts` checks those
+ * at build, against the manifest.
+ */
+export function rectsClose(body: Rect, rects: readonly (readonly [string, Rect])[]): void {
+  const inside = (r: Rect): boolean =>
+    r.x >= body.x && r.y >= body.y && r.x + r.width <= body.x + body.width && r.y + r.height <= body.y + body.height;
+  const overlap = (a: Rect, b: Rect): boolean =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  for (const [name, r] of rects) {
+    if (!inside(r)) throw new Error(`layout: the profile panel's '${name}' (${JSON.stringify(r)}) leaves the body ${JSON.stringify(body)}.`);
+  }
+  rects.forEach(([an, a], i) => {
+    rects.slice(i + 1).forEach(([bn, b]) => {
+      if (overlap(a, b)) throw new Error(`layout: the profile panel's '${an}' and '${bn}' overlap — reserved space that collides is not reserved.`);
+    });
+  });
+}
+rectsClose(profilePanel.body, Object.entries(profilePanel.reserved));

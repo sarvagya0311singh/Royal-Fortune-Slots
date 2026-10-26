@@ -2,9 +2,18 @@
 // worth having with one event type. Step 19.
 //
 // Today: reads a `SpinResult`'s `events` list, keeps the `lineWin`s in the
-// payload's own order, and refuses anything else — loudly in development,
-// quietly in production. Later: the switch below becomes §12.4's handler
-// registry when a SECOND event type exists; §9.7's `levelUp` is the obvious one.
+// payload's own order and (step 30) the `levelUp`, and refuses anything else —
+// loudly in development, quietly in production. Later: §12.4's handler
+// registry, when the first GAME-owned event type exists (§10.5's `BONUS_PICK`
+// or free spins) — not before.
+//
+// STEP 30 — `levelUp` IS A SECOND `case`, NOT THE REGISTRY's FIRST CUSTOMER.
+// Step 19 expected `levelUp` to earn the registry. It does not (step 30's report
+// (a), ARCHITECTURE §9.7 as corrected): the registry routes events the kernel
+// does NOT recognise to a game's handler, and a level is the platform's — one
+// across every slot, appended by the platform to every slot's payload. That is
+// a kernel event, `lineWin`'s kind. So both event types this client knows are
+// the kernel's, and the registry still has zero real cases to be designed from.
 //
 // ---------------------------------------------------------------------------
 // WHY A SWITCH AND NOT §12.4's REGISTRY
@@ -30,7 +39,7 @@
 // scene, and §12.3's line is easiest to see when the thing reading the
 // payload can be read on its own. **No paytable, no payline table, no strips,
 // and no arithmetic: every number it hands on is one the server wrote.**
-import type { LineWinEvent, SpinResult } from '@rfs/contracts';
+import type { LevelUpEvent, LineWinEvent, SpinResult } from '@rfs/contracts';
 import { log } from '../core/log';
 
 /**
@@ -48,6 +57,14 @@ export interface WinReading {
   readonly totalWin: number;
   /** The `lineWin` events, in §12.2's order — "line 1 first". */
   readonly lineWins: readonly LineWinEvent[];
+  /**
+   * STEP 30. The `levelUp` events — at most one per round, appended by the
+   * platform. The NUMBERS on the bar come from `result.progress`, never from
+   * this event (§9.7: the client does not infer a level by comparing numbers,
+   * and does not compute one from an event either); the event is what a banner,
+   * a sound or a badge animation will hang on later.
+   */
+  readonly levelUps: readonly LevelUpEvent[];
 }
 
 /**
@@ -56,21 +73,27 @@ export interface WinReading {
  */
 export function readWins(result: Pick<SpinResult, 'totalWin' | 'events'>): WinReading {
   const lineWins: LineWinEvent[] = [];
+  const levelUps: LevelUpEvent[] = [];
   for (const event of result.events) {
     switch (event.type) {
       case 'lineWin':
         lineWins.push(event);
         break;
+      case 'levelUp':
+        // STEP 30: the kernel's second event type. Kept, not played here —
+        // `GameScreen` logs it beside the progress it arrived with.
+        levelUps.push(event);
+        break;
       default:
         // THE COMPILER SAYS THIS CANNOT HAPPEN — the contract types `events`
-        // as `LineWinEvent[]` — and that is precisely the case this branch
+        // as `ResultEvent[]` — and that is precisely the case this branch
         // exists for: a newer server, or a mistyped `type`, puts something at
         // runtime that the types say cannot be there. Passed as `unknown`
         // because that is the truth about it once the types have been wrong.
         unhandledEvent(event as unknown);
     }
   }
-  return { totalWin: result.totalWin, lineWins };
+  return { totalWin: result.totalWin, lineWins, levelUps };
 }
 
 /**
@@ -86,8 +109,8 @@ function unhandledEvent(event: unknown): void {
     `[events] the spin result carried an event of type "${type}", which nothing in the ` +
     `client handles (${JSON.stringify(event)}). §12.4: a mistyped event must not become a ` +
     'feature that silently does nothing. Either the server is newer than this client, or the ' +
-    'name is wrong. The handler registry that would route it arrives with the second real ' +
-    'event type — see docs/decisions.md.';
+    'name is wrong. The handler registry that would route it arrives with the first ' +
+    'game-owned event type — see docs/decisions.md (step 30).';
   if (import.meta.env.DEV) throw new Error(message);
   log.error(message);
 }

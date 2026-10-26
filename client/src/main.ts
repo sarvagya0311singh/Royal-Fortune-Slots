@@ -88,6 +88,8 @@ import { CONN_EVENTS, CONN_STATES, CONN_TRANSITION_COUNT, connectionTransitions 
 import { createConnectionOverlay } from './ui/ConnectionOverlay';
 import { createOutOfCoinsPopup } from './ui/OutOfCoinsPopup';
 import type { OutOfCoinsPopup } from './ui/OutOfCoinsPopup';
+import { createProfilePanel } from './ui/ProfilePanel';
+import type { ProfilePanel } from './ui/ProfilePanel';
 import type { ConnectionOverlay, ResumeNotice } from './ui/ConnectionOverlay';
 import { gameIdFromPath, LOBBY_PATH, Router } from './router/Router';
 import type { ResolveScreen } from './router/Router';
@@ -246,6 +248,10 @@ const connection: ConnectionGate =
           // plus whatever settled during it. One number, the server's; step
           // 26's "LAST SEEN x · NOW y" pair described a reset that is gone.
           model.balance = opened.balance;
+          // STEP 30: the player's level and XP, the server's, beside the balance.
+          model.progress = opened.progress;
+          // STEP 31: the player's name, the server's — the same player, so the same name.
+          profile.setName(opened.name);
           window.topBar.sessionId = opened.sessionId;
           overlay?.showNewSession(opened.balance);
           if (router.screen()?.holdsUnresolvedRound?.() === true) {
@@ -318,6 +324,9 @@ if (import.meta.env.DEV) {
     // STEP 29: the player id this browser keeps, and the ROC pop-up's state.
     player: readPlayerId,
     outOfCoins: () => outOfCoins.read(),
+    // STEP 31: the profile panel's state, and the three layers' node counts.
+    profile: () => profile.read(),
+    profileNodes: () => profile.nodeCount(),
   };
 }
 
@@ -414,6 +423,18 @@ const resolve: ResolveScreen = (path, navigate) => {
     // that check raises (declared below, like the overlay).
     () => model.balance,
     outOfCoins,
+    // STEP 30: §9.7's three numbers from every result, into the model exactly
+    // as the balance goes — and the level the stepper reads to PREDICT the bet
+    // gate (the platform enforces it).
+    (progress) => {
+      model.progress = progress;
+    },
+    () => model.level,
+    // STEP 31: whether a modal may open over the game now — one of the two
+    // facts the profile ring's enablement is derived from (the model's getter).
+    (allowed) => {
+      model.screenAllowsProfile = allowed;
+    },
   );
 };
 
@@ -427,6 +448,10 @@ const router = new Router(mount, resolve, (path) => {
   // button's state and the actual URL to disagree. This is the only line in the
   // client that writes `model.route`.
   model.route = gameIdFromPath(path) === null ? 'lobby' : 'game';
+  // STEP 31: a navigation closes the profile panel — a modal left open over a
+  // screen the player did not open it on would be a surprise. (Declared below,
+  // like the overlay; this runs only on navigations, after it exists.)
+  profile.close();
   // STEP 26: ENTERING A SLOT IS GENUINE PLAYER INPUT (§7.2 names it). Here,
   // where every route change lands, rather than in the screen's `mount`.
   if (gameIdFromPath(path) !== null) connection.input('enter');
@@ -445,6 +470,19 @@ const outOfCoins: OutOfCoinsPopup = createOutOfCoinsPopup(mount, assets, () => {
   router.navigate(LOBBY_PATH);
 });
 
+// STEP 31: THE PROFILE PANEL — the owner's pop-up with the level, a name and the
+// avatar, and room left for more. Built once, page lifetime, both columns, under
+// the other two layers. The rename goes through the LOBBY seam, so this file
+// stays the only one that knows which transport is mounted.
+const profile: ProfilePanel = createProfilePanel(mount, assets, model, (name) => lobbySource.setPlayerName(name));
+
+// STEP 31: the connection half of the profile ring's enablement (§10.3's "plus
+// the connection machine"). Over HTTP the gate is always READY and never changes.
+model.connectionReady = connection.state === 'READY';
+connection.onChange((to) => {
+  model.connectionReady = to === 'READY';
+});
+
 // The controller is told what "home" MEANS; it is not given the router. The bar
 // must not be able to import `router/`, or it stops being liftable into a second
 // view — and step 08 lifted it, so that constraint is now paid off rather than
@@ -460,6 +498,11 @@ const controller = new TopBarController(
   (intents) => new TopBarDomView(mount, assets, intents),
   () => {
     router.navigate(LOBBY_PATH);
+  },
+  // STEP 31: what the profile ring MEANS. The controller refuses it while
+  // `profileEnabled` is false, so this runs only when the ring is lit.
+  () => {
+    profile.open();
   },
 );
 
@@ -501,6 +544,8 @@ declare global {
       readonly sessionReopens: () => number;
       readonly player: () => string | null;
       readonly outOfCoins: () => ReturnType<OutOfCoinsPopup['read']>;
+      readonly profile: () => ReturnType<ProfilePanel['read']>;
+      readonly profileNodes: () => number;
     };
   }
 }
@@ -545,6 +590,11 @@ try {
   // slot config is the second and writes this same field through the callback
   // in the route table above. From step 14 `SpinResult` writes it too.
   model.balance = opened.balance;
+  // STEP 30: §9.7's three numbers, from the session — a player has one level
+  // across every slot, so it arrives here and not with a game's config.
+  model.progress = opened.progress;
+  // STEP 31: the name the server holds for this player (chosen, or derived from the id).
+  profile.setName(opened.name);
   window.topBar.sessionId = opened.sessionId;
 } catch (error) {
   // THE ONLY HANDLER THIS PROMISE NEEDS, still. The game screen awaits the same

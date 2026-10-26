@@ -1,6 +1,6 @@
 // client/src/core/log.ts — THE CLIENT'S LOGGER (tooling pass, after step 24).
 //
-// Today: ten channels that print what the game is doing to the Chrome
+// Today: eleven channels that print what the game is doing to the Chrome
 // console, each with an extra `trace` level for per-frame detail, switched from
 // the console with `window.log` and remembered across reloads. Plus `log.error`
 // and `log.warn`, which are not channels at all (see below). Later: every step
@@ -46,7 +46,11 @@
 // `conn` (step 26): the connection machine's transitions and ignored events,
 // in the shape `fsm` uses — `READY --SOCKET_CLOSED--> LOST`, `[conn] ignored
 // INPUT in LOST`. Its own channel because it is its own machine (§10).
-const CHANNELS = ['net', 'fsm', 'spin', 'reels', 'present', 'money', 'scene', 'input', 'socket', 'conn'] as const;
+// `level` (step 30): every progress the server sends — §9.7's three numbers as
+// the top bar's model receives them — and every `levelUp` event as it is
+// played. On by default: one line per spin, and a level-up is the line a player
+// would ask about.
+const CHANNELS = ['net', 'fsm', 'spin', 'reels', 'present', 'money', 'scene', 'input', 'socket', 'conn', 'level'] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 /**
@@ -56,12 +60,12 @@ export type Channel = (typeof CHANNELS)[number];
  */
 // `socket` is on by default (step 25): it prints a handful of lines per page
 // load, and "the connection closed" is the one line a player-visible stall needs.
-const DEFAULT_ON: readonly Channel[] = ['net', 'fsm', 'spin', 'scene', 'socket', 'conn'];
+const DEFAULT_ON: readonly Channel[] = ['net', 'fsm', 'spin', 'scene', 'socket', 'conn', 'level'];
 
 const COLOUR: Record<Channel, string> = {
   net: '#2b8a3e', fsm: '#7048e8', spin: '#e8590c', reels: '#1971c2',
   present: '#c2255c', money: '#b08900', scene: '#495057', input: '#0c8599',
-  socket: '#5c940d', conn: '#9c36b5',
+  socket: '#5c940d', conn: '#9c36b5', level: '#d6336c',
 };
 
 const on = new Set<Channel>(DEFAULT_ON);
@@ -136,6 +140,7 @@ export const log = {
   input: import.meta.env.DEV ? channel('input') : SILENT,
   socket: import.meta.env.DEV ? channel('socket') : SILENT,
   conn: import.meta.env.DEV ? channel('conn') : SILENT,
+  level: import.meta.env.DEV ? channel('level') : SILENT,
   /** Always printed, every build, text unchanged. Not a channel; see the header. */
   error: (...args: unknown[]): void => { console.error(...args); },
   warn: (...args: unknown[]): void => { console.warn(...args); },

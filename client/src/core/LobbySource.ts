@@ -23,7 +23,7 @@
 // this interface before either screen exists. The catalog question is still
 // lobby-only (the game screen never asks it); what moved to the kernel is the
 // transport it rides, which the socket shares with every slot question.
-import type { GamesListResponse, SessionOpenResponse } from '@rfs/contracts';
+import type { GamesListResponse, PlayerNameResponse, SessionOpenResponse } from '@rfs/contracts';
 
 export interface LobbySource {
   /**
@@ -39,4 +39,13 @@ export interface LobbySource {
 
   /** §12.0's `GET /games`, or the `games` frame. Asked on every lobby mount (step 05's ruling: no cache). */
   catalog(): Promise<GamesListResponse>;
+
+  /**
+   * STEP 31: `POST /player/name`, or the `player.name` frame — the session's
+   * player takes this name. Resolves with the name AS STORED (trimmed); rejects
+   * with the platform's refusal (400) for a name `checkPlayerName` refuses. On
+   * this seam because the name is the player's, the same scope as the session
+   * this seam already opens — not a game's, which is `SpinSource`'s.
+   */
+  setPlayerName(name: string): Promise<PlayerNameResponse>;
 }

@@ -52,6 +52,7 @@ import { timing } from '../../core/timing';
 import { bitmapFontFamily, frameTexture, pixiSprite } from '../pixiAssets';
 import type { TopBarIntents, TopBarView } from './TopBarView';
 import type { TopBarState } from './TopBarModel';
+import { readLevel } from './levelProgress';
 // THE `money` CHANNEL (logging pass): each rollup's target, kind and length.
 import { log } from '../../core/log';
 
@@ -156,6 +157,21 @@ export interface TopBarPixiView extends TopBarView {
     width: number;
     tabular: boolean;
   };
+  /**
+   * TEMPORARY DEBUG (step 30): the level half of the bar, read off its display
+   * objects — the badge and caption text, and the fill's crop. `fillScaleX` is
+   * there because the claim is "cropped, never scaled" (§1.5): it must read 1
+   * at every fraction while `fillFrameWidth` moves.
+   */
+  level(): {
+    badge: string;
+    caption: string;
+    fillVisible: boolean;
+    fillFrameWidth: number;
+    fillWidth: number;
+    fillScaleX: number;
+    trackWidth: number;
+  };
 }
 
 /**
@@ -209,11 +225,11 @@ export async function createTopBarPixiView(
   // The RING is the button and the avatar is inert, exactly as in the DOM view,
   // where the avatar carries `pointer-events: none`. Here that is the default:
   // a display object is not interactive unless `eventMode` says so.
-  root.addChild(
-    await button(assets, 'topbar.profile.ring', topBar.profileRing, () => {
-      intents.profile();
-    }),
-  );
+  // STEP 31: kept as a handle, so `render` can enable it from the model like `home`.
+  const profile = await button(assets, 'topbar.profile.ring', topBar.profileRing, () => {
+    intents.profile();
+  });
+  root.addChild(profile);
   root.addChild(await pixiSprite(assets, 'topbar.avatar.default', topBar.avatar));
 
   // --- balance: pill + coin + number -------------------------------------
@@ -393,14 +409,15 @@ export async function createTopBarPixiView(
       lastPredicted = state.predicted;
       badgeText.text = String(state.level);
 
-      // Guard xpToNext: a zero would make this Infinity and blow the bar out.
-      const progress = state.xpToNext > 0 ? Math.min(1, Math.max(0, state.xp / state.xpToNext)) : 0;
+      // STEP 30: the fill and the caption from ONE derivation shared with the
+      // DOM bar (`levelProgress.ts`), which also owns the top of the table.
+      const level = readLevel(state);
 
       // Whole pixels. A fractional width puts the fill's clipped edge on a half
       // pixel and softens it — the same crispness rule as step 01, and the same
       // `Math.round` the DOM view applies to the same number, so the two clips
       // are the same integer rather than two roundings of one float.
-      const width = Math.round(progress * trackWidth);
+      const width = Math.round(level.fraction * trackWidth);
       // A zero-width frame is a degenerate texture, so the sprite is hidden
       // instead. The DOM view's wrapper at `width: 0` draws nothing either;
       // this is the same picture, said in the way Pixi can say it.
@@ -412,7 +429,7 @@ export async function createTopBarPixiView(
         fillTexture.update();
       }
 
-      caption.text = `${String(Math.floor(progress * 100))}% TO LEVEL ${String(state.level + 1)}`;
+      caption.text = level.caption;
 
       // Derived from the route, arriving here already computed by the model.
       // The view never decides whether home is enabled; it only shows it.
@@ -420,6 +437,11 @@ export async function createTopBarPixiView(
       home.cursor = state.homeEnabled ? 'pointer' : 'default';
       home.tint = state.homeEnabled ? 0xffffff : DISABLED_TINT;
       home.alpha = state.homeEnabled ? 1 : DISABLED_ALPHA;
+      // STEP 31: the profile ring, the same way.
+      profile.eventMode = state.profileEnabled ? 'static' : 'none';
+      profile.cursor = state.profileEnabled ? 'pointer' : 'default';
+      profile.tint = state.profileEnabled ? 0xffffff : DISABLED_TINT;
+      profile.alpha = state.profileEnabled ? 1 : DISABLED_ALPHA;
     },
 
     setVisible(visible: boolean): void {
@@ -453,6 +475,18 @@ export async function createTopBarPixiView(
       const k = Math.sin((Math.PI * flash.elapsed) / flash.duration);
       if (flash.kind === 'debit') pill.scale.set(1 + (POP_PEAK_SCALE - 1) * k);
       else pill.tint = mixTint(REST_TINT, GLOW_TINT, k);
+    },
+
+    level() {
+      return {
+        badge: badgeText.text,
+        caption: caption.text,
+        fillVisible: fill.visible,
+        fillFrameWidth: fillTexture.frame.width,
+        fillWidth: fill.visible ? fill.width : 0,
+        fillScaleX: fill.scale.x,
+        trackWidth,
+      };
     },
 
     money() {

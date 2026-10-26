@@ -38,6 +38,9 @@ import type {
 // STEP 28: one line when a release takes fences with it (debt 55's lifetime).
 import { createLogger, rid } from '@rfs/server-log';
 
+import { NEW_PLAYER } from '../levels.js';
+import type { Standing } from '../levels.js';
+
 const log = createLogger('platform');
 
 /**
@@ -46,24 +49,45 @@ const log = createLogger('platform');
  */
 type Balances = Map<string, Coins>;
 
+/**
+ * STEP 30: each player's level and XP, shared the same way — `players` makes
+ * one, `players.standing` reads it, `rounds.settle` moves it beside the money.
+ */
+type Standings = Map<string, Standing>;
+
 class InMemoryPlayerRepository implements PlayerRepository {
   readonly #players = new Map<string, Player>();
   readonly #balances: Balances;
+  readonly #standings: Standings;
 
-  constructor(balances: Balances) {
+  constructor(balances: Balances, standings: Standings) {
     this.#balances = balances;
+    this.#standings = standings;
   }
 
-  /** The player and its wallet in one synchronous turn: there is no moment with one and not the other. */
+  /** The player, its wallet and (step 30) its level 1 in one synchronous turn. */
   create(opening: Coins): Promise<Player> {
-    const player: Player = { id: crypto.randomUUID(), createdAt: Date.now() };
+    const player: Player = { id: crypto.randomUUID(), createdAt: Date.now(), name: null };
     this.#players.set(player.id, player);
     this.#balances.set(player.id, opening);
+    this.#standings.set(player.id, NEW_PLAYER);
     return Promise.resolve(player);
   }
 
   find(id: string): Promise<Player | undefined> {
     return Promise.resolve(this.#players.get(id));
+  }
+
+  standing(id: string): Promise<Standing | undefined> {
+    return Promise.resolve(this.#standings.get(id));
+  }
+
+  /** Step 31. The caller checked it; there is no second check here (no database to refuse it). */
+  rename(id: string, name: string): Promise<boolean> {
+    const player = this.#players.get(id);
+    if (player === undefined) return Promise.resolve(false);
+    this.#players.set(id, { ...player, name });
+    return Promise.resolve(true);
   }
 }
 
@@ -133,9 +157,11 @@ class InMemoryRoundRepository implements RoundRepository {
   readonly #fenced = new Map<string, string>();
 
   readonly #balances: Balances;
+  readonly #standings: Standings;
 
-  constructor(balances: Balances) {
+  constructor(balances: Balances, standings: Standings) {
     this.#balances = balances;
+    this.#standings = standings;
   }
 
   /**
@@ -209,16 +235,25 @@ class InMemoryRoundRepository implements RoundRepository {
       );
     }
     const held = this.#balances.get(playerId);
-    if (held === undefined) {
-      throw new Error(`wallet: no wallet for player '${playerId}'.`);
+    const before = this.#standings.get(playerId);
+    if (held === undefined || before === undefined) {
+      throw new Error(`wallet: no wallet or standing for player '${playerId}'.`);
+    }
+    // STEP 30: the gate first, as in Postgres — a locked bet is refused
+    // whatever the wallet holds.
+    if (before.level < settlement.minPlayerLevel) {
+      return Promise.resolve({ settled: false, refused: 'locked', level: before.level });
     }
     if (held < settlement.totalBet) {
-      return Promise.resolve({ settled: false, balance: held });
+      return Promise.resolve({ settled: false, refused: 'funds', balance: held });
     }
     const balanceAfterBet = held - settlement.totalBet;
     const balance = balanceAfterBet + settlement.totalWin;
-    const result = settlement.result({ balanceAfterBet, balance });
+    // STEP 30: the XP, in the same synchronous turn as the money (ruling 2).
+    const after = settlement.advance(before);
+    const result = settlement.result({ balanceAfterBet, balance }, { before, after });
     this.#balances.set(playerId, balance);
+    this.#standings.set(playerId, after);
     const settled: RoundRecord = {
       ...existing,
       state: 'SETTLED',
@@ -283,9 +318,10 @@ class InMemoryRoundRepository implements RoundRepository {
 /** Not exported past `storage/index.ts`. See that file. */
 export function createInMemoryStorage(): Storage {
   const balances: Balances = new Map();
-  const rounds = new InMemoryRoundRepository(balances);
+  const standings: Standings = new Map();
+  const rounds = new InMemoryRoundRepository(balances, standings);
   return {
-    players: new InMemoryPlayerRepository(balances),
+    players: new InMemoryPlayerRepository(balances, standings),
     sessions: new InMemorySessionRepository((id) => {
       rounds.forgetFencesOf(id);
     }),
