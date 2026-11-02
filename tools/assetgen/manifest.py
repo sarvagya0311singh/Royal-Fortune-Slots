@@ -5,8 +5,20 @@ SHELL=str(SHELL_DIR); GAME=str(GAME_DIR)
 GEN = "generated 2026-08-28 by assetgen/kit.py — placeholder, replace with final art"
 LIC = "placeholder-generated"
 
-def A(id, path, w, h, anchor=(0.5,0.5), atlas=None, frame=None, note=""):
-    d = dict(id=id, w=w, h=h, anchor=list(anchor), frames=1, licence=LIC, source=GEN)
+# The ten Dragon Run symbols are NOT placeholders any more. They are drawn by
+# tools/assetgen/art/dragon_run_symbols.py and enter the pack through
+# tools/assetgen/replace/, so they need their own licence line — ART-BRIEF
+# rule 5 makes a wrong licence field a launch blocker, and "placeholder-
+# generated" is now wrong rather than merely empty. The blur entries are
+# derived from the same art by pack.py's motion_blur(), so they share it.
+SYM_LIC = "original work, part of this repository"
+SYM_GEN = ("drawn 2026-10-26 by tools/assetgen/art/dragon_run_symbols.py; Latin set in "
+           "Poppins-Bold and CJK in a subset of Noto Serif CJK TC, both SIL Open "
+           "Font License 1.1 — see tools/assetgen/fonts-src/OFL.txt")
+
+def A(id, path, w, h, anchor=(0.5,0.5), atlas=None, frame=None, note="",
+      licence=LIC, source=GEN):
+    d = dict(id=id, w=w, h=h, anchor=list(anchor), frames=1, licence=licence, source=source)
     if atlas: d.update(atlas=atlas, frame=frame)
     else: d.update(path=path)
     if note: d["note"] = note
@@ -22,10 +34,12 @@ game = dict(manifestVersion=1, scope="dragon-run", basePath="assets/v1/",
   assets=[])
 for fr, id in SYM:
     game["assets"].append(A(id, None, 180, 180, atlas="symbols", frame=fr,
-        note="drawn on a 180x180 square; renderer centres it into the 178x180 cell"))
+        note="drawn on a 180x180 square; renderer centres it into the 178x180 cell",
+        licence=SYM_LIC, source=SYM_GEN))
 for fr, id in SYM:
     game["assets"].append(A(id.replace("symbol.","symbol.blur."), None, 180, 180,
-        atlas="symbols-blur", frame=fr, note="pre-rendered vertical motion blur, used while reels spin"))
+        atlas="symbols-blur", frame=fr, note="pre-rendered vertical motion blur, used while reels spin",
+        licence=SYM_LIC, source=SYM_GEN))
 game["assets"] += [
   A("game.bg","game-bg.jpg",1180,800,(0,0),note="full logical canvas"),
   A("game.frame","frame.png",936,574,(0,0),note="sits at (94,134); centre is transparent"),
