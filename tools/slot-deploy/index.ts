@@ -270,8 +270,17 @@ function walk(dir: string): string[] {
   );
 }
 
-const git = (args: string[]): string =>
-  spawnSync('git', args, { cwd: REPO, encoding: 'utf8' }).stdout.trim();
+// null when git cannot answer — the program is missing (a Docker build: the
+// image has no git) or there is no repository (.dockerignore leaves .git out).
+// Step 34: before this, a missing git made `.stdout` undefined and `.trim()`
+// threw AFTER the package was written, so the slot image could not build. The
+// manifest then says "unknown" rather than inventing a commit or a clean tree.
+const git = (args: string[]): string | null => {
+  const result = spawnSync('git', args, { cwd: REPO, encoding: 'utf8' });
+  return result.status === 0 ? result.stdout.trim() : null;
+};
+const head = git(['rev-parse', 'HEAD']);
+const status = git(['status', '--porcelain']);
 
 const leftBehind = readdirSync(join(SERVICE_DIR, 'dist'))
   .filter((f) => f.endsWith('.js'))
@@ -300,7 +309,14 @@ const manifest = {
   event: 'Function URL / API Gateway HTTP API, payload format 2.0',
   gameId: GAME_ID,
   validatorRules: Number(rules),
-  builtFrom: { commit: git(['rev-parse', 'HEAD']), uncommittedChanges: git(['status', '--porcelain']) !== '' },
+  builtFrom:
+    head === null || status === null
+      ? {
+          commit: null,
+          uncommittedChanges: null,
+          unknownBecause: 'git could not answer here (no git program, or no .git folder — e.g. inside a Docker build)',
+        }
+      : { commit: head, uncommittedChanges: status !== '' },
   builtins: [...builtins].sort(),
   workspacePackages: [...workspacePackages.keys()].sort(),
   leftBehind,

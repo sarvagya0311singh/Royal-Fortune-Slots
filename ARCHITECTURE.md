@@ -1690,6 +1690,14 @@ Begins only when the owner says part 1 is finished.
 | **30** | XP and levels | §9.7: `xpGained`, the `levelUp` event, `levels.json`, the badge and the track; bet levels gated by player level, enforced by the server. | A brand-new player spins at the default bet; `xpGained` equals `totalBet`; a level-up shows its event and the three numbers on both bars; a locked bet level is refused at the platform. |
 | **31** | Profile | The profile panel: the level, a name, the avatar, and reserved space for what comes later. | Pressing the profile button opens a pop-up showing the current level, a name and an avatar, and the name survives a browser close. |
 | **32** | Docker Compose | Both services plus the database, one command. | A fresh clone runs the whole stack with no manual setup |
+| **34** | Compose in production's shape | The local stack mirrors production: `postgres:17` for Railway's managed Postgres; the slot service as its **packaged Lambda** (`pnpm deploy` at image build) behind `tools/lambda-local`, local only; one Dockerfile whose target-less build picks its stage from `RFS_SERVICE`. | From a fresh clone outside OneDrive, `docker compose up --build` serves the game with every gate firing inside the stack, and a plain `docker build` picks its image from `RFS_SERVICE` |
+
+<a name="row34-note"></a>
+> **Row 34 was added by step 34** (2026-11-22), from the owner's brief, after the deployment rulings
+> of the same date (`docs/decisions.md`). Row 32 is unchanged: its done-when was first measured by
+> step 34 (debt 102), with the slot service in its Lambda shape rather than step 32's
+> `node dist/index.js`. **There is no row 33 in this table**; the number was the owner's and
+> nothing was invented for it.
 
 <a name="rows27-32-note"></a>
 > **Rows 27–32 were rewritten at the maintenance pass after step 29**, recording three re-scopes

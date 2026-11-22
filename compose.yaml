@@ -1,8 +1,21 @@
-# compose.yaml — the whole stack, one command: `docker compose up --build`. Step 32.
+# compose.yaml — the whole stack, one command: `docker compose up --build`. Step 32;
+# reshaped at step 34 to PRODUCTION'S SHAPE.
 #
 # §14 row 32: "A fresh clone runs the whole stack with no manual setup."
 # Four services — Postgres, the slot service, the platform, the client — on one
 # private network. Open http://localhost:8080 when it is up.
+#
+# EACH SERVICE, AND WHAT IT STANDS IN FOR IN PRODUCTION (step 34):
+#   db        postgres:17 — stands in for RAILWAY'S MANAGED POSTGRES, pinned to
+#             major 17 there too (Railway's docs name no default; owner's ruling).
+#   slot      THE PACKAGED LAMBDA (`pnpm deploy` at image build), served by
+#             tools/lambda-local — the stand-in for AWS's Lambda runtime and its
+#             Function URL. THIS CONTAINER EXISTS ONLY LOCALLY. IT IS NEVER
+#             DEPLOYED TO RAILWAY: production runs the same package on AWS Lambda.
+#   platform  the same image Railway builds; it reaches the slot through
+#             SLOT_SERVICES exactly as it will reach the Function URL.
+#   client    the same image Railway builds (nginx).
+# (Step 32's slot was `node dist/index.js`, a process production will not have.)
 #
 # WHAT IS PUBLISHED, AND WHY ONLY THAT:
 #   8080 → client     the page, served by nginx with §13's hosting rules.
@@ -26,10 +39,13 @@
 # the named volume `db-data`. `docker compose down -v` deletes the volume — and
 # with it every player, wallet and round — which is the one way to start empty.
 #
-# THE GATES RUN INSIDE THE CONTAINERS exactly as on the host: the slot service's
-# start runs the math validator and §9.3's ceiling; the platform applies the
-# migrations and checks §9.7's XP ceiling at load. Each refuses to start, and
-# Compose then reports the service as exited, not serving.
+# THE GATES: the SLOT's fires at IMAGE BUILD (step 34) — `pnpm deploy` runs the
+# math validator and §9.3's ceiling, and a refusal fails `docker compose up
+# --build` before anything starts, as it will fail a real deploy. The platform
+# applies the migrations and checks §9.7's XP ceiling at load; it refuses to
+# start, and Compose reports it as exited, not serving. (Step 32 wrote: "the slot
+# service's start runs the math validator" — true of `node dist/index.js`, which
+# this stack no longer runs.)
 
 name: royal-fortune-slots
 
@@ -56,11 +72,14 @@ services:
     environment:
       LOG: boot,round
       # §8.7's forced-offsets gate is OFF here, as in `pnpm slot`. For the debug
-      # gate, run `SLOT_DEBUG=1 docker compose up` — and remember it is on.
+      # gate, set SLOT_DEBUG=1 before `docker compose up` — and remember it is on.
+      # (PowerShell: `$env:SLOT_DEBUG='1'; docker compose up`.) It reaches the
+      # function as an environment variable would on a real Lambda.
       SLOT_DEBUG: ${SLOT_DEBUG:-}
     healthcheck:
-      # Healthy = it answered the config route, which it can only do after the
-      # gate and the ceiling passed and the maths loaded.
+      # Healthy = it answered the config route THROUGH THE PACKAGE, which
+      # lambda-local can only do after the function's init (the module load,
+      # §9.3's ceiling, the maths) succeeded; a failed init answers 502.
       test: ["CMD", "node", "-e", "fetch('http://localhost:4100/slot/dragon-run/config').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 2s
       timeout: 3s
