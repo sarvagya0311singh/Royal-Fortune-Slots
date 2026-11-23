@@ -84,11 +84,26 @@ import { LEVELS_SUMMARY } from './levels.js';
 import { SESSION_HEADER } from './slot/configProxy.js';
 import { attachSocket } from './socket.js';
 import { createStorage } from './storage/index.js';
+import { describeSigning, SLOT_SIGNING } from './slot/sigv4.js';
 // THE LOGGER (logging pass): `http` for every request in and out, `boot` for the
 // banner. Errors go through `log.error` with their text unchanged and always print.
 import { createLogger, LOG_SUMMARY, rid } from '@rfs/server-log';
 
 const log = createLogger('platform');
+
+// STEP 35: SIGNING FAILS CLOSED, BEFORE ANYTHING OPENS. One AWS credential
+// without the other (or both without a region) is a mistake that would send
+// unsigned requests to a Function URL that refuses them; the platform refuses
+// to start instead, naming what is missing, as it does for an unopenable
+// DATABASE_URL. The values themselves are never printed.
+if (!SLOT_SIGNING.ok) {
+  log.error(
+    `\n[platform] REFUSING TO START — slot signing is half-configured: ${SLOT_SIGNING.problem}.\n` +
+      '  Set all three of AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_REGION to sign calls to slot services,\n' +
+      '  or unset both keys to call them unsigned (local slot services check no signature).\n',
+  );
+  process.exit(1);
+}
 
 // The interface, not the class. See storage/index.ts — nothing in this file
 // can name the in-memory implementation, which is what makes step 28 a
@@ -471,6 +486,11 @@ server.listen(PORT, () => {
   log.boot(
     () => `slot services configured: ${String(slotServiceCount())} (addresses deliberately not printed)`,
   );
+  // STEP 35: on or off, the region, and the access key id's LAST FOUR only.
+  if (SLOT_SIGNING.ok) {
+    const signing = SLOT_SIGNING.signing;
+    log.boot(() => describeSigning(signing));
+  }
   // THE FAULT INJECTOR SHOUTS WHEN IT IS ARMED, for the same reason the slot
   // service's debug gate does: the failure to guard against is not somebody
   // turning it on, it is somebody leaving it on. This one cannot pay anybody

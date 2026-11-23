@@ -113,6 +113,7 @@ import type {
 import { SCHEMA_VERSION } from '@rfs/contracts';
 
 import { slotServiceOrigin } from '../catalog/slotServices.js';
+import { slotRequestInit } from './sigv4.js';
 import { CRASH_AFTER_SETTLE, CRASH_ENV, isUpstreamTimeout, UPSTREAM_TIMEOUT_MS } from '../config.js';
 import { award, progressFor, xpFor } from '../levels.js';
 import type { Storage } from '../storage/index.js';
@@ -428,10 +429,13 @@ async function runSpin(
       // accepts the connection and never finishes answering is given up on
       // at `UPSTREAM_TIMEOUT_MS` — before the client's own 8 s — rather than
       // held open forever with the round reserved. See `../config.ts`.
+      //
+      // STEP 35: THE BODY IS SERIALISED ONCE, HERE, and `slotRequestInit` hashes
+      // and sends those same bytes — signed (SigV4) when AWS credentials are
+      // configured. With none it returns method, Content-Type and this string,
+      // which is exactly what this call passed before step 35.
       response = await fetch(upstream, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(ask),
+        ...slotRequestInit('POST', upstream, JSON.stringify(ask)),
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
     } catch (cause) {

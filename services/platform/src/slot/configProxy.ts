@@ -36,6 +36,7 @@
 import type { SlotConfig, SlotDefinition } from '@rfs/contracts';
 
 import { slotServiceOrigin } from '../catalog/slotServices.js';
+import { slotRequestInit } from './sigv4.js';
 import { isUpstreamTimeout, UPSTREAM_TIMEOUT_MS } from '../config.js';
 import type { Storage } from '../storage/index.js';
 // THE LOGGER (logging pass): this file's faults through `log.error`, text unchanged.
@@ -176,7 +177,12 @@ export async function proxySlotConfig(
     // is what the game screen waits on at entry; one held open forever by a
     // stuck slot service would leave the screen loading with no failure to
     // show. `AbortSignal.timeout` covers the headers and the body read below.
-    response = await fetch(upstream, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+    // STEP 35: signed (SigV4) when AWS credentials are configured; with none,
+    // `slotRequestInit` adds nothing and this is the call it always was.
+    response = await fetch(upstream, {
+      ...slotRequestInit('GET', upstream, undefined),
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
   } catch (cause) {
     if (isUpstreamTimeout(cause)) return configTimedOut(request.gameId, upstream);
     // IT IS A SECOND PROCESS AND IT WILL BE DOWN. This is the failure that

@@ -1,0 +1,12 @@
+{
+  "// what this is": "Step 35. The platform's TESTS, typechecked but never emitted — the same arrangement as packages/math-engine/tsconfig.test.json, whose notes explain rootDir and allowImportingTsExtensions. `tsconfig.json` builds `src` only, so `dist/` never holds a test.",
+  "// why include is test only": "The tests import `src/slot/sigv4.ts`, and TypeScript follows that import, so the signer is typechecked here too. Listing all of `src` would typecheck index.ts and its imports of @rfs/contracts and @rfs/server-log, whose types live in their built dist/ — and `pnpm test` would then depend on `pnpm -r build` having run first. The signer imports only node:crypto, so the tests need no build.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
+  },
+  "include": ["test"]
+}

@@ -291,10 +291,17 @@ flowchart TB
     M[/"games/dragon-run/math/*.json"/]
 
     B -->|"HTTP (part 1) → WebSocket (part 2)"| P
-    P -->|"request → response<br/>a function call in dev,<br/>a Lambda invoke in AWS"| S
+    P -->|"request → response<br/>plain HTTP in dev,<br/>SigV4-signed HTTPS to a<br/>Function URL in AWS"| S
     M -.->|read at load| S
     M -.->|read at load| P
 ```
+
+> **The arrow P → S was relabelled at step 35.** It read *"request → response · a function call in
+> dev, a Lambda invoke in AWS"*. Neither half was what the code does: in development the platform
+> has always called the slot service over HTTP (`fetch` to `SLOT_SERVICES`, never an in-process
+> function call), and in AWS it calls the function's **Function URL** over HTTPS — the deployment
+> ruling of 2026-11-22 — not the Lambda Invoke API. With `AWS_IAM` auth every such call is signed
+> (§5.2).
 
 ### 5.1 The platform service — long-running, stateful
 
@@ -321,6 +328,16 @@ That shape is not an accident. It is what makes:
 
 In development it runs as its own process behind a thin HTTP wrapper, so the boundary is
 real and you can `curl` it directly.
+
+**How the platform calls it (step 35).** The platform reaches a slot service by HTTP at the
+address `SLOT_SERVICES` gives it — `pnpm slot`, `pnpm slot:lambda`, the Compose `slot` container
+or, in production, the game's Lambda **Function URL**, whose auth type is `AWS_IAM`. When
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_REGION` are set, **every** call (the config
+GET and the spin POST — the only two) is signed with AWS Signature Version 4, service `lambda`
+(`services/platform/src/slot/sigv4.ts`); one key without the other stops the platform at boot.
+With neither key, the calls are unsigned and exactly what they were before step 35 — which is
+what development and Compose use, because nothing local checks a signature. AWS accepting the
+signature is step 36's measurement, not step 35's.
 
 ### 5.3 Why this split, rather than one server
 
@@ -1691,6 +1708,7 @@ Begins only when the owner says part 1 is finished.
 | **31** | Profile | The profile panel: the level, a name, the avatar, and reserved space for what comes later. | Pressing the profile button opens a pop-up showing the current level, a name and an avatar, and the name survives a browser close. |
 | **32** | Docker Compose | Both services plus the database, one command. | A fresh clone runs the whole stack with no manual setup |
 | **34** | Compose in production's shape | The local stack mirrors production: `postgres:17` for Railway's managed Postgres; the slot service as its **packaged Lambda** (`pnpm deploy` at image build) behind `tools/lambda-local`, local only; one Dockerfile whose target-less build picks its stage from `RFS_SERVICE`. | From a fresh clone outside OneDrive, `docker compose up --build` serves the game with every gate firing inside the stack, and a plain `docker build` picks its image from `RFS_SERVICE` |
+| **35** | The platform signs its slot calls | A hand-written SigV4 signer (node:crypto, no dependency) for the platform's two calls to a slot service; ON only when both AWS keys are set (plus `AWS_REGION`), fail closed on one without the other, unsigned and unchanged otherwise. | The signer reproduces AWS's published SigV4 test vectors (a GET and a POST with a body), the body hashed is the body sent (measured on the wire), and with no credentials the step 34 stack is unchanged |
 
 <a name="row34-note"></a>
 > **Row 34 was added by step 34** (2026-11-22), from the owner's brief, after the deployment rulings
