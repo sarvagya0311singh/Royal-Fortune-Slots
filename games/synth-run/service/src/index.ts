@@ -1,4 +1,4 @@
-// games/dragon-run/service/src/index.ts — THE THIN HTTP WRAPPER.
+// games/synth-run/service/src/index.ts — THE THIN HTTP WRAPPER.
 //
 // §5.2: "In development it runs as its own process behind a thin HTTP wrapper,
 // so the boundary is real and you can `curl` it directly."

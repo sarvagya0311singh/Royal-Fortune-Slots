@@ -1,4 +1,4 @@
-// games/dragon-run/service/src/rng.ts — ARCHITECTURE §8.6's ten lines.
+// games/synth-run/service/src/rng.ts — ARCHITECTURE §8.6's ten lines.
 //
 // Today: `Rng`, one implementation (`SeededRng`), and `newSeed()` which draws
 // 128 bits from the operating system's CSPRNG. Later: nothing. §8.6 says the

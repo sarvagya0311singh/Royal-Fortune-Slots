@@ -186,7 +186,7 @@ export type ResultEvent = LineWinEvent | LevelUpEvent;
 // ```ts
 // {
 //   schemaVersion: 1,
-//   games: [ { id: "dragon-run", name: "Dragon Run" } ],
+//   games: [ { id: "synth-run", name: "Synth Run" } ],
 // }
 // ```
 //
@@ -339,7 +339,7 @@ export interface LineWinEvent {
 // ```ts
 // {
 //   schemaVersion: 1,
-//   gameId: "dragon-run",
+//   gameId: "synth-run",
 //   grid: { reels: 5, rows: 3 },
 //   reelset: { base: [ ["PIC3","PIC2", …], … ] },
 //   paylines: [[1,1,1,1,1], [0,0,0,0,0], … ],
@@ -549,7 +549,7 @@ export interface SpinRequest {
    * **A caller who can force offsets can force a jackpot.** It is therefore
    * gated OFF by default on the slot service — the only process that could act
    * on it — and a request carrying it while the gate is shut is REFUSED with a
-   * 400, not quietly ignored. See `games/dragon-run/service/src/config.ts`.
+   * 400, not quietly ignored. See `games/synth-run/service/src/config.ts`.
    */
   readonly forcedOffsets?: readonly number[] | null;
 }
@@ -589,13 +589,13 @@ export interface SlotSpinRequest {
 // ---------------------------------------------------------------------------
 //
 // ```ts
-// { schemaVersion: 1, gameId: "dragon-run", betLevel: 2, totalBet: 20000,
+// { schemaVersion: 1, gameId: "synth-run", betLevel: 2, totalBet: 20000,
 //   reelStops: [25,23,26,19,18], totalWin: 340000, events: [ … ],
 //   seed: "9f1c…", forced: false }
 // ```
 //
 // **`totalBet` travels BACK, not forward.** The platform debits the bet, and it
-// does not hold the bet ladder — that is `games/dragon-run/math/betLevels.json`,
+// does not hold the bet ladder — that is `games/synth-run/math/betLevels.json`,
 // on the far side of §5.2's boundary. So the amount a spin costs is an answer
 // the maths gives, not a number the platform computes. That is also why the
 // debit happens after this response rather than before the request: see
@@ -803,7 +803,7 @@ export interface BalanceResponse {
 // ---------------------------------------------------------------------------
 //
 // ```ts
-// → { id: 7, type: 'slot.spin', payload: { gameId: 'dragon-run', schemaVersion: 1, clientRoundId: '…', betLevel: 2 } }
+// → { id: 7, type: 'slot.spin', payload: { gameId: 'synth-run', schemaVersion: 1, clientRoundId: '…', betLevel: 2 } }
 // ← { id: 7, type: 'slot.spin', status: 200, payload: { …SpinResult… } }
 // ```
 //
@@ -925,8 +925,8 @@ export type SocketControl =
 // ---------------------------------------------------------------------------
 //
 // ```ts
-// → { schemaVersion: 1, name: "Dragon Hunter" }
-// ← { schemaVersion: 1, name: "Dragon Hunter" }        200
+// → { schemaVersion: 1, name: "Synth Hunter" }
+// ← { schemaVersion: 1, name: "Synth Hunter" }        200
 // ← { error, hint }                                      400 — refused, nothing stored
 // ```
 //

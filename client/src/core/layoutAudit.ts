@@ -205,7 +205,7 @@ export function assertReelFrameSize(assets: Assets): void {
  * owner still has to be able to run the page and break it on purpose.
  *
  * A region whose `artId` is in NONE of the packs is SKIPPED, not reported. The
- * lobby's hero art lives in the game's pack (`lobby.hero.dragon-run`), which
+ * lobby's hero art lives in the game's pack (`lobby.hero.synth-run`), which
  * the lobby does not load — absent is not the same as wrong.
  *
  * IT TAKES A LIST OF PACKS, AND THAT IS THE ONE THING STEP 07 HAD TO CHANGE.

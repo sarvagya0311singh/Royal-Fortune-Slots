@@ -372,7 +372,7 @@ export interface GameScene {
  * @param shell the SHELL pack — the bottom bar and the win box are shell art,
  *   shared by every game. @param pack THIS GAME's pack — the background and the
  *   reel frame. Two packs and not one, because that split is what makes a game
- *   replaceable: `bar.bg` is the platform's furniture and `game.bg` is Dragon
+ *   replaceable: `bar.bg` is the platform's furniture and `game.bg` is Synth
  *   Run's.
  * @param topBarHost the top bar's CONTROLLER, narrowed to two methods. It is
  *   page-lived and was built before the router; this scene adds a view to it on

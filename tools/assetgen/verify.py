@@ -92,7 +92,7 @@ from PIL import Image, ImageChops
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-TREES = ['client/public/assets', 'games/dragon-run/assets', 'docs/reference']
+TREES = ['client/public/assets', 'games/synth-run/assets', 'docs/reference']
 
 STRONG_DELTA = 64   # "this pixel really changed", not "this edge moved a bit"
 MARGIN = 2.0        # how far past the measured cross-platform value is allowed
@@ -101,12 +101,12 @@ MARGIN = 2.0        # how far past the measured cross-platform value is allowed
 # Pillow, same vendored faces. (strong_fraction, mean_delta). Re-derive any time
 # with `--against <the Linux commit>`; the numbers print on every run.
 BASELINE = {
-    'games/dragon-run/assets/v1/symbols.png':         (0.001568, 22.4),
-    'games/dragon-run/assets/v1/symbols@2x.png':      (0.001380, 83.0),
-    'games/dragon-run/assets/v1/symbols-blur.png':    (0.000001, 4.3),
-    'games/dragon-run/assets/v1/symbols-blur@2x.png': (0.000001, 6.8),
-    'games/dragon-run/assets/v1/hero.png':            (0.003604, 27.0),
-    'games/dragon-run/assets/v1/hero@2x.png':         (0.002770, 94.8),
+    'games/synth-run/assets/v1/symbols.png':         (0.001568, 22.4),
+    'games/synth-run/assets/v1/symbols@2x.png':      (0.001380, 83.0),
+    'games/synth-run/assets/v1/symbols-blur.png':    (0.000001, 4.3),
+    'games/synth-run/assets/v1/symbols-blur@2x.png': (0.000001, 6.8),
+    'games/synth-run/assets/v1/hero.png':            (0.003604, 27.0),
+    'games/synth-run/assets/v1/hero@2x.png':         (0.002770, 94.8),
     'docs/reference/mock-game.png':                   (0.002194, 32.6),
     'docs/reference/mock-lobby.png':                  (0.003557, 61.4),
     # The shell atlases carry baked button labels and the tile's title, so they

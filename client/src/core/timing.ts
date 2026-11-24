@@ -36,7 +36,7 @@
 //  4. THE KERNEL MAY NOT NAME A GAME, and this does not. There is no `if` here,
 //     no game id, no feature name — the same standing this file's neighbour
 //     `core/layout.ts` already has, which holds `game.gridArea` and
-//     `game.spinButton` without Dragon Run appearing anywhere in it.
+//     `game.spinButton` without Synth Run appearing anywhere in it.
 //
 // Point 4 is the one worth dwelling on, because "game" appears in `layout.ts`
 // and in this file and means the GAME SCREEN, not a particular game. The test is

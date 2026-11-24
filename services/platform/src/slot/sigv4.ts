@@ -6,7 +6,7 @@
 // two) carries `X-Amz-Date`, `X-Amz-Content-Sha256` and an `Authorization`
 // header computed here with node:crypto. With no credentials it adds nothing,
 // and the request is byte-for-byte what it was before step 35. LATER: step 36
-// points SLOT_SERVICES at Dragon Run's Lambda Function URL (auth AWS_IAM),
+// points SLOT_SERVICES at Synth Run's Lambda Function URL (auth AWS_IAM),
 // which refuses anything unsigned; this file is what makes the platform's
 // calls acceptable there. A second game needs no change here.
 //

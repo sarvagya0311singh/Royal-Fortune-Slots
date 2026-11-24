@@ -24,7 +24,7 @@
  *
  * A screen is given this FUNCTION rather than the Router itself, so it depends
  * on one call signature instead of on a class. Same direction the top bar's
- * `TopBarIntents` runs: a tile reports "the player chose dragon-run" and has no
+ * `TopBarIntents` runs: a tile reports "the player chose synth-run" and has no
  * idea what happens next. It is also what keeps the import graph acyclic —
  * `main.ts → Router → (a screen)` with no edge back.
  */

@@ -163,7 +163,7 @@ discouraged.
 > section whose entire job is conveying a magnitude was using the magnitudes of a rule it had
 > already deleted, understating the top two by **4.8×**.
 >
-> Recomputed from `games/dragon-run/math/paytable.json` (§8.5's table):
+> Recomputed from `games/synth-run/math/paytable.json` (§8.5's table):
 >
 > | | flat formula (rev 2) | real paytable | |
 > |---|---|---|---|
@@ -444,10 +444,10 @@ broken on purpose.
 
 ---
 
-### §14.2 · The manifest — `id` is `dragon-run`
+### §14.2 · The manifest — `id` is `synth-run`
 
 Every `lucky-reels` reference retires. **Royal Fortune Slots** is the platform;
-**Dragon Run** (`dragon-run`) is slot #1. Slot #2, built by the agents in phase 2, gets its
+**Synth Run** (`synth-run`) is slot #1. Slot #2, built by the agents in phase 2, gets its
 own name.
 
 ---
@@ -458,7 +458,7 @@ own name.
 "adopt now" row lists `core/` and `games/lucky-reels/` as sibling folders.
 
 **Now:** one repository for everything, pnpm workspaces, and a game is a **vertical slice** —
-`games/dragon-run/` holds that slot's manifest, maths, assets, client code and its own
+`games/synth-run/` holds that slot's manifest, maths, assets, client code and its own
 service together. The kernel/slot tier split lives inside the client at `client/src/core/`
 and `games/*/client/`.
 
@@ -477,7 +477,7 @@ paths, `schemaVersion` on the payload, and the golden hash test.
 **Brief:** a "230px wide column" for the featured / MOST POPULAR slot.
 
 **Now:** **380 × 560**, at (32, 126). `docs/ART-BRIEF.md` owns every asset's exact size and
-gives `lobby.hero.dragon-run` as 380 × 560; `core/layout.ts`'s `lobby.heroColumn` holds exactly
+gives `lobby.hero.synth-run` as 380 × 560; `core/layout.ts`'s `lobby.heroColumn` holds exactly
 that rectangle, and step 03 measured the lobby's band closing against it — the tile grid's right
 edge lands on the content box's right edge and its bottom edge on the hero's bottom edge, with a
 single 20px gap throughout.
@@ -553,6 +553,23 @@ the wrong place. `docs/ART-BRIEF.md` carried the same wrong 16 and is corrected 
 The two numbers were different KINDS of number sharing one phrase — a gutter is a property of
 the stage, and padding inside a region is not — which is exactly the confusion `core/layout.ts`
 names `GUTTER` and `TOP_BAR_GAP` separately to prevent.
+
+---
+
+### §14.2, again · Slot #1 is **Synth Run** (`synth-run`) — 2026-11-24, step 37
+
+**Brief:** slot #1 is `lucky-reels`. **This errata's §14.2 (above)** renamed it **Dragon Run**
+(`dragon-run`), and every step up to 36 was built under that name.
+
+**Now:** from step 37 the same game is **Synth Run**, id `synth-run` — the folder
+`games/synth-run/`, the packages `@game/synth-run` and `@game/synth-run-service`, the routes
+`/synth-run`, `/slot/synth-run/config` and `/slot/synth-run/spin`, and the Lambda `rfs-synth-run`.
+§14.2 above now reads `synth-run`; this entry is what records that it once read `dragon-run`.
+The maths, the layout and the art are unchanged by the rename (new art is step 38).
+
+**Why:** the owner's ruling (step 37). Wherever the design brief or a document written before
+step 37 says "Dragon Run" or `dragon-run`, read Synth Run / `synth-run`. `docs/decisions.md`,
+step 37, has the detail.
 
 ---
 

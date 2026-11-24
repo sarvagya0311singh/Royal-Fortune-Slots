@@ -1,7 +1,7 @@
 // services/platform/src/catalog/slotServices.ts — WHERE EACH GAME'S SLOT
 // SERVICE LIVES. The repository's first per-game DEPLOYMENT config.
 //
-// Today: one entry, `dragon-run → http://localhost:4100`. Later: a second entry
+// Today: one entry, `synth-run → http://localhost:4100`. Later: a second entry
 // when there is a second game, and in AWS the values become Lambda names or API
 // Gateway URLs rather than localhost ports — which is the reason this is a
 // separate file from `catalog/games.ts` rather than two more fields on a
@@ -54,7 +54,7 @@
  * place the route is written down and a second place it can be wrong.
  */
 const ADDRESSES: ReadonlyMap<string, string> = new Map(
-  (process.env.SLOT_SERVICES ?? 'dragon-run=http://localhost:4100')
+  (process.env.SLOT_SERVICES ?? 'synth-run=http://localhost:4100')
     .split(',')
     .map((pair) => pair.trim())
     .filter((pair) => pair !== '')
@@ -66,7 +66,7 @@ const ADDRESSES: ReadonlyMap<string, string> = new Map(
       if (at === -1) {
         throw new Error(
           `SLOT_SERVICES: "${pair}" is not <gameId>=<origin>. ` +
-            'Example: SLOT_SERVICES=dragon-run=http://localhost:4100',
+            'Example: SLOT_SERVICES=synth-run=http://localhost:4100',
         );
       }
       return [pair.slice(0, at).trim(), pair.slice(at + 1).trim()] as const;

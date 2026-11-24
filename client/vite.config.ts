@@ -11,8 +11,8 @@
 // Measured before this file existed, on the dev server:
 //
 //   /assets/manifest.json                    200 application/json 12976   (shell pack)
-//   /games/dragon-run/assets/manifest.json   200 text/html         4133   <- index.html
-//   /games/dragon-run/assets/v1/frame.png    200 text/html         4133   <- index.html
+//   /games/synth-run/assets/manifest.json   200 text/html         4133   <- index.html
+//   /games/synth-run/assets/v1/frame.png    200 text/html         4133   <- index.html
 //
 // Note what the second and third lines are NOT: they are not 404s. They are
 // step 01's recorded trap — Vite's SPA fallback answers an unknown path with
@@ -26,11 +26,11 @@
 //
 //  - A symlink `client/public/games -> ../../games` works in dev AND in the
 //    production build — and that is the problem. It was tried and measured:
-//    `vite build` copied `games/dragon-run/math/reelStrips.json` and
+//    `vite build` copied `games/synth-run/math/reelStrips.json` and
 //    `paylines.json` into `dist/`. ARCHITECTURE §6.6 says no maths ever ships
 //    with the client. A mechanism that publishes the reel strips to the browser
 //    as a side effect is not a shortcut, it is the bug.
-//  - A narrow per-game symlink (`client/public/games/dragon-run/assets`) cannot
+//  - A narrow per-game symlink (`client/public/games/synth-run/assets`) cannot
 //    leak maths, but it writes a game's NAME inside `client/`, and adding a
 //    game would stop being one catalog entry — it would need a symlink too,
 //    which is exactly the property step 04's headline test bought.

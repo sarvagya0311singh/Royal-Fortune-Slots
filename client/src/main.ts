@@ -171,7 +171,7 @@ const model = new TopBarModel();
 // RUNS before it is initialised — `resolve` is called by `router.start()`, so
 // the promise has to exist by then. Two consequences, both good: the session
 // request now starts a few milliseconds earlier, and a hard refresh straight
-// onto `/dragon-run` has a session to wait for instead of no session at all.
+// onto `/synth-run` has a session to wait for instead of no session at all.
 //
 // IT IS STILL THE ONLY CALL TO openSession() IN THE CLIENT, still at module
 // scope, so it still runs exactly once per page load however many times the
@@ -199,7 +199,7 @@ const model = new TopBarModel();
 // **THE SITE-WIDE SOCKET OPENS HERE**, at page load, beside the session — not
 // when a game is entered. The session's own frame travels on it, so it must
 // exist first. §7.1 says "opened when the player reaches the lobby"; a deep link
-// to `/dragon-run` reaches the game without the lobby and still opens it here,
+// to `/synth-run` reaches the game without the lobby and still opens it here,
 // because the socket is the SITE's, not a screen's. It outlives every
 // navigation, and nothing ever reopens it (step 27).
 const transport = chooseTransport(new URLSearchParams(window.location.search).get('transport'));
@@ -278,7 +278,7 @@ const connection: ConnectionGate =
 // entries — which is also what lets its `configs` and `spins` counters be a
 // page-load total the ten-lap table can read.
 //
-// It takes the session PROMISE, not a session: a hard refresh onto `/dragon-run`
+// It takes the session PROMISE, not a session: a hard refresh onto `/synth-run`
 // mounts the game screen before `POST /session/open` has answered, and the
 // source awaits it inside each call, which is the earliest legal moment.
 const spinSource: SpinSource & DebugForce =
@@ -555,7 +555,7 @@ window.sessionOpens = sessionOpenCount;
 window.stageFit = currentFit;
 
 // THE FIRST SCREEN, from the URL and from nothing else. A hard refresh on
-// /dragon-run lands on the game screen: there is no redirect to the lobby
+// /synth-run lands on the game screen: there is no redirect to the lobby
 // anywhere, which is what makes the URL shareable. `start()` does not push a
 // history entry — the browser already has one for the page it just loaded.
 router.start();

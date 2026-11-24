@@ -45,7 +45,7 @@ export function sentRoundId(path: string, body: unknown): string | null {
   return q === null ? null : decodeURIComponent(q[1]);
 }
 
-/** `→ POST /slot/dragon-run/spin [b00e4d10] level 2`, from the body that was SENT. */
+/** `→ POST /slot/synth-run/spin [b00e4d10] level 2`, from the body that was SENT. */
 export function describeRequest(method: string, path: string, body: unknown): string {
   const id = sentRoundId(path, body);
   const parts = [`→ ${method} ${path.split('?')[0]}`];
@@ -88,7 +88,7 @@ function shapeOf(body: unknown): string {
   return `UNRECOGNISED payload, keys: ${Object.keys(body).join(', ')}`;
 }
 
-/** `← 200 POST /slot/dragon-run/spin 14 ms [b00e4d10] SpinResult …`, from what ARRIVED. */
+/** `← 200 POST /slot/synth-run/spin 14 ms [b00e4d10] SpinResult …`, from what ARRIVED. */
 export function describeReply(method: string, path: string, sent: unknown, status: number, ms: number, body: unknown): string {
   const id = sentRoundId(path, sent);
   return [

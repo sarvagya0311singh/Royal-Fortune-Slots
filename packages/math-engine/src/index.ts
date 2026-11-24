@@ -24,8 +24,8 @@
 // WHY THE GAME'S NUMBERS ARE ARGUMENTS AND NOT IMPORTS. `eslint.config.js`
 // denies `**/games/**` to every `.ts` file in the repository, deny-by-default.
 // That rule is not an obstacle this module works around — it is the rule this
-// module is shaped by. An engine that imported `dragon-run`'s paytable could
-// only ever evaluate Dragon Run, and phase 2's second slot would need a second
+// module is shaped by. An engine that imported `synth-run`'s paytable could
+// only ever evaluate Synth Run, and phase 2's second slot would need a second
 // engine. §4: any `if` in shared code naming a game is a bug; so is any import.
 //
 // WHAT THIS MODULE DOES NOT DO, and where each thing lives instead:
@@ -52,7 +52,7 @@ export type { LineWinEvent };
  */
 export type SymbolId = string;
 
-/** One reel's strip. 30 symbols in Dragon Run v1 — but see `window`. */
+/** One reel's strip. 30 symbols in Synth Run v1 — but see `window`. */
 export type Strip = readonly SymbolId[];
 
 /**
@@ -71,7 +71,7 @@ export type Payline = readonly number[];
 /**
  * `paytable[symbol][count]` → the FULL line win as a multiplier of the total
  * bet (§8.5). The count key is a STRING because that is how it survives JSON,
- * and `games/dragon-run/math/paytable.json` is the file this shape describes.
+ * and `games/synth-run/math/paytable.json` is the file this shape describes.
  */
 export type Paytable = Readonly<Record<SymbolId, Readonly<Record<string, number>>>>;
 
@@ -287,7 +287,7 @@ export function evaluateSpin(input: SpinInput): SpinOutcome {
 
   // THE PRECONDITION THE WHOLE OF §8 RESTS ON.
   //
-  // The data cannot produce this — `games/dragon-run/math/reelStrips.json` has
+  // The data cannot produce this — `games/synth-run/math/reelStrips.json` has
   // no wild on reel 1 and the validator's rule R6 refuses to let one in. But the
   // engine is handed a grid built from strips the CALLER owns, so a caller can
   // still construct one. It throws rather than scoring, and rather than quietly

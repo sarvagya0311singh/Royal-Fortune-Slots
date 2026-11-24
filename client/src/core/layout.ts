@@ -284,7 +284,7 @@ export const lobby = {
   /**
    * The featured / MOST POPULAR region — 380 × 560, EMPTY until step 04.
    *
-   * 380 × 560 is `lobby.hero.dragon-run`'s size in docs/ART-BRIEF.md, which
+   * 380 × 560 is `lobby.hero.synth-run`'s size in docs/ART-BRIEF.md, which
    * owns every asset's exact size. It supersedes design brief §1.2's "230px
    * wide column" — the same element, an early number the art overtook.
    */
@@ -890,7 +890,7 @@ export const game = {
    *
    * RESERVED SPACE, DRAWN BY NOTHING IN V1, and that is `docs/ART-BRIEF.md`'s
    * own wording for it: "It exists now so that adding the jackpot meter later
-   * moves nothing on screen." `jackpot.strip` is a real 936 × 44 entry in Dragon
+   * moves nothing on screen." `jackpot.strip` is a real 936 × 44 entry in Synth
    * Run's pack, so the game screen's reserved-region audit checks this rectangle
    * against real art — it is the one region on either screen whose asset lives
    * in a GAME's manifest and is actually loaded.

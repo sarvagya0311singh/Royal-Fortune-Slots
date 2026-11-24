@@ -1,8 +1,8 @@
-// games/dragon-run/service/src/spin.ts — THE ROLL AND THE SCORE. §5.2's whole
+// games/synth-run/service/src/spin.ts — THE ROLL AND THE SCORE. §5.2's whole
 // job in one function: "given a bet level and the game's maths, it rolls five
 // offsets and evaluates the result."
 //
-// Today: `POST /slot/dragon-run/spin` — validate, roll (or accept §8.7's forced
+// Today: `POST /slot/synth-run/spin` — validate, roll (or accept §8.7's forced
 // offsets), evaluate, answer. Later: nothing structural. Step 19 onward leans on
 // the forced-offsets path constantly. Step 24 packages this function as a Lambda
 // with its behaviour unchanged, and gave it one defaulted parameter — the seed

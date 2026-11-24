@@ -1,4 +1,4 @@
-// games/dragon-run/service/src/gate.ts — the service refuses to start on maths
+// games/synth-run/service/src/gate.ts — the service refuses to start on maths
 // that step 09's validator rejects.
 //
 // ---------------------------------------------------------------------------

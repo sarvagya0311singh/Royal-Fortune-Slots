@@ -64,7 +64,7 @@ slot service never sees the id; its `rng` line pairs on seed and stops.
 
 ```
 <channel> <what happened> · <key fact> · <key fact> → <the event or the consequence>
-net       ← 200 POST /slot/dragon-run/spin  43 ms  [908f8737]  SpinResult  round r_18c8255b · stops [25,23,26,19,18] · win 940,000 · events 9
+net       ← 200 POST /slot/synth-run/spin  43 ms  [908f8737]  SpinResult  round r_18c8255b · stops [25,23,26,19,18] · win 940,000 · events 9
 spin      [908f8737] result after 46 ms · stops [25,23,26,19,18] · win 940,000 · 9 events → READY_TO_STOP
 [platform] wallet [908f8737] debit 20,000 · 50,000,000 → 49,980,000
 ```

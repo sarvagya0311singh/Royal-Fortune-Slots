@@ -217,7 +217,7 @@ export async function proxySlotConfig(
       body: {
         error: `the slot service for '${request.gameId}' refused the request`,
         // The upstream body verbatim. Step 11's slot service answers a misroute
-        // with "this service serves 'dragon-run', not 'tiger-gold'", which is
+        // with "this service serves 'synth-run', not 'tiger-gold'", which is
         // the sentence that diagnoses a wrong SLOT_SERVICES entry — summarising
         // it away would throw out the only useful fact in the failure.
         upstream: { status: response.status, body: detail },

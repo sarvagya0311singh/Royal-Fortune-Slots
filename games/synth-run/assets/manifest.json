@@ -1,6 +1,6 @@
 {
   "manifestVersion": 1,
-  "scope": "dragon-run",
+  "scope": "synth-run",
   "basePath": "assets/v1/",
   "atlases": {
     "symbols": {
@@ -356,7 +356,7 @@
       "note": "reserved region at (94,80); not drawn in v1"
     },
     {
-      "id": "lobby.hero.dragon-run",
+      "id": "lobby.hero.synth-run",
       "w": 380,
       "h": 560,
       "anchor": [

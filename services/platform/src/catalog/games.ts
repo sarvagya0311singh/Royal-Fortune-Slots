@@ -6,11 +6,11 @@
 // WHY THIS IS HAND-WRITTEN AND NOT DERIVED. The obvious-looking source would be
 // a game's own manifest, and it is the wrong one for three reasons:
 //
-//   1. `games/dragon-run/manifest.json` DOES NOT EXIST YET. ARCHITECTURE §12.5
+//   1. `games/synth-run/manifest.json` DOES NOT EXIST YET. ARCHITECTURE §12.5
 //      specifies it — grid, canvas, reel, bar, features, math, assets — and it
 //      belongs to whichever step first needs a slot to describe itself. Writing
 //      it here to feed the catalog would be building that step ahead.
-//      (`games/dragon-run/assets/manifest.json` does exist, but it is the ASSET
+//      (`games/synth-run/assets/manifest.json` does exist, but it is the ASSET
 //      PACK's manifest: 24 pictures and their sizes. It carries no `name`, and
 //      it describes files rather than a game.)
 //
@@ -40,5 +40,5 @@ import type { GameCatalogEntry } from '@rfs/contracts';
  * browser, and a second tile appears with no client rebuild.
  */
 export const CATALOG: readonly GameCatalogEntry[] = [
-  { id: 'dragon-run', name: 'Dragon Run' },
+  { id: 'synth-run', name: 'Synth Run' },
 ];

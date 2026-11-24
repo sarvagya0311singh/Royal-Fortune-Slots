@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // tools/slot-deploy — `pnpm deploy`: package a game's slot service as a Lambda.
 //
-// TODAY. Given a game folder (`games/dragon-run`), it writes `.lambda/<id>/`:
+// TODAY. Given a game folder (`games/synth-run`), it writes `.lambda/<id>/`:
 // the exact tree a Lambda would unpack, holding the service's Lambda adapter,
 // every module that adapter can reach, the two workspace packages it imports,
 // and the game's math folder. Then it invokes the packaged handler from a copy

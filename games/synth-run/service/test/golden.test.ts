@@ -1,4 +1,4 @@
-// games/dragon-run/service/test/golden.test.ts — §13 row 24's done-when, as a
+// games/synth-run/service/test/golden.test.ts — §13 row 24's done-when, as a
 // test: "changing reel code moves the hash; changing easing does not."
 //
 // Today: three tests. (1) Every module the golden run loads is the slot
@@ -48,8 +48,8 @@ const golden = await import('./golden.ts');
 
 const REPO = resolve(import.meta.dirname, '..', '..', '..', '..');
 const ALLOWED = [
-  'games/dragon-run/service/dist/',
-  'games/dragon-run/service/test/',
+  'games/synth-run/service/dist/',
+  'games/synth-run/service/test/',
   'packages/contracts/',
   'packages/math-engine/',
   // The server logger (logging pass): `spin.ts` writes its `rng` line through it.
@@ -99,8 +99,8 @@ test('the recorded seed reproduces the recorded hash against the recorded maths'
       `              now      ${now.spinHash}  (${now.spinHash === recorded.spinHash ? 'same — the edit changed no outcome' : 'moved, as new data would'})\n` +
       '  A changed strip, multiplier or bet level is a NEW MACHINE, not a defect. If the edit was\n' +
       '  meant, paste BOTH new hashes into golden.json by hand (`pnpm golden` prints them) and say\n' +
-      '  why in docs/decisions.md. If it was not, `git diff games/dragon-run/math` shows what moved.\n' +
-      '  If THAT is empty, the record was edited instead: `git diff games/dragon-run/service/test/golden.json`.',
+      '  why in docs/decisions.md. If it was not, `git diff games/synth-run/math` shows what moved.\n' +
+      '  If THAT is empty, the record was edited instead: `git diff games/synth-run/service/test/golden.json`.',
   );
 
   assert.equal(
@@ -116,7 +116,7 @@ test('the recorded seed reproduces the recorded hash against the recorded maths'
       '  a different screen. If the change was meant, it is a breaking change — record the new\n' +
       '  hash by hand and say why in docs/decisions.md.\n' +
       '  AND IF NOTHING CHANGED: the record itself may have — this message cannot tell a moved\n' +
-      '  hash from an edited golden.json. `git diff games/dragon-run/service/test/golden.json` first.',
+      '  hash from an edited golden.json. `git diff games/synth-run/service/test/golden.json` first.',
   );
 });
 

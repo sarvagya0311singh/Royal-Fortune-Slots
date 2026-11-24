@@ -2,16 +2,16 @@
 //
 // Today: reads `location.pathname` on boot, swaps screens on `navigate`, and
 // listens for `popstate` so the browser's own back and forward buttons work.
-// Later: unchanged in shape. Step 06 replaces the screen that `/dragon-run`
+// Later: unchanged in shape. Step 06 replaces the screen that `/synth-run`
 // resolves to; this file does not learn about it, because it does not know what
 // a game is.
 //
-// WHY THE HISTORY API AND NOT HASH ROUTING (`#/dragon-run`). The step's stated
+// WHY THE HISTORY API AND NOT HASH ROUTING (`#/synth-run`). The step's stated
 // goal is a SHAREABLE url (ARCHITECTURE §13, row 05). A fragment is never sent
 // to the server, so a hash route cannot ever become a real page, cannot be
 // pre-rendered, cannot be crawled, and reads as a workaround in a link someone
 // pastes. `pushState` costs one extra thing — the server must answer
-// `/dragon-run` with index.html — and the dev server already does (Vite's
+// `/synth-run` with index.html — and the dev server already does (Vite's
 // default SPA fallback, which is why step 01's "no vite.config.ts" survives
 // this step untouched).
 //
@@ -45,7 +45,7 @@ export const LOBBY_PATH = '/';
  * `'this-game-does-not-exist'` and the caller mounts a game screen for it. That
  * is deliberate and it is not laziness:
  *
- *  - There is nothing to validate against. `games/dragon-run/manifest.json`
+ *  - There is nothing to validate against. `games/synth-run/manifest.json`
  *    does not exist (step 04 checked, and said so in its doc). The catalog is a
  *    list of names the LOBBY renders; it is not an authority on what can be
  *    opened, and treating it as one would put a server round-trip in front of
@@ -111,7 +111,7 @@ export class Router {
    * Mount whatever the current URL says. Call once, after wiring.
    *
    * IT DOES NOT PUSH EITHER, and for the same reason: the browser already has
-   * an entry for the page it just loaded. A hard refresh on `/dragon-run` lands
+   * an entry for the page it just loaded. A hard refresh on `/synth-run` lands
    * on the game screen because this reads `location.pathname` — there is no
    * redirect to `/` anywhere in this file, which is what "the URL is shareable"
    * actually means.

@@ -136,7 +136,7 @@ export class LobbyDomView {
     this.#hold(root, 'middle', lobby.middle, null);
     // The hero stays EMPTY, and that is a decision rather than a gap.
     // "MOST POPULAR" is a ranking claim, and there is one game to rank — a
-    // featured slot naming the only entry says nothing. Dragon Run goes in the
+    // featured slot naming the only entry says nothing. Synth Run goes in the
     // GRID's first cell instead. The region is still held at full size, so the
     // day there are enough games for "most popular" to mean something, filling
     // it moves nothing.
@@ -144,7 +144,7 @@ export class LobbyDomView {
       // In the GAME's pack, not the shell manifest — the client does not load
       // it until step 12, so the audit skips it until then rather than
       // reporting an absence as a mismatch.
-      'lobby.hero.dragon-run');
+      'lobby.hero.synth-run');
     lobby.tileSlots.forEach((slot, i) => {
       this.#hold(root, `tileSlot ${String(i + 1)}`, slot, 'lobby.tile.placeholder');
     });

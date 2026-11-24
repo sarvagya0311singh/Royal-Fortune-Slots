@@ -1,4 +1,4 @@
-// games/dragon-run/service/src/config.ts — where this service's few facts live.
+// games/synth-run/service/src/config.ts — where this service's few facts live.
 //
 // The platform service has the same file for the same reason: a number you have
 // to go looking for is a number that gets duplicated.
@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
  */
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** `games/dragon-run/` — the vertical slice this service belongs to. */
+/** `games/synth-run/` — the vertical slice this service belongs to. */
 const GAME_DIR = resolve(HERE, '..', '..');
 
 /** The repository root. Only the HTTP wrapper uses it, to find the validator. */
@@ -26,7 +26,7 @@ export const REPO_ROOT = resolve(GAME_DIR, '..', '..');
 /**
  * Which slot this is — DERIVED from the folder name, not written out.
  *
- * `games/dragon-run/service` → `dragon-run`. One derivation gives both the id
+ * `games/synth-run/service` → `synth-run`. One derivation gives both the id
  * and the path to the maths below, so the two cannot drift and copying the
  * folder to start a second game needs no constant edited.
  *
@@ -39,7 +39,7 @@ export const REPO_ROOT = resolve(GAME_DIR, '..', '..');
  */
 export const GAME_ID = basename(GAME_DIR);
 
-/** `games/dragon-run/math/` — the six files, read once at load by `math.ts`. */
+/** `games/synth-run/math/` — the six files, read once at load by `math.ts`. */
 export const MATH_DIR = join(GAME_DIR, 'math');
 
 /**

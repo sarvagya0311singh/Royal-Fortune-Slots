@@ -12,8 +12,8 @@ import math
 HERE      = Path(__file__).resolve().parent          # <repo>/tools/assetgen
 REPO      = HERE.parent.parent                       # <repo>
 SHELL_DIR = REPO / 'client' / 'public' / 'assets' / 'v1'
-GAME_DIR  = REPO / 'games' / 'dragon-run' / 'assets' / 'v1'
-MATH_DIR  = REPO / 'games' / 'dragon-run' / 'math'
+GAME_DIR  = REPO / 'games' / 'synth-run' / 'assets' / 'v1'
+MATH_DIR  = REPO / 'games' / 'synth-run' / 'math'
 DOCS_REF  = REPO / 'docs' / 'reference'
 PREVIEW   = HERE / 'preview'                         # scratch contact sheets, gitignored
 

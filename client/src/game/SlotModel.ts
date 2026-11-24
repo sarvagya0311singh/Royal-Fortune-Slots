@@ -518,7 +518,7 @@ export class SlotModel {
  *
  * It reports shapes plus the FIRST paytable row, whatever that turns out to be.
  * Which row is first is the server's business — step 11 recorded that V8 orders
- * integer-like keys ahead of the rest, so for Dragon Run it is `"9"` and not
+ * integer-like keys ahead of the rest, so for Synth Run it is `"9"` and not
  * `PIC1` — and this file neither knows nor cares.
  */
 function fingerprintOf(config: SlotConfig): string {

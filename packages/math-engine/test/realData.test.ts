@@ -1,4 +1,4 @@
-// The engine against `games/dragon-run/math/` — the real, validated data.
+// The engine against `games/synth-run/math/` — the real, validated data.
 //
 // WHICH SIDE OF THE LINE EACH READ SITS ON, stated plainly because it is the
 // rule this package exists to keep:
@@ -29,7 +29,7 @@ const MATH = join(
   '..',
   '..',
   'games',
-  'dragon-run',
+  'synth-run',
   'math',
 );
 const read = (f: string): Record<string, unknown> =>

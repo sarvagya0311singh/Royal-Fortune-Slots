@@ -1,4 +1,4 @@
-// games/dragon-run/service/test/golden.ts — §13 row 24's hash, computed.
+// games/synth-run/service/test/golden.ts — §13 row 24's hash, computed.
 //
 // Today: `runGolden(seed, spins)` drives the PRODUCTION `spin()` that many
 // times and returns two sha256 digests — the SPIN hash (what the machine did)

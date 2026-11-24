@@ -1,8 +1,14 @@
 # Royal Fortune Slots — Architecture
 
-**Platform:** Royal Fortune Slots · **First slot:** Dragon Run (`dragon-run`)
+**Platform:** Royal Fortune Slots · **First slot:** Synth Run (`synth-run`)
 **Owner:** Sarvagya Singh · personal learning project · not commercial, not organisational work
 **Status:** design agreed, nothing built · **Date:** 28 Aug 2026 · **Rev 3**
+
+> **2026-11-24 · Step 37 · The first slot was renamed** from **Dragon Run** (`dragon-run`) to
+> **Synth Run** (`synth-run`) — the name, the id, the folder, the packages, the routes and the
+> Lambda. This document now describes the system under the new name. Lines that record history
+> (the §13 and §14 rows of steps already built, and the "old words" notes) keep the old name,
+> because they say what happened under it. Why, and what moved: `docs/decisions.md`, step 37.
 
 This document is the authority on *how the system is shaped* — the repository, the
 services, the contracts between them, and the order things get built in.
@@ -83,11 +89,11 @@ This is really two projects that share a codebase: **a slot platform**, and **a 
 development system**. The slot is built first, by hand, so that the agent system in phase 2
 has a real codebase and a real architecture to work inside — rather than inventing one.
 
-### Phase 1 — Dragon Run, built solo
+### Phase 1 — Synth Run, built solo
 
 No agents. The owner and one assistant, one step per session, everything explained.
 
-- **Part 1 — the slot.** Dragon Run playable end to end: lobby, game screen, real server,
+- **Part 1 — the slot.** Synth Run playable end to end: lobby, game screen, real server,
   real maths, real spin, real win presentation, working bet ladder and wallet, and a real
   failure-and-recovery path. HTTP transport. All state in memory; the bankroll resets to its default whenever a new session
   starts. No database, no login, no persistence.
@@ -97,7 +103,7 @@ No agents. The owner and one assistant, one step per session, everything explain
 
 ### Phase 2 — slot #2, built by the eight-agent team
 
-A *new* slot — not a rebuild of Dragon Run — produced by the agent roster described in
+A *new* slot — not a rebuild of Synth Run — produced by the agent roster described in
 *Eight Agents, One Slot*, inside the same repository and the same architecture. RTP,
 volatility and the maths simulation enter here, because that is what the mathematician
 agent exists to do. The owner watches every agent action and every agent decision is
@@ -113,7 +119,7 @@ record. Nothing here is designed yet, deliberately.
 
 ```mermaid
 flowchart LR
-    P1A["Phase 1 · Part 1<br/>Dragon Run<br/>built by hand"]
+    P1A["Phase 1 · Part 1<br/>Synth Run<br/>built by hand"]
       --> P1B["Phase 1 · Part 2<br/>sockets, database,<br/>profile"]
       --> P2["Phase 2<br/>slot #2 by 8 agents<br/>+ RTP + AWS"]
       --> P3["Phase 3<br/>automation"]
@@ -203,7 +209,7 @@ royal-fortune-slots/
 │  └─ (ui-bar-classic, reels-classic … TIER 2, extracted at slot #2)
 │
 ├─ games/
-│  └─ dragon-run/                  ONE GAME = ONE FOLDER = one vertical slice
+│  └─ synth-run/                  ONE GAME = ONE FOLDER = one vertical slice
 │     ├─ manifest.json               what this slot IS — roles, grid, canvas, assets
 │     ├─ math/                       reelStrips · paylines · paytable · betLevels ·
 │     │                              symbols · config      ← the only place numbers live
@@ -244,7 +250,7 @@ one owner. Written as prefixes so it is checkable with `git diff --name-only`.
 
 > **Note for phase 2:** the `gate.sh` boundary check in *Eight Agents, One Slot* counts
 > distinct top-level folders in a diff. That does not work here, because a game is a
-> vertical slice and `games/dragon-run/` legitimately contains four different owners' work.
+> vertical slice and `games/synth-run/` legitimately contains four different owners' work.
 > The check must be rewritten as a **prefix → owner lookup**: a change is a violation when
 > it touches paths belonging to more than one owner. This is a better check anyway.
 
@@ -258,7 +264,7 @@ The engine is split by **how often each part is allowed to change**, not by what
 |---|---|---|---|
 | **1 — Kernel** | `client/src/core/`, `packages/contracts` | everything | additive only |
 | **2 — Capability packages** | `packages/reels-*`, `packages/ui-*`, `packages/feature-*` | only slots that use them | semver each |
-| **3 — Slot package** | `games/dragon-run/` | one slot | diverge freely |
+| **3 — Slot package** | `games/synth-run/` | one slot | diverge freely |
 
 **Dependencies point inward only: Tier 3 → Tier 2 → Tier 1, never back.**
 
@@ -270,7 +276,7 @@ Two things enforce this rather than one:
   `games/`. It exists because the message is clearer than a module-resolution error.
 
 **The litmus test:** any `if` inside the kernel that names a game or a feature is a bug.
-Search the kernel for `dragon`, and every hit is a defect.
+Search the kernel for `synth`, and every hit is a defect.
 
 **Tier 2 is empty in phase 1, deliberately.** One example is never enough to design an
 interface from. Capability packages get extracted at slot #2, when there are two real
@@ -287,8 +293,8 @@ folders — separating them later is a rewrite, separating them now is free.
 flowchart TB
     B["browser<br/>client/"]
     P["services/platform<br/>LONG-RUNNING<br/>session · wallet · rounds · catalog"]
-    S["games/dragon-run/service<br/>STATELESS<br/>rolls offsets · evaluates"]
-    M[/"games/dragon-run/math/*.json"/]
+    S["games/synth-run/service<br/>STATELESS<br/>rolls offsets · evaluates"]
+    M[/"games/synth-run/math/*.json"/]
 
     B -->|"HTTP (part 1) → WebSocket (part 2)"| P
     P -->|"request → response<br/>plain HTTP in dev,<br/>SigV4-signed HTTPS to a<br/>Function URL in AWS"| S
@@ -544,7 +550,7 @@ it on exit.
 
 Consequences, all intended:
 
-- `games/dragon-run/math/` is the single place any number is edited. There is no second
+- `games/synth-run/math/` is the single place any number is edited. There is no second
   copy in a `public/` folder to fall out of sync.
 - The client cannot spin without the server. That is correct — money is never decided in a
   browser.
@@ -792,7 +798,7 @@ enough that nobody stares at spinning reels wondering whether the game is broken
 
 A **reelset** is the five strips for one game mode. A **strip** belongs to one reel.
 `reelStrips.json` is keyed by set name — `{ "base": [ … ] }` — so a free-spins reelset later
-is a new key, not a new file format. Dragon Run has one reelset.
+is a new key, not a new file format. Synth Run has one reelset.
 
 All five strips are **30 symbols long** in v1. The code still uses `% n` **per reel**, so
 strips of different lengths work later without a rewrite — that is where volatility gets
@@ -1086,7 +1092,7 @@ value is how two things that must agree stop agreeing.
 services/platform/config/levels.json
 ```
 
-Not `games/dragon-run/math/`. At slot #2 a per-game copy would be an obvious bug, and a shared
+Not `games/synth-run/math/`. At slot #2 a per-game copy would be an obvious bug, and a shared
 one would need moving — cheaper to place it correctly while it does not exist yet. Owned by
 backend in the ownership map.
 
@@ -1426,7 +1432,7 @@ one exists.
 ```ts
 {
   schemaVersion: 1,
-  gameId: "dragon-run",
+  gameId: "synth-run",
   grid: { reels: 5, rows: 3 },
   reelset: { base: [ ["PIC3","PIC2", …], … ] },   // 5 strips
   paylines: [[1,1,1,1,1], [0,0,0,0,0], … ],       // 50
@@ -1521,13 +1527,13 @@ game package, and the kernel is not edited at all.
 
 ### 12.5 The manifest
 
-`games/dragon-run/manifest.json` declares **what the slot is**, not which files it uses:
+`games/synth-run/manifest.json` declares **what the slot is**, not which files it uses:
 
 ```json
 {
   "manifestVersion": 1,
-  "id": "dragon-run",
-  "name": "Dragon Run",
+  "id": "synth-run",
+  "name": "Synth Run",
   "grid":   { "reels": 5, "rows": 3 },
   "canvas": { "w": 1180, "h": 800 },
   "reel": "classic",
@@ -1679,7 +1685,7 @@ other by design, and each one is a bug without the other:
 
 | prefix | rule | why |
 |---|---|---|
-| **routes** — `/dragon-run`, `/anything` | **MUST** serve `index.html` (SPA fallback) | The router uses the History API, not hash routing, so a shared link or a hard refresh has to reach the app. §6.5, and "the URL is shareable" is step 05's whole acceptance test. |
+| **routes** — `/synth-run`, `/anything` | **MUST** serve `index.html` (SPA fallback) | The router uses the History API, not hash routing, so a shared link or a hard refresh has to reach the app. §6.5, and "the URL is shareable" is step 05's whole acceptance test. |
 | **`/games/**`** | **MUST NOT** fall back. A missing pack **must 404**. | The client distinguishes a real game from a typo by whether its manifest loads. Under a blanket fallback an unknown pack returns **200 + `index.html`**, and a request for a game that exists and one that does not become indistinguishable to a loader. |
 
 The second was measured on `vite preview`, which applies its fallback under `/games/` too: the
@@ -1710,6 +1716,7 @@ Begins only when the owner says part 1 is finished.
 | **34** | Compose in production's shape | The local stack mirrors production: `postgres:17` for Railway's managed Postgres; the slot service as its **packaged Lambda** (`pnpm deploy` at image build) behind `tools/lambda-local`, local only; one Dockerfile whose target-less build picks its stage from `RFS_SERVICE`. | From a fresh clone outside OneDrive, `docker compose up --build` serves the game with every gate firing inside the stack, and a plain `docker build` picks its image from `RFS_SERVICE` |
 | **35** | The platform signs its slot calls | A hand-written SigV4 signer (node:crypto, no dependency) for the platform's two calls to a slot service; ON only when both AWS keys are set (plus `AWS_REGION`), fail closed on one without the other, unsigned and unchanged otherwise. | The signer reproduces AWS's published SigV4 test vectors (a GET and a POST with a body), the body hashed is the body sent (measured on the wire), and with no credentials the step 34 stack is unchanged |
 | **36** | Dragon Run on AWS Lambda | The step-24 package, built in Docker, deployed as `rfs-dragon-run` (nodejs22.x, 256 MB, 3 s, no environment) in `ap-southeast-2` — the only region this Free-plan project allows Lambda in — behind a Function URL with `AWS_IAM` auth; an invoker IAM user with `lambda:InvokeFunctionUrl` and `lambda:InvokeFunction` on that function only. | An unsigned call to the Function URL is refused; the platform, running natively with the invoker's keys, plays a settled spin through it; a wrong secret, a wrong region and a missing permission are each refused by AWS |
+| **37** | Dragon Run becomes Synth Run | The full rename — display name "Synth Run", id `synth-run` (folder, packages, routes, asset scope, `SLOT_SERVICES` keys, scripts, Docker, tools, tests) — and a new Lambda `rfs-synth-run` replacing `rfs-dragon-run`. No art change (step 38); old rounds keep `dragon-run` as history. | `/synth-run` plays a settled spin natively, in Compose and against the new Lambda; the golden moves only where text moved, proved; the old function is gone |
 
 <a name="row34-note"></a>
 > **Row 34 was added by step 34** (2026-11-22), from the owner's brief, after the deployment rulings
@@ -1769,11 +1776,11 @@ Everything structural. The eight-agent roster maps onto this repository through 
 | The doc says | Why it does not fit | What replaces it |
 |---|---|---|
 | One repo per slot, top-level `math/ server/ client/` | Several games share one repo; a game is a vertical slice | The [ownership map](#ownership-map), prefixes not top-level folders |
-| `gate.sh` fails a diff spanning two top-level folders | `games/dragon-run/` legitimately holds four owners' work | A prefix → owner lookup; a violation is a diff touching more than one owner |
+| `gate.sh` fails a diff spanning two top-level folders | `games/synth-run/` legitimately holds four owners' work | A prefix → owner lookup; a violation is a diff touching more than one owner |
 | `math/math-spec.json` as the single maths contract | The maths is already six files plus a manifest | `math-spec.json` becomes the RTP/simulation contract; the six data files stay as they are |
 | The RTP gate blocks any ticket touching `math/` | There is no RTP target in phase 1 | The gate activates only for games whose `math-spec.json` declares `target_rtp` |
-| Its step 3 — test a role file against an existing game | There was no existing game | Dragon Run is now that game |
-| Its step 5 — a two-agent huddle finds a spec/engine mismatch | Same | Run it against Dragon Run's real maths |
+| Its step 3 — test a role file against an existing game | There was no existing game | Synth Run is now that game |
+| Its step 5 — a two-agent huddle finds a spec/engine mismatch | Same | Run it against Synth Run's real maths |
 
 ### 15.3 What phase 2 adds that phase 1 does not have
 
@@ -1823,7 +1830,7 @@ Everything below is deliberately absent, not forgotten. Each has a phase.
 ## 18. Quick reference
 
 ```
-Platform          Royal Fortune Slots        First slot   Dragon Run (dragon-run)
+Platform          Royal Fortune Slots        First slot   Synth Run (synth-run)
 Repo              one monorepo, pnpm workspaces
 Stack             TypeScript everywhere · Vite + Pixi.js client · Node services
 

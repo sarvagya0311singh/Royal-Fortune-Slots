@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
 
-  "note": "Keyed by REELSET name, not by reel (ARCHITECTURE §8.1). Dragon Run has one reelset, \"base\"; a free-spins reelset later is a new key, not a new file format. Each key holds five strips, one per reel, in reel order. A spin is five offsets — one per reel — and reads `rows` consecutive symbols from that reel's own strip with wraparound (§8.2).",
+  "note": "Keyed by REELSET name, not by reel (ARCHITECTURE §8.1). Synth Run has one reelset, \"base\"; a free-spins reelset later is a new key, not a new file format. Each key holds five strips, one per reel, in reel order. A spin is five offsets — one per reel — and reads `rows` consecutive symbols from that reel's own strip with wraparound (§8.2).",
 
   "allThirtyToday": "All five strips are 30 symbols long in v1, but that is a fact ABOUT this data and never a constant in code: §8.1 requires `% n` per reel so strips of different lengths work later without a rewrite, and that is where volatility gets tuned one reel at a time. The validator therefore checks each offset range against each strip's OWN length and does not check that the five lengths agree.",
 

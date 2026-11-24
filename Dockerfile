@@ -3,13 +3,13 @@
 #
 # Today: one BUILD stage installs the workspace from the lockfile and runs
 # `pnpm -r build` exactly as a developer does; three small stages start from it:
-#   slot      — Dragon Run's slot service AS ITS LAMBDA PACKAGE (step 34). The
+#   slot      — Synth Run's slot service AS ITS LAMBDA PACKAGE (step 34). The
 #               build runs `pnpm deploy` — validator on the repo's maths, the
 #               package, the validator again on the packaged copy, an invoke
 #               from a copy outside the repo — so BAD MATHS FAILS THE IMAGE
 #               BUILD, as it will fail a real deploy (a Lambda has no start, so
 #               there is no startup gate to refuse later). The container then
-#               serves `.lambda/dragon-run` through tools/lambda-local on :4100,
+#               serves `.lambda/synth-run` through tools/lambda-local on :4100,
 #               the stand-in for AWS's runtime. LOCAL ONLY: production runs this
 #               package on AWS Lambda, and this stage is never built on Railway.
 #               (Step 32's slot ran `node dist/index.js`, whose startup gate
@@ -34,7 +34,7 @@
 # this project removes wherever it finds it).
 #
 # WHY THE WHOLE REPOSITORY IS COPIED: the slot service's gate spawns
-# `tools/math-validate/index.ts` and reads `games/dragon-run/math/` by path; the
+# `tools/math-validate/index.ts` and reads `games/synth-run/math/` by path; the
 # platform reads its migrations from `src/storage/migrations/` and its table from
 # `config/levels.json`. Copying only `dist/` would break all four on purpose-built
 # images nobody has measured. Image size is not a goal in phase 1.
@@ -76,7 +76,7 @@ RUN pnpm deploy
 EXPOSE 4100
 # lambda-local's `listen(PORT)` names no host, so it accepts connections on
 # every interface — the platform container reaches it as http://slot:4100.
-CMD ["node", "--disable-warning=ExperimentalWarning", "--experimental-strip-types", "tools/lambda-local/index.ts", ".lambda/dragon-run"]
+CMD ["node", "--disable-warning=ExperimentalWarning", "--experimental-strip-types", "tools/lambda-local/index.ts", ".lambda/synth-run"]
 
 FROM build AS platform
 WORKDIR /repo/services/platform

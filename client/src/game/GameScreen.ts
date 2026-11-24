@@ -2570,7 +2570,7 @@ export class GameScreen implements Screen {
     // error. That was still an assertion about the pack — and step 12 added a
     // config fetch that can fail for four reasons, none of them the pack. A
     // game entered while the slot service is down would have read "Its asset
-    // pack was looked for at /games/dragon-run/assets/manifest.json" above a
+    // pack was looked for at /games/synth-run/assets/manifest.json" above a
     // sentence about the slot service, which is precisely the wrong-cause box
     // step 07 removed.
     //

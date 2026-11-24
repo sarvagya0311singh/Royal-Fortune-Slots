@@ -9,9 +9,9 @@ Read this before doing anything. It outranks convenience, speed and elegance.
 A **personal learning project** belonging to Sarvagya Singh. Not commercial, not organisational.
 
 Two things share this repository: a slot platform (**Royal Fortune Slots**, first slot
-**Dragon Run**) and, later, a multi-agent development system. Three phases:
+**Synth Run**) and, later, a multi-agent development system. Three phases:
 
-- **Phase 1 part 1 — where we are now.** Dragon Run built by hand, one step per session.
+- **Phase 1 part 1 — where we are now.** Synth Run built by hand, one step per session.
 - Phase 1 part 2 — sockets, database, profile.
 - Phase 2 — a second slot built by an eight-agent team, plus RTP and AWS.
 - Phase 3 — automation.

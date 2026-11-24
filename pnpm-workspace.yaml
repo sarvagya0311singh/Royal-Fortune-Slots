@@ -10,5 +10,5 @@ packages:
   # deploys the slot service per-game as a Lambda while the platform is deployed
   # once for the whole site. A deployable unit needs its own dependencies and its
   # own start script, so `games/*/service` is a package in its own right rather
-  # than a folder inside `@game/dragon-run`. Added at step 11.
+  # than a folder inside `@game/synth-run`. Added at step 11.
   - 'games/*/service'

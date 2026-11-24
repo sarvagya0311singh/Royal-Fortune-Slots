@@ -1,4 +1,4 @@
-// games/dragon-run/service/src/math.ts — the six JSON files, READ ONCE AT LOAD,
+// games/synth-run/service/src/math.ts — the six JSON files, READ ONCE AT LOAD,
 // projected into ARCHITECTURE §12.1's shape.
 //
 // ---------------------------------------------------------------------------
@@ -288,7 +288,7 @@ export const CEILING_SUMMARY =
 // evaluator cannot be looking at different maths.
 
 /**
- * The one symbol that substitutes (§8.3). `"WILD"` in Dragon Run.
+ * The one symbol that substitutes (§8.3). `"WILD"` in Synth Run.
  *
  * **Read from the data, never typed as a literal.** `@rfs/math-engine`'s
  * `evaluateSpin` takes `wild` as an argument precisely so that no shared module

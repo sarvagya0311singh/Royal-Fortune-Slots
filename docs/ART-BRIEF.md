@@ -1,5 +1,11 @@
 # Art brief — Royal Fortune Slots / Dragon Run
 
+> **2026-11-24 · Step 37 · The game is now Synth Run (`synth-run`).** The ids and paths below
+> were renamed (`games/synth-run/assets/`, `lobby.hero.synth-run`). The art they describe was
+> NOT: it is still Dragon Run's placeholder art — the hero image still reads "DRAGON RUN" in its
+> pixels — until step 38 replaces every asset. The title above names the art this brief
+> specifies today. Why: `docs/decisions.md`, step 37.
+
 For whoever draws the real art, whether that is you, someone you commission, or an image tool.
 
 Everything currently in the pack is a generated placeholder. This document is the specification
@@ -49,7 +55,7 @@ Real art should not carry the names.
 
 ## The complete list
 
-### Symbols — `games/dragon-run/assets/v1/symbols@2x.png`
+### Symbols — `games/synth-run/assets/v1/symbols@2x.png`
 
 | id | @1x | @2x | what it is |
 |---|---|---|---|
@@ -77,7 +83,7 @@ Real art should not carry the names.
 | `game.bg` → `game-bg.jpg` | 1180 × 800 | ×2 | full logical canvas |
 | `game.frame` → `frame.png` | 936 × 574 | ×2 | sits at (122,134); centre is transparent |
 | `jackpot.strip` → `jackpot-strip.png` | 936 × 44 | ×2 | reserved region at (122,80); not drawn in v1 |
-| `lobby.hero.dragon-run` → `hero.png` | 380 × 560 | ×2 | lobby key art for this game |
+| `lobby.hero.synth-run` → `hero.png` | 380 × 560 | ×2 | lobby key art for this game |
 
 ### Shell UI — `client/public/assets/v1/shell@2x.png`
 
@@ -178,7 +184,7 @@ stretching: draw it at full 200px width and it will be cut, never scaled.
 **`topbar.store`** — the gold pill only. The word STORE is drawn as text on top, so it can change
 without new art. `topbar.store.icon` is the separate bag glyph.
 
-**`lobby.hero.dragon-run`** — 380 × 560 key art for the lobby tile. It fits the lobby's middle
+**`lobby.hero.synth-run`** — 380 × 560 key art for the lobby tile. It fits the lobby's middle
 region exactly: 800 − 66 (top bar) − 86 (reserved bottom bar) = 648, less the badge above it and
 the gaps around it. It supersedes design brief §1.2's "230px wide column" — the same element, an
 early number the art overtook.

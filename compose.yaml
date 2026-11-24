@@ -80,7 +80,7 @@ services:
       # Healthy = it answered the config route THROUGH THE PACKAGE, which
       # lambda-local can only do after the function's init (the module load,
       # §9.3's ceiling, the maths) succeeded; a failed init answers 502.
-      test: ["CMD", "node", "-e", "fetch('http://localhost:4100/slot/dragon-run/config').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4100/slot/synth-run/config').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -91,7 +91,7 @@ services:
       target: platform
     environment:
       DATABASE_URL: postgres://rfs:${RFS_DB_PASSWORD:-rfs-local-only}@db:5432/rfs
-      SLOT_SERVICES: dragon-run=http://slot:4100
+      SLOT_SERVICES: synth-run=http://slot:4100
       ALLOWED_ORIGINS: http://localhost:8080
       LOG: boot,round,socket,wallet
     ports:

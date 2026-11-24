@@ -321,7 +321,7 @@ async function loadPack(
       //
       // Step 13 loaded ONE atlas and this line read `asset.atlas !== atlasKey`,
       // a test that skipped assets belonging to the other sheet. It was a BUG
-      // FIX: Dragon Run declares two atlases whose FRAME NAMES ARE IDENTICAL —
+      // FIX: Synth Run declares two atlases whose FRAME NAMES ARE IDENTICAL —
       // `symbols` and `symbols-blur` both contain `PIC1`, `WILD` and the rest,
       // because they are the same ten pictures sharp and blurred. Without that
       // test, every `symbol.blur.*` id looked its frame name up in whichever

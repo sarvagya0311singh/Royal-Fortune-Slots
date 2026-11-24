@@ -1,4 +1,4 @@
-// games/dragon-run/service/src/handler.ts — THE FUNCTION. §5.2's "the function
+// games/synth-run/service/src/handler.ts — THE FUNCTION. §5.2's "the function
 // IS the handler".
 //
 // ---------------------------------------------------------------------------
@@ -86,7 +86,7 @@ const ROUTES = [`GET ${CONFIG_PATH}`, `POST ${SPIN_PATH}`];
 /**
  * WHY THE GAME ID IS IN THE PATH OF A SERVICE THAT SERVES ONE GAME.
  *
- * §13 row 11 names `GET /slot/dragon-run/config`, and ARCHITECTURE wins — but
+ * §13 row 11 names `GET /slot/synth-run/config`, and ARCHITECTURE wins — but
  * it earns the redundancy twice over:
  *
  *   1. **The platform proxies this** (§5's `P → S`). If the platform exposes
@@ -95,13 +95,13 @@ const ROUTES = [`GET ${CONFIG_PATH}`, `POST ${SPIN_PATH}`];
  *      would make the platform strip a segment, and a proxy that rewrites paths
  *      is a proxy that can rewrite them wrongly.
  *   2. **A misrouted request fails loudly instead of serving the wrong game's
- *      maths.** `GET /slot/tiger-gold/config` sent to Dragon Run's service is a
+ *      maths.** `GET /slot/tiger-gold/config` sent to Synth Run's service is a
  *      deployment mistake, and the id in the path is the only thing that can
  *      catch it. Without the id there is no way to tell a misroute from a hit —
  *      which is the same failure shape as step 01's SPA-fallback trap, where a
  *      missing asset and a real one were indistinguishable to a loader.
  *
- * Step 14's neighbour is `POST /slot/dragon-run/spin`, same prefix, and both
+ * Step 14's neighbour is `POST /slot/synth-run/spin`, same prefix, and both
  * arguments hold for it unchanged — the platform proxies it without rewriting a
  * path, and a spin misrouted to the wrong game's service is answered rather than
  * silently rolled on the wrong maths. **That second one matters more for a spin

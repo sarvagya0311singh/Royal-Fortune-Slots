@@ -129,7 +129,7 @@ function roundPath(clientRoundId: string): string {
  * a parameter in both.
  *
  * The session arrives as a PROMISE, not a string, for the reason step 12
- * recorded: a hard refresh onto `/dragon-run` mounts the game screen before
+ * recorded: a hard refresh onto `/synth-run` mounts the game screen before
  * `POST /session/open` has answered, and a source that demanded a resolved id
  * would have to be constructed later than `main.ts` wants to construct it.
  * Awaiting it inside each call is the earliest legal moment and costs a

@@ -1,4 +1,4 @@
-// games/dragon-run/service/test/print-golden.ts — `pnpm golden`.
+// games/synth-run/service/test/print-golden.ts — `pnpm golden`.
 //
 // Today: computes both hashes now and prints them beside `golden.json`'s, with
 // the runtime. Later: the same; it is what phase 2's agents run to see whether

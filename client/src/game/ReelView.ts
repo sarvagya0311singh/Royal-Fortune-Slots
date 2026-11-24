@@ -649,7 +649,7 @@ export async function createReelView(
  * §6.4's rule is that nothing is loaded by PATH, which this obeys: the result is
  * a manifest id, looked up in the manifest, and a wrong one throws by name.
  *
- * It holds for all ten of Dragon Run's symbols (`PIC1`…`PIC4`, `A`, `K`, `Q`,
+ * It holds for all ten of Synth Run's symbols (`PIC1`…`PIC4`, `A`, `K`, `Q`,
  * `10`, `9`, `WILD`) and is checked for every one of them at construction rather
  * than trusted. The moment a game ships a symbol whose manifest id is not its
  * lowercased self, this throws with the id it looked for — which is the right

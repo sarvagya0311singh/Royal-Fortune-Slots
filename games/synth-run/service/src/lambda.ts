@@ -1,4 +1,4 @@
-// games/dragon-run/service/src/lambda.ts — THE LAMBDA ADAPTER (step 24).
+// games/synth-run/service/src/lambda.ts — THE LAMBDA ADAPTER (step 24).
 //
 // Today: `handler(event)` turns an AWS Lambda **Function URL** event (the
 // same "payload format 2.0" an API Gateway HTTP API sends) into the plain

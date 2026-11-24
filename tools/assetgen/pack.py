@@ -158,7 +158,7 @@ files['bar.bg']      = save_pair(scA['bar.bg'],     SHELL, 'bottombar-bg')
 files['game.bg']     = save_pair(scA['game.bg'],    GAME,  'game-bg', jpg=True)
 files['game.frame']  = save_pair(scA['game.frame'], GAME,  'frame')
 files['jackpot.strip'] = save_pair(scA['jackpot.strip'], GAME, 'jackpot-strip')
-files['lobby.hero.dragon-run'] = save_pair(scA['lobby.hero.dragon-run'], GAME, 'hero')
+files['lobby.hero.synth-run'] = save_pair(scA['lobby.hero.synth-run'], GAME, 'hero')
 
 # ---------------------------------------------------------------- licences
 # The OFL has to travel WITH the fonts, and client/public/assets/v1/fonts/ is

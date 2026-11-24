@@ -173,8 +173,8 @@ test('the boot line names the last four of the key id and NEVER the secret', () 
 // -- the request the proxies send -----------------------------------------------
 
 test('OFF: the fetch options are exactly what the two calls passed before step 35', () => {
-  assert.deepEqual(slotRequestInit('GET', 'http://slot:4100/slot/dragon-run/config', undefined, { on: false }), {});
-  assert.deepEqual(slotRequestInit('POST', 'http://slot:4100/slot/dragon-run/spin', '{"schemaVersion":1,"betLevel":2}', { on: false }), {
+  assert.deepEqual(slotRequestInit('GET', 'http://slot:4100/slot/synth-run/config', undefined, { on: false }), {});
+  assert.deepEqual(slotRequestInit('POST', 'http://slot:4100/slot/synth-run/spin', '{"schemaVersion":1,"betLevel":2}', { on: false }), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: '{"schemaVersion":1,"betLevel":2}',
@@ -185,7 +185,7 @@ test('ON: the body SENT is the body HASHED — one buffer, serialised once', () 
   const json = '{"schemaVersion":1,"betLevel":2}';
   const init = slotRequestInit(
     'POST',
-    'http://slot:4100/slot/dragon-run/spin',
+    'http://slot:4100/slot/synth-run/spin',
     json,
     { on: true, credentials: { accessKeyId: 'AKIDTEST', secretAccessKey: 's' }, region: 'eu-west-2' },
     new Date('2026-11-22T10:00:00Z'),
@@ -200,7 +200,7 @@ test('ON: the body SENT is the body HASHED — one buffer, serialised once', () 
 
 test('a URL with a query string is REFUSED, not signed by an untested rule', () => {
   assert.throws(
-    () => slotRequestInit('GET', 'http://slot:4100/slot/dragon-run/config?x=1', undefined, {
+    () => slotRequestInit('GET', 'http://slot:4100/slot/synth-run/config?x=1', undefined, {
       on: true,
       credentials: { accessKeyId: 'AKIDTEST', secretAccessKey: 's' },
       region: 'eu-west-2',

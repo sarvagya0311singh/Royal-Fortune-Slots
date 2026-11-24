@@ -1,8 +1,8 @@
 {
-  "name": "@game/dragon-run-service",
+  "name": "@game/synth-run-service",
   "version": "0.0.0",
   "private": true,
-  "description": "Dragon Run's own slot service (ARCHITECTURE §5.2) — stateless, Lambda-shaped. Step 11 adds GET /slot/dragon-run/config, which projects games/dragon-run/math/*.json into a SlotDefinition read ONCE at load. Step 14 adds POST /slot/dragon-run/spin — the RNG, the roller and §8.7’s dev-only forced offsets. Step 24 adds the golden test (test/) and the Lambda adapter (src/lambda.ts) that `pnpm deploy` packages.",
+  "description": "Synth Run's own slot service (ARCHITECTURE §5.2) — stateless, Lambda-shaped. Step 11 adds GET /slot/synth-run/config, which projects games/synth-run/math/*.json into a SlotDefinition read ONCE at load. Step 14 adds POST /slot/synth-run/spin — the RNG, the roller and §8.7’s dev-only forced offsets. Step 24 adds the golden test (test/) and the Lambda adapter (src/lambda.ts) that `pnpm deploy` packages.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -13,9 +13,9 @@
     "//typecheck": "The golden test, typechecked (step 24). Strip-types erases types without checking them; see tsconfig.test.json.",
     "typecheck": "tsc -p tsconfig.test.json",
     "//test": "THE GOLDEN TEST (step 24). It BUILDS FIRST, and builds this package's DEPENDENCIES too (`...`), because the test hashes dist/ — and @rfs/math-engine's own `test` only typechecks, so its dist/ can be stale. Without the build, editing the engine's source and running `pnpm test` would hash the OLD engine and report 'unchanged': the one way to make 'changing reel code moves the hash' silently false. ~270 ms for the 100,000 spins (×3 runs in the file), so it lives in `pnpm test` rather than a separate script.",
-    "test": "pnpm --filter @game/dragon-run-service... build && pnpm typecheck && node --disable-warning=ExperimentalWarning --experimental-strip-types --test test/*.test.ts",
+    "test": "pnpm --filter @game/synth-run-service... build && pnpm typecheck && node --disable-warning=ExperimentalWarning --experimental-strip-types --test test/*.test.ts",
     "//golden": "Prints the golden hashes NOW beside the recorded ones. Never writes golden.json — see test/print-golden.ts.",
-    "golden": "pnpm --filter @game/dragon-run-service... build && node --disable-warning=ExperimentalWarning --experimental-strip-types test/print-golden.ts"
+    "golden": "pnpm --filter @game/synth-run-service... build && node --disable-warning=ExperimentalWarning --experimental-strip-types test/print-golden.ts"
   },
   "//dependencies": "@rfs/math-engine ADDED AT STEP 14. It replaces nothing — it is the first time this service evaluates anything. Step 11 recorded that the config route 'does NOT evaluate anything ... this package does not depend on it', and POST /spin is the branch that changes that. The RNG deliberately did NOT go into that package: the client imports @rfs/math-engine (step 13), and node:crypto in a package Vite bundles is a browser build failure. It is a WORKSPACE edge — no third-party package enters the tree. @rfs/server-log ADDED in the logging pass after step 24: the server's logger (plain prefixed lines, LOG= channels). It replaces this package's bare console.* calls rather than sitting beside them. A WORKSPACE edge pointing inward (to packages/); no third-party code.",
   "dependencies": {

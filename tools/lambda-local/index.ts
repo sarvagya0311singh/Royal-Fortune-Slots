@@ -49,7 +49,7 @@ if (!existsSync(MANIFEST)) {
 }
 const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')) as { handler: string; gameId: string };
 
-// "dragon-run/service/dist/lambda.handler" → the file, and the export's name.
+// "synth-run/service/dist/lambda.handler" → the file, and the export's name.
 const dot = manifest.handler.lastIndexOf('.');
 const FILE = join(PACKAGE, `${manifest.handler.slice(0, dot)}.js`);
 const EXPORT = manifest.handler.slice(dot + 1);

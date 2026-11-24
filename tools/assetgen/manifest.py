@@ -28,7 +28,7 @@ SYM = [("PIC1","symbol.pic1"),("PIC2","symbol.pic2"),("PIC3","symbol.pic3"),("PI
        ("WILD","symbol.wild"),("A","symbol.a"),("K","symbol.k"),("Q","symbol.q"),
        ("10","symbol.10"),("9","symbol.9")]
 
-game = dict(manifestVersion=1, scope="dragon-run", basePath="assets/v1/",
+game = dict(manifestVersion=1, scope="synth-run", basePath="assets/v1/",
   atlases={"symbols":{"json":"symbols.json","json@2x":"symbols@2x.json"},
            "symbols-blur":{"json":"symbols-blur.json","json@2x":"symbols-blur@2x.json"}},
   assets=[])
@@ -44,7 +44,7 @@ game["assets"] += [
   A("game.bg","game-bg.jpg",1180,800,(0,0),note="full logical canvas"),
   A("game.frame","frame.png",936,574,(0,0),note="sits at (94,134); centre is transparent"),
   A("jackpot.strip","jackpot-strip.png",936,44,(0,0),note="reserved region at (94,80); not drawn in v1"),
-  A("lobby.hero.dragon-run","hero.png",380,560,(0,0),note="lobby key art for this game"),
+  A("lobby.hero.synth-run","hero.png",380,560,(0,0),note="lobby key art for this game"),
 ]
 
 SHELL_IDS = [

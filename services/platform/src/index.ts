@@ -278,7 +278,7 @@ const server = createServer((request, response) => {
   // THE PROXY ROUTE — `GET /slot/:gameId/config` (step 12).
   //
   // THE PATH IS THE SLOT SERVICE'S OWN, UNCHANGED. Step 11 built
-  // `GET /slot/dragon-run/config` partly on the argument that a matching path
+  // `GET /slot/synth-run/config` partly on the argument that a matching path
   // makes the proxy a pass-through with nothing to rewrite; this is that
   // argument being cashed. The alternative considered was `/games/:id/config`,
   // for consistency with `GET /games` above — defensible, and rejected for two

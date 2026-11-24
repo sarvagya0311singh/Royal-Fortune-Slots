@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// tools/math-validate — the checker for `games/dragon-run/math/`.
+// tools/math-validate — the checker for `games/synth-run/math/`.
 //
 // WHAT IT IS. A program that reads the six JSON files in a game's math folder
 // and refuses the ones that break a rule. It is run by `pnpm math:validate`.
@@ -78,7 +78,7 @@ const REPO = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
  * than one that crashes, so it is worth the sentence: `resolve` returns the
  * argument unchanged when it is already absolute.
  */
-const MATH_DIR = resolve(REPO, process.argv[2] ?? 'games/dragon-run/math');
+const MATH_DIR = resolve(REPO, process.argv[2] ?? 'games/synth-run/math');
 
 const SCHEMA_VERSION = 1;
 
@@ -268,7 +268,7 @@ if (isObj(symbolsFile)) {
       subs.length === 1,
       () =>
         `${subs.length} symbols are marked \`"substitutes": true\` (${subs.map((s) => s.id).join(', ') || 'none'}). ` +
-        `Dragon Run has exactly one substitute, WILD (design brief §2, listed unchanged in the ` +
+        `Synth Run has exactly one substitute, WILD (design brief §2, listed unchanged in the ` +
         `errata). More than one is a second wild nobody designed; none means §8.3's ` +
         `substitution has nothing to substitute.`,
     );
@@ -328,7 +328,7 @@ if (isObj(paylinesFile)) {
       'paylines.json',
       Array.isArray(raw) && raw.length === 50,
       () =>
-        `Found ${Array.isArray(raw) ? raw.length : 'no'} paylines; Dragon Run has FIFTY FIXED ` +
+        `Found ${Array.isArray(raw) ? raw.length : 'no'} paylines; Synth Run has FIFTY FIXED ` +
         `paylines (§8.4, Appendix A). The count is not cosmetic: it is one of the two numbers in ` +
         `§9.3's ceiling assertion (50 lines × 50 for PIC1 five-of-a-kind = a 2,500× cap), and ` +
         `every line is always staked, so changing it changes what a bet buys.`,
