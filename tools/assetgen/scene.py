@@ -73,7 +73,12 @@ def build():
     A = {}
     A['game.bg']  = backdrop(1180, 800, (0.5, 0.40), (120, 40, 190))
     A['lobby.bg'] = backdrop(1180, 800, (0.5, 0.10), (170, 32, 150))
-    A['game.frame'] = ornate_frame(936, 574)
+    # 988 x 626 since step 38 (was 936 x 574): the real frame has a 36px border
+    # and sits at (96, 96), with the 916 x 554 grid area unchanged inside it
+    # (client/src/core/layout.ts). This placeholder is used only when
+    # replace/game.frame.png is absent — but its SIZE is what pack.py checks a
+    # replacement against, so it must equal the real art's @1x size.
+    A['game.frame'] = ornate_frame(988, 626)
 
     for key, w, h, top, bot in [('topbar.bg', 1180, 66, (44,18,86), (18,8,40)),
                                 ('bar.bg',    1180, 78, (40,16,80), (14,6,32))]:
@@ -135,7 +140,7 @@ def build():
         over(img, bevel_ring(size, m, M(4)))
         return img
 
-    A['lobby.hero.synth-run'] = art_slot(380, 560, "DRAGON RUN", "PLACEHOLDER KEY ART")
+    A['lobby.hero.synth-run'] = art_slot(380, 560, "SYNTH RUN", "PLACEHOLDER KEY ART")
     # 348 x 270 (@2x 696 x 540), not the original 290 x 195. Step 03 measured
     # the lobby band and found mock.py's numbers did not close: a 32px left
     # margin against 108 on the right, gaps of 28 / 20 / 25, and 145px of dead
@@ -150,7 +155,7 @@ if __name__ == "__main__":
     for k, v in A.items(): print(k, v.size)
     sheet = Image.new("RGBA", (1180, 1360), (18,10,34,255))
     sheet.paste(A['game.bg'].resize((1180, 800), Image.LANCZOS), (0, 0))
-    fr = A['game.frame'].resize((936, 574), Image.LANCZOS); sheet.paste(fr, (122, 130), fr)
+    fr = A['game.frame'].resize((988, 626), Image.LANCZOS); sheet.paste(fr, (96, 96), fr)
     for i, k in enumerate(['topbar.bg', 'bar.bg']):
         im = A[k].resize((1180, A[k].size[1]//Z), Image.LANCZOS); sheet.paste(im, (0, 810 + i*90), im)
     js = A['jackpot.strip'].resize((936, 44), Image.LANCZOS); sheet.paste(js, (122, 990), js)

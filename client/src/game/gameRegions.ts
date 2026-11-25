@@ -81,7 +81,7 @@ function rectFromArt(
  *   game's own pack is deliberately not a parameter: every rectangle below now
  *   comes from `core/layout.ts`, and the one that does not — the win box — is
  *   shell art. The two packs are still both needed to AUDIT these regions
- *   (`game.frame` and `jackpot.strip` are the game's), and that is the caller's
+ *   (`game.frame` is the game's; so was `jackpot.strip` until step 38), and that is the caller's
  *   job: `GameScreen` passes both to `installStageOutlines`.
  *
  * THE `artId` COLUMN IS THE INTERESTING ONE. It is what `auditReservedSizes`
@@ -101,21 +101,23 @@ export function gameRegions(shell: Assets): ReservedRegion[] {
   // the game's bottom bar is 78 and the lobby's reserved band is 86.
   add('middle — 1180×656, the band between the bars', game.middle, null);
 
-  // RESERVED AND DRAWN BY NOTHING IN V1, and the only region on either screen
-  // whose art lives in a game's pack and is actually loaded — so this is the one
-  // line of the audit that has been checking nothing until now.
-  add('jackpotStrip — reserved, not drawn in v1', game.jackpotStrip, 'jackpot.strip');
+  // STEP 38: the jackpot strip's row ('jackpotStrip — reserved, not drawn in
+  // v1', 936 × 44 at (122, 80), audited against `jackpot.strip`) was here. The
+  // region was removed from core/layout.ts — there is no room above the new
+  // frame — so the game screen now declares TWENTY regions, not twenty-one.
 
-  // The frame's rectangle is §3's 936 × 574, declared in core/layout.ts. It is
+  // The frame's rectangle is 988 × 626 since step 38 (§3's 936 × 574 before),
+  // declared in core/layout.ts. It is
   // also checked by `assertReelFrameSize`, which THROWS — so this audit entry is
   // the warning-level twin of a fatal check and will never be the first thing to
   // fire. It is here anyway because the outline has to be drawn at a rectangle,
   // and a rectangle the audit skips is one nobody would notice going wrong.
   add('reelFrame', game.reelFrame, 'game.frame');
 
-  // Space: the frame inset by its 10px gold band. Everything below lives inside
-  // it, and `assertReelFrameSize` has already proved at boot that it does.
-  add('gridArea — frame inset by 10', game.gridArea, null);
+  // Space: the frame inset by its border (36px since step 38; 10 before).
+  // Everything below lives inside it, and `assertReelFrameSize` has already
+  // proved at boot that it does.
+  add(`gridArea — frame inset by ${String(game.framePadding)}`, game.gridArea, null);
 
   // THE FIFTEEN CELLS, from §3's column and row centres. Row-major, so cell 1
   // is reel 1's top symbol. Nothing is drawn in any of them — step 13 owns that

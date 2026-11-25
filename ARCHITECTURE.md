@@ -1717,6 +1717,7 @@ Begins only when the owner says part 1 is finished.
 | **35** | The platform signs its slot calls | A hand-written SigV4 signer (node:crypto, no dependency) for the platform's two calls to a slot service; ON only when both AWS keys are set (plus `AWS_REGION`), fail closed on one without the other, unsigned and unchanged otherwise. | The signer reproduces AWS's published SigV4 test vectors (a GET and a POST with a body), the body hashed is the body sent (measured on the wire), and with no credentials the step 34 stack is unchanged |
 | **36** | Dragon Run on AWS Lambda | The step-24 package, built in Docker, deployed as `rfs-dragon-run` (nodejs22.x, 256 MB, 3 s, no environment) in `ap-southeast-2` — the only region this Free-plan project allows Lambda in — behind a Function URL with `AWS_IAM` auth; an invoker IAM user with `lambda:InvokeFunctionUrl` and `lambda:InvokeFunction` on that function only. | An unsigned call to the Function URL is refused; the platform, running natively with the invoker's keys, plays a settled spin through it; a wrong secret, a wrong region and a missing permission are each refused by AWS |
 | **37** | Dragon Run becomes Synth Run | The full rename — display name "Synth Run", id `synth-run` (folder, packages, routes, asset scope, `SLOT_SERVICES` keys, scripts, Docker, tools, tests) — and a new Lambda `rfs-synth-run` replacing `rfs-dragon-run`. No art change (step 38); old rounds keep `dragon-run` as history. | `/synth-run` plays a settled spin natively, in Compose and against the new Lambda; the golden moves only where text moved, proved; the old function is gone |
+| **38** | Synth Run's art and the thicker reel frame | The owner's final game art (ten symbols, background, frame, hero) through `tools/assetgen/replace/`, with its source and licence in the manifest; `game.frame` 988 × 626 at (96, 96) with a 36px border and painted dividers, `FRAME_PADDING` 36, the grid area unchanged at 916 × 554 and 12px higher; the jackpot strip's region removed; the dragon art tooling deleted. | The generator reproduces the committed pack before the change (control) and changes only the replaced art after it; every atlas frame is its intended symbol; the boot refuses a stale frame size; the golden does not move |
 
 <a name="row34-note"></a>
 > **Row 34 was added by step 34** (2026-11-22), from the owner's brief, after the deployment rulings
@@ -1837,9 +1838,10 @@ Stack             TypeScript everywhere · Vite + Pixi.js client · Node service
 Canvas            1180 × 800 logical, scale-to-fit + letterbox
 Grid              3 rows × 5 reels
 Symbol cell       178 × 180, 6px gap    (art at 180×180 / 360×360 @2x)
-Reel frame        936 × 574 at (94, 134)
-Column centres x  194 · 378 · 562 · 746 · 930
-Row centres y     235 · 421 · 607
+Reel frame        988 × 626 at (96, 96), 36px border   (step 38; the brief said 936 × 574 at (94, 134))
+Grid area         916 × 554 at (132, 132)
+Column centres x  222 · 406 · 590 · 774 · 958         (frame centring; the brief said 194 · 378 · 562 · 746 · 930)
+Row centres y     223 · 409 · 595                     (step 38; the brief said 235 · 421 · 607)
 Top bar           1180 × 66 at (0, 0)        both screens, shared model + controller
 Bottom bar        1180 × 78 at (0, 722)      game only
 

@@ -5,16 +5,18 @@ SHELL=str(SHELL_DIR); GAME=str(GAME_DIR)
 GEN = "generated 2026-08-28 by assetgen/kit.py — placeholder, replace with final art"
 LIC = "placeholder-generated"
 
-# The ten Dragon Run symbols are NOT placeholders any more. They are drawn by
-# tools/assetgen/art/dragon_run_symbols.py and enter the pack through
-# tools/assetgen/replace/, so they need their own licence line — ART-BRIEF
-# rule 5 makes a wrong licence field a launch blocker, and "placeholder-
-# generated" is now wrong rather than merely empty. The blur entries are
-# derived from the same art by pack.py's motion_blur(), so they share it.
-SYM_LIC = "original work, part of this repository"
-SYM_GEN = ("drawn 2026-10-26 by tools/assetgen/art/dragon_run_symbols.py; Latin set in "
-           "Poppins-Bold and CJK in a subset of Noto Serif CJK TC, both SIL Open "
-           "Font License 1.1 — see tools/assetgen/fonts-src/OFL.txt")
+# STEP 38 — Synth Run's final art. The ten symbols, game.bg, game.frame and the
+# lobby hero are the owner's supplied files, entering the pack through
+# tools/assetgen/replace/ (only the @2x files; pack.py derives @1x and the blur
+# variants). Every one of them — and each blur entry, derived from the same art
+# by pack.py's motion_blur() — carries the owner's source and licence wording
+# below (ART-BRIEF rule 5: no empty or wrong licence field). Before step 38 the
+# symbols were Dragon Run's, drawn by tools/assetgen/art/ (deleted; git history
+# keeps it).
+ART_LIC = ("AI-generated for this personal, non-commercial project; used under OpenAI's "
+           "Terms of Use")
+ART_SRC = ("generated with ChatGPT image generation (OpenAI) from prompts written with "
+           "Claude; final files supplied by the owner, 2026-11-24")
 
 def A(id, path, w, h, anchor=(0.5,0.5), atlas=None, frame=None, note="",
       licence=LIC, source=GEN):
@@ -35,16 +37,21 @@ game = dict(manifestVersion=1, scope="synth-run", basePath="assets/v1/",
 for fr, id in SYM:
     game["assets"].append(A(id, None, 180, 180, atlas="symbols", frame=fr,
         note="drawn on a 180x180 square; renderer centres it into the 178x180 cell",
-        licence=SYM_LIC, source=SYM_GEN))
+        licence=ART_LIC, source=ART_SRC))
 for fr, id in SYM:
     game["assets"].append(A(id.replace("symbol.","symbol.blur."), None, 180, 180,
         atlas="symbols-blur", frame=fr, note="pre-rendered vertical motion blur, used while reels spin",
-        licence=SYM_LIC, source=SYM_GEN))
+        licence=ART_LIC, source=ART_SRC))
 game["assets"] += [
-  A("game.bg","game-bg.jpg",1180,800,(0,0),note="full logical canvas"),
-  A("game.frame","frame.png",936,574,(0,0),note="sits at (94,134); centre is transparent"),
-  A("jackpot.strip","jackpot-strip.png",936,44,(0,0),note="reserved region at (94,80); not drawn in v1"),
-  A("lobby.hero.synth-run","hero.png",380,560,(0,0),note="lobby key art for this game"),
+  A("game.bg","game-bg.jpg",1180,800,(0,0),note="full logical canvas",
+    licence=ART_LIC, source=ART_SRC),
+  A("game.frame","frame.png",988,626,(0,0),
+    note="sits at (96,96); 36px border; centre is transparent; the column dividers are painted in",
+    licence=ART_LIC, source=ART_SRC),
+  A("jackpot.strip","jackpot-strip.png",936,44,(0,0),
+    note="placeholder, UNUSED: no place on screen since step 38 (no room above the frame)"),
+  A("lobby.hero.synth-run","hero.png",380,560,(0,0),note="lobby key art for this game",
+    licence=ART_LIC, source=ART_SRC),
 ]
 
 SHELL_IDS = [

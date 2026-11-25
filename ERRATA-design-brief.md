@@ -573,6 +573,28 @@ step 37, has the detail.
 
 ---
 
+### §3 and the symbol theme · Synth Run's frame and art — 2026-11-25, step 38
+
+**Brief:** §3 gives the reel frame as 936 × 574 at (94, 134) — this errata's "§3 · The reel frame
+is CENTRED" (above) moved its x to 122 — with "frame padding 10", the grid area 916 × 554, the row
+centres 235 / 421 / 607, and a jackpot strip 936 × 44 above the frame. Its symbols are a themed
+picture set plus card ranks.
+
+**Now:** the reel frame is **988 × 626 at (96, 96)** with a **36px border** and the column dividers
+painted into the art. The grid area is **unchanged at 916 × 554** and moves to **(132, 132)**, so
+the column centres stay **222 / 406 / 590 / 774 / 958** and the row centres become
+**223 / 409 / 595** (each 12px up). The **jackpot strip has no place on screen**: there is no room
+above the new frame, and its reserved region is gone (a debt). The symbols are Synth Run's neon
+synthwave set — a cyber cat, a chrome robot head, a neon sports car, a cassette tape, a golden
+lightning-bolt wild, and five cut gems for the low symbols (`docs/ART-BRIEF.md`). Symbol ids, pays
+and maths are unchanged.
+
+**Why:** the owner's final art (step 38) — its frame is drawn at that size with that border, and
+the layout follows the art, guarded by `assertReelFrameSize` and `GRID_CLOSES` in
+`client/src/core/layout.ts`. `docs/decisions.md`, step 38.
+
+---
+
 ### Nothing below has changed
 
 Recorded so it is clear these were checked, not overlooked.

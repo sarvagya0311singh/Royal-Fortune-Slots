@@ -140,11 +140,13 @@ function assertGameBarHeight(assets: Assets): void {
 }
 
 /**
- * Re-do "the grid area is the reel frame inset by 10" against the manifest.
- * Step 07, and the third instance of BAND_TOP's pattern.
+ * Re-do "the grid area is the reel frame inset by its padding" against the
+ * manifest (36px since step 38; 10 before). Step 07, and the third instance of
+ * BAND_TOP's pattern. Step 38 broke it on purpose — the new 988 × 626 manifest
+ * against the old 936 × 574 REEL_FRAME — and the boot refused, as designed.
  *
- * `core/layout.ts` writes the frame as 936 × 574 — design brief §3's own
- * number, a REGION size in step 03's sense — and DERIVES the grid area from it
+ * `core/layout.ts` writes the frame as 988 × 626 (936 × 574 — design brief §3's
+ * own number — until step 38), a REGION size in step 03's sense, and DERIVES the grid area from it
  * by insetting `FRAME_PADDING`. What it cannot do is check that number against
  * the art, because the art is in the manifest and layout.ts must stay
  * synchronous. So the check is here, and it is the same shape as BAND_TOP's.
@@ -152,7 +154,7 @@ function assertGameBarHeight(assets: Assets): void {
  * THE FAILURE IT EXISTS FOR, and nothing else catches it: an artist redraws
  * `frame.png` 8px taller. The manifest is the only file that changes, no code
  * is touched and no build runs — and the grid area stays exactly where it was,
- * so the bottom row of symbols sits 8px up on the gold band with everything
+ * so the bottom row of symbols sits 8px up on the frame's border with everything
  * still "working". `GRID_CLOSES` in layout.ts cannot see it: that checks the
  * grid against the grid area, and both of those are unchanged.
  * `auditReservedSizes` cannot see it either — it reports the frame REGION as
@@ -180,7 +182,7 @@ export function assertReelFrameSize(assets: Assets): void {
         `  and core/layout.ts has it as ${String(game.gridArea.width)}×` +
         `${String(game.gridArea.height)}. ALL FIFTEEN SYMBOL CELLS are positioned\n` +
         '  from the grid area, so every one of them has moved relative to the ' +
-        'gold band.\n' +
+        "frame's border.\n" +
         '  The frame art changed size. Update REEL_FRAME to the second number ' +
         "— GRID_CLOSES\n  will then say whether §3's column and row centres " +
         'still derive.',
@@ -212,7 +214,7 @@ export function assertReelFrameSize(assets: Assets): void {
  * Step 04 wrote it against a single `Assets` because the only screen with
  * reserved regions had a single manifest. The game screen has TWO — the shell's
  * furniture (`bar.bg`, `overlay.winFrame`) and the game's own art
- * (`game.frame`, `jackpot.strip`) — and with one parameter, whichever pack was
+ * (`game.frame`; and `jackpot.strip`, until step 38 removed its region) — and with one parameter, whichever pack was
  * not passed had its regions silently skipped. Skipped reads exactly like
  * "agrees" in the output, so half the check would have quietly done nothing.
  *

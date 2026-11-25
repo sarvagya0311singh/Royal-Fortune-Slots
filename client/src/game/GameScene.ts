@@ -44,8 +44,10 @@
 //
 // NOTHING AN ARTIST WILL DRAW IS A `Graphics` CALL (CLAUDE.md), and this file
 // contains no `Graphics` at all. The reel frame in particular is a SPRITE:
-// `frame.png` exists, it is 936 × 574 with a transparent centre and a 10px gold
-// band, and drawing a rectangle outline instead would have been faster to write
+// `frame.png` exists, it is 988 × 626 since step 38 (936 × 574 before) with a
+// transparent centre, a 36px border and the column dividers PAINTED IN — the
+// dividers are art too, and no code here draws them — and drawing a rectangle
+// outline instead would have been faster to write
 // and would have had to be deleted when the art arrived. "Reel frame outline"
 // in the build order describes what is visible, not how it is made.
 //
@@ -53,8 +55,8 @@
 // is drawn at the size the manifest gives it, because the density is declared
 // on the TEXTURE SOURCE instead of corrected on each sprite — see
 // `ui/pixiAssets.ts`'s `frameTexture`, where `data: { resolution }` is what makes
-// everything downstream logical pixels. A @2x asset is 1872 source pixels wide
-// and occupies 936 logical ones, exactly as `ui/domAssets.ts` paints a @2x
+// everything downstream logical pixels. A @2x asset is 1976 source pixels wide
+// and occupies 988 logical ones (the frame since step 38), exactly as `ui/domAssets.ts` paints a @2x
 // sheet with a halved `backgroundSize`: two source pixels per logical pixel is
 // what "sharp" means, and it is not a size change. Note what you will not find
 // below: no `sprite.width = …`, and no scale factor to get an asset to fit.

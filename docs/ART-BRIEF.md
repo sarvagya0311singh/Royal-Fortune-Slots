@@ -1,5 +1,13 @@
-# Art brief — Royal Fortune Slots / Dragon Run
+# Art brief — Royal Fortune Slots / Synth Run
 
+> **2026-11-25 · Step 38 · Synth Run's final art is in.** The ten symbols, `game.bg`,
+> `game.frame` and `lobby.hero.synth-run` are the owner's files — generated with ChatGPT image
+> generation (OpenAI) from prompts written with Claude — entering through
+> `tools/assetgen/replace/`. The frame grew to **988 × 626 at (96, 96)** with a **36px border** and
+> the column dividers painted in. The jackpot strip has **no place on screen** any more. The shell
+> (bars, buttons, pills, lobby) is still the generated placeholder. Why, and the measurements:
+> `docs/decisions.md` and `docs/steps/38-synth-run-art.md`.
+>
 > **2026-11-24 · Step 37 · The game is now Synth Run (`synth-run`).** The ids and paths below
 > were renamed (`games/synth-run/assets/`, `lobby.hero.synth-run`). The art they describe was
 > NOT: it is still Dragon Run's placeholder art — the hero image still reads "DRAGON RUN" in its
@@ -8,9 +16,9 @@
 
 For whoever draws the real art, whether that is you, someone you commission, or an image tool.
 
-Everything currently in the pack is a generated placeholder. This document is the specification
-those placeholders are standing in for: **every file, its exact size, and what it depicts.**
-Match the sizes and the game needs no code changes at all.
+The GAME's art is final (step 38); the SHELL's is still a generated placeholder. This document is
+the specification for both: **every file, its exact size, and what it depicts.** Match the sizes
+and the game needs no code changes at all.
 
 ---
 
@@ -37,19 +45,23 @@ Match the sizes and the game needs no code changes at all.
    cannot establish a licence, do not add the file. An empty licence field is a launch blocker,
    and in phase 2 QA is expected to fail the build on one.
 
-## Style the placeholders are aiming at
+## Style — Synth Run is neon synthwave (step 38)
 
-Deep purple and violet grounds, polished gold metal for every frame and rim, magenta and cyan as
-accents, a soft specular highlight across the top of anything raised, and a darker shade along the
-bottom. Symbols are jewel-like plates with gold bevelled edges. Nothing is flat.
+A night city of neon towers on a mirrored, gridded floor under a striped retro sun; hot magenta
+and electric cyan neon for every edge, with violet and purple grounds. The reel frame is a double
+neon outline (magenta outside, cyan inside) with metal corner brackets. The high symbols are 1980s
+objects drawn as glossy stickers with soft neon rims; the low symbols are cut gems, each its own
+shape and colour, so a reel can be read by shape alone. No symbol carries text.
 
-You are not obliged to keep any of it. Only the sizes are load-bearing.
+The SHELL (bars, buttons, pills, the lobby) is still the placeholder style — deep purple and
+violet, polished gold rims, a soft specular highlight across anything raised — until its own art
+pass. Only the sizes are load-bearing.
 
-## One thing to remove
+## The symbols carry no names
 
-Every placeholder symbol has its **name printed on it** — `PIC1`, `WILD`, `10`. That is a
-debugging aid, so the reels can be read by eye and checked against `reelStrips.json` by hand.
-Real art should not carry the names.
+The Dragon Run placeholders printed each symbol's name on it (`PIC1`, `WILD`, `10`) as a
+debugging aid. The step-38 art does not, as this section always asked; read the reels against
+`reelStrips.json` by the descriptions in the table below.
 
 ---
 
@@ -59,16 +71,21 @@ Real art should not carry the names.
 
 | id | @1x | @2x | what it is |
 |---|---|---|---|
-| `symbol.pic1` | 180 × 180 | 360 × 360 | drawn on a 180x180 square; renderer centres it into the 178x180 cell |
-| `symbol.pic2` | 180 × 180 | 360 × 360 | drawn on a 180x180 square; renderer centres it into the 178x180 cell |
-| `symbol.pic3` | 180 × 180 | 360 × 360 | drawn on a 180x180 square; renderer centres it into the 178x180 cell |
-| `symbol.pic4` | 180 × 180 | 360 × 360 | drawn on a 180x180 square; renderer centres it into the 178x180 cell |
-| `symbol.wild` | 180 × 180 | 360 × 360 | drawn on a 180x180 square; renderer centres it into the 178x180 cell |
-| `symbol.a` | 180 × 180 | 360 × 360 | drawn on a 180x180 square; renderer centres it into the 178x180 cell |
-| `symbol.k` | 180 × 180 | 360 × 360 | drawn on a 180x180 square; renderer centres it into the 178x180 cell |
-| `symbol.q` | 180 × 180 | 360 × 360 | drawn on a 180x180 square; renderer centres it into the 178x180 cell |
-| `symbol.10` | 180 × 180 | 360 × 360 | drawn on a 180x180 square; renderer centres it into the 178x180 cell |
-| `symbol.9` | 180 × 180 | 360 × 360 | drawn on a 180x180 square; renderer centres it into the 178x180 cell |
+Every symbol is drawn on a 180 × 180 square (360 × 360 at @2x) and the renderer centres it into the
+178 × 180 cell. The ids, pays and maths are unchanged by the step-38 art; only the pictures are new.
+
+| id | @1x | @2x | what it is (step 38) |
+|---|---|---|---|
+| `symbol.pic1` | 180 × 180 | 360 × 360 | a cyber cat — a cat's face in neon visor goggles |
+| `symbol.pic2` | 180 × 180 | 360 × 360 | a chrome robot head with a glowing visor and headphones |
+| `symbol.pic3` | 180 × 180 | 360 × 360 | a neon sports car |
+| `symbol.pic4` | 180 × 180 | 360 × 360 | a cassette tape |
+| `symbol.wild` | 180 × 180 | 360 × 360 | a golden lightning bolt on a neon hexagon badge — **no text** |
+| `symbol.a` | 180 × 180 | 360 × 360 | a cyan triangle gem |
+| `symbol.k` | 180 × 180 | 360 × 360 | a magenta hexagon gem |
+| `symbol.q` | 180 × 180 | 360 × 360 | a purple diamond gem |
+| `symbol.10` | 180 × 180 | 360 × 360 | an amber orb |
+| `symbol.9` | 180 × 180 | 360 × 360 | a lime-green square gem |
 
 ### Motion-blur variants — `symbols-blur@2x.png`
 
@@ -80,10 +97,10 @@ Real art should not carry the names.
 
 | id | @1x | @2x | what it is |
 |---|---|---|---|
-| `game.bg` → `game-bg.jpg` | 1180 × 800 | ×2 | full logical canvas |
-| `game.frame` → `frame.png` | 936 × 574 | ×2 | sits at (122,134); centre is transparent |
-| `jackpot.strip` → `jackpot-strip.png` | 936 × 44 | ×2 | reserved region at (122,80); not drawn in v1 |
-| `lobby.hero.synth-run` → `hero.png` | 380 × 560 | ×2 | lobby key art for this game |
+| `game.bg` → `game-bg.jpg` | 1180 × 800 | ×2 | full logical canvas — the neon city, mirrored grid floor and retro sun |
+| `game.frame` → `frame.png` | **988 × 626** | ×2 | sits at **(96,96)**; a **36px** border; centre transparent; the four column dividers are **painted in** (step 38; was 936 × 574 at (122,134)) |
+| `jackpot.strip` → `jackpot-strip.png` | 936 × 44 | ×2 | placeholder, **UNUSED — no place on screen since step 38** |
+| `lobby.hero.synth-run` → `hero.png` | 380 × 560 | ×2 | lobby key art for this game — in the pack, but the lobby's hero column is empty by the owner's step-04 ruling, so it is not shown |
 
 ### Shell UI — `client/public/assets/v1/shell@2x.png`
 
@@ -151,11 +168,19 @@ you do it rather than after.
 
 ## Notes on particular assets
 
-**`game.frame`** — the gold band is 10px at @1x. That is not a style choice: the frame is
+**`game.frame`** — SINCE STEP 38: **988 × 626 at (96,96), a 36px border**, and the grid area
+inside it at (132,132) is unchanged at 916 × 554. It is centred on the stage (96 + 988 + 96 =
+1180) and fills the height between the bars exactly (96 + 626 = 722). **The four dividers are
+painted into the art**, not drawn by code; step 38 measured their centres within 2.5px (@2x) of
+the column gaps, and no divider pixel touches a symbol's opaque pixels. Redrawing the frame means
+keeping the border at 36px (72 at @2x) and the dividers on the gaps — `client/src/core/layout.ts`
+checks the size at boot and refuses a mismatch.
+
+Before step 38: the gold band is 10px at @1x. That is not a style choice: the frame is
 936 × 574 at (122,134) with 10px of padding before the grid area at (132,144). A thicker band
 overlaps the outer column of symbols.
 
-The SIZE is design brief §3's; the **x is the errata's** — §3 says 94, which left 94 on the left
+The SIZE was design brief §3's; the **x is the errata's** — §3 says 94, which left 94 on the left
 and 150 on the right and put the middle reel column 28px left of the win box below it. See
 `ERRATA-design-brief.md`, "§3 · The reel frame is CENTRED".
 
@@ -195,9 +220,18 @@ now void (`ERRATA-design-brief.md`). 32 is what the lobby actually uses, measure
 against the mock, and it is what makes the band close: hero at x 32, tile grid's right edge at
 1148, which is 1180 − 32.
 
-**`jackpot.strip`** — 936 × 44 at (122,80) — it shares the reel frame's x, so it moved with it
-when the frame was centred. Reserved space, not drawn in v1. It exists now so that
-adding the jackpot meter later moves nothing on screen.
+**`jackpot.strip`** — **UNPLACED SINCE STEP 38.** The step-38 frame starts 30px below the top bar,
+so there is no room for a 44px strip above it; its reserved region was removed from the layout
+and "the jackpot strip has no place on screen" is a debt. The 936 × 44 placeholder stays in the
+pack, unused. (Before step 38: 936 × 44 at (122,80) — it shares the reel frame's x, so it moved
+with it when the frame was centred. Reserved space, not drawn in v1. It existed so that adding the
+jackpot meter later would move nothing on screen.)
+
+**Licence of the step-38 art** — every one of the ten symbols, their blur variants, `game.bg`,
+`game.frame` and the hero carries, in the manifest: source *"generated with ChatGPT image
+generation (OpenAI) from prompts written with Claude; final files supplied by the owner,
+2026-11-24"*, licence *"AI-generated for this personal, non-commercial project; used under
+OpenAI's Terms of Use"*. Only the owner's @2x files enter the pipeline (rule 1).
 
 **Motion blur** — the ten `symbol.blur.*` frames are pre-rendered, not a runtime filter. Running a
 blur filter on five containers every frame is expensive; swapping to a blurred texture costs

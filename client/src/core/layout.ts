@@ -343,7 +343,7 @@ export const lobby = {
 // already drew this line for the lobby — "these are REGION sizes … not art
 // sizes, which is why they can live here without contradicting step 02's
 // positions-only decision" (HERO_REGION, TILE_REGION) — and §3's rectangles are
-// the same kind of thing. So REEL_FRAME, JACKPOT_STRIP_SIZE, CELL and the grid
+// the same kind of thing. So REEL_FRAME, CELL and the grid (and, until step 38, JACKPOT_STRIP_SIZE)
 // area carry sizes, every one of them design brief §3's own number.
 //
 // THE PRICE OF THAT IS THAT THEY MUST BE CHECKED, and they are, in two places:
@@ -374,6 +374,21 @@ export const lobby = {
 const GAME_BOTTOM_BAR_HEIGHT = 78;
 
 /**
+ * The reel frame: 988 × 626 at (96, 96) — STEP 38, the real Synth Run frame.
+ *
+ * STEP 38: THE FRAME GREW AND THE GRID DID NOT. The owner's frame art is
+ * 988 × 626 (@1x) with a 36px border and the column dividers painted in. The
+ * grid area inside it is UNCHANGED at 916 × 554: 988 − 2 × 36 = 916 and
+ * 626 − 2 × 36 = 554. It is centred on the stage across (1180 − 988) / 2 = 96,
+ * and sits 30px below the 66px top bar, ending at 96 + 626 = 722 — exactly the
+ * top of the 78px bottom bar. Through derivation alone the grid area moves from
+ * (132, 144) to (132, 132): the columns stay put, every row moves up 12px.
+ * `ERRATA-design-brief.md` carries the supersession of §3's frame size and
+ * position. (The jackpot strip that sat above the old frame has no room above
+ * this one, and its reserved region is gone — see JACKPOT below.)
+ *
+ * What follows is the step-07 / centring record, kept as it was written:
+ *
  * The reel frame: 936 × 574 at (122, 134).
  *
  * X 94 -> 122, AND THIS IS THE ONE NUMBER IN THIS FILE THAT DOES NOT MATCH THE
@@ -407,35 +422,26 @@ const GAME_BOTTOM_BAR_HEIGHT = 78;
  * console output of that tautology passing while the manifest was deliberately
  * wrong.
  */
-const REEL_FRAME = { x: 122, y: 134, width: 936, height: 574 } as const;
+const REEL_FRAME = { x: 96, y: 96, width: 988, height: 626 } as const;
+
+// JACKPOT — REMOVED AT STEP 38 (the owner's ruling 6). Until step 37 this file
+// held `JACKPOT_STRIP_SIZE` (936 × 44, design brief §3) and `MIDDLE_PADDING_V`
+// (14, §3's middle-row vertical padding, which existed only to put the strip's
+// top edge at 66 + 14 = 80), and `game.jackpotStrip` reserved 936 × 44 at
+// (122, 80) above the frame. The step-38 frame starts at y 96 — 30px below the
+// top bar — so there is no room for a 44px strip above it. The region, its two
+// constants and its audit row are gone; the `jackpot.strip` placeholder asset
+// stays in the pack, unused, and "the jackpot strip has no place on screen" is
+// a debt (docs/decisions.md, step 38).
 
 /**
- * The reserved jackpot strip: 936 × 44 at (122, 80). Design brief §3 gives the
- * size; its x is the frame's, so it moved with it (§3 said 94 — see REEL_FRAME).
- */
-const JACKPOT_STRIP_SIZE = { width: 936, height: 44 } as const;
-
-/**
- * The middle region's VERTICAL padding — design brief §3, the middle row:
- * "1180 × 656 (0, 66), padding 14 vertical / 16 horizontal".
+ * The band between the reel frame's outer edge and the grid area — 36 SINCE
+ * STEP 38: the real frame's border is 36px at @1x (72 at @2x), and 36 is what
+ * keeps the grid area at §3's 916 × 554 inside a 988 × 626 frame. It was §3's
+ * "Grid area (frame padding 10)" until then; the errata carries the change.
  *
- * Only the vertical half is here, and its absent twin is the point. The 14
- * derives something real: the jackpot strip's top edge is 66 + 14 = 80, which
- * is §3's own number for it. The 16 derives nothing — the reel frame sits at
- * x 122, not 16 — and it is the SAME 16 step 03 found to be wrong for the lobby
- * (which uses a 32px gutter, measured at step 03). It is now formally VOID in
- * `ERRATA-design-brief.md` rather than merely unused here.
- *
- * DELIBERATELY NOT `TOP_BAR_GAP`, which is also 14, for the reason BADGE_GAP is
- * not BAND_GAP: this is padding INSIDE a region, that one is the gap BETWEEN
- * two components. Two different measurements that agree today. Unify them and
- * the next person to change one silently moves the other.
- */
-const MIDDLE_PADDING_V = 14;
-
-/**
- * The gold band between the reel frame's outer edge and the grid area — design
- * brief §3, "Grid area (frame padding 10)".
+ * (Step 07's wording, kept:) The gold band between the reel frame's outer edge
+ * and the grid area — design brief §3, "Grid area (frame padding 10)".
  *
  * It is a LAYOUT number and not an art size: it is how far inside the frame the
  * first cell starts. The grid area IS derived from it here — REEL_FRAME inset by
@@ -447,9 +453,9 @@ const MIDDLE_PADDING_V = 14;
  * third instance of the pattern BAND_TOP established and GAME_BOTTOM_BAR_HEIGHT
  * repeated. It is the check that catches an artist redrawing `game.frame`: a
  * frame 8px taller leaves the grid area where it is, and all fifteen symbol
- * cells end up sitting wrong against the gold band with nothing else noticing.
+ * cells end up sitting wrong against the frame's border with nothing else noticing.
  */
-const FRAME_PADDING = 10;
+const FRAME_PADDING = 36;
 
 /**
  * The symbol cell and the space between cells — design brief §3,
@@ -468,9 +474,13 @@ const CELL = { width: 178, height: 180 } as const;
 const CELL_GAP = 6;
 
 /**
- * The grid area — 916 × 554 at (132, 144). Design brief §3 gives the SIZE
- * ("Grid area (frame padding 10) 916 × 554"); its origin was (104, 144) there
- * and followed the frame to (132, 144).
+ * The grid area — 916 × 554 at (132, 132) SINCE STEP 38: 96 + 36 = 132 in both
+ * axes, 988 − 72 = 916, 626 − 72 = 554. The SIZE is §3's and did not move; the
+ * origin moved up 12px with the new frame and its 36px border.
+ *
+ * (Before step 38:) The grid area — 916 × 554 at (132, 144). Design brief §3
+ * gives the SIZE ("Grid area (frame padding 10) 916 × 554"); its origin was
+ * (104, 144) there and followed the frame to (132, 144).
  *
  * NOTHING HERE IS WRITTEN. It is the reel frame inset by the padding, in all
  * four numbers: 122 + 10 = 132, 134 + 10 = 144, 936 − 20 = 916, 574 − 20 = 554.
@@ -497,7 +507,7 @@ const GRID_AREA = {
  *   5 cells + 4 gaps = 5×178 + 4×6 = 914, in a 916 grid area  -> 2px slack
  *   3 rows  + 2 gaps = 3×180 + 2×6 = 552, in a 554 grid area  -> 2px slack
  *   centred: first column centre = 132 + 1 + 89  = 222
- *            first row centre    = 144 + 1 + 90  = 235
+ *            first row centre    = 132 + 1 + 90  = 223   (235 before step 38)
  *
  * If a cell size, a gap, the frame padding or the grid area ever changes so
  * that the centres move, the page fails immediately with the arithmetic in the
@@ -570,10 +580,12 @@ const GRID_CLOSES = (() => {
   // THE ONLY PLACE THESE LITERALS APPEAR.
   //
   // Columns: §3 said [194, 378, 562, 746, 930]; superseded when the frame was
-  // centred at x 122. Rows are §3's own and did not change — the centring is
-  // horizontal only, which this pair of lists makes visible at a glance.
+  // centred at x 122. Rows: §3's own [235, 421, 607] until STEP 38, when the
+  // new frame (988 × 626 at (96, 96), 36px border) moved the grid area up 12px;
+  // the errata's step-38 entry carries [223, 409, 595]. The columns did not move
+  // at step 38 — the frame grew by 26px on each side and its border by 26px.
   const BRIEF_COLUMNS = [222, 406, 590, 774, 958];
-  const BRIEF_ROWS = [235, 421, 607];
+  const BRIEF_ROWS = [223, 409, 595];
 
   const disagree = (a: readonly number[], b: readonly number[]): boolean =>
     a.length !== b.length || a.some((v, i) => v !== b[i]);
@@ -586,9 +598,9 @@ const GRID_CLOSES = (() => {
         `  rows    derived    = [${rowCentres.join(', ')}]\n` +
         `  the design says    = [${BRIEF_ROWS.join(', ')}]\n` +
         '  ("the design" = design brief §3 AS AMENDED BY ERRATA-design-brief.md. ' +
-        'The ROWS are\n  §3\'s own; the COLUMNS are the errata\'s — §3 says ' +
-        '[194, 378, 562, 746, 930], superseded\n  when the reel frame was ' +
-        'centred at x 122.)\n' +
+        'Both lists are\n  the errata\'s: §3 says columns [194, 378, 562, 746, 930] ' +
+        '(superseded when the frame\n  was centred at x 122) and rows [235, 421, 607] ' +
+        '(superseded by step 38\'s frame).)\n' +
         'One of the cell size, the gap, the frame padding or the frame origin has ' +
         'changed.\nEither the change is wrong, or the errata needs another entry — ' +
         'this file is not\nallowed to decide which.',
@@ -609,8 +621,10 @@ export const game = {
   background: { x: 0, y: 0 },
 
   /**
-   * The reel frame, `game.frame`. 936 × 574 at (122, 134), with 10px of gold
-   * band before the grid area at (132, 144). The SIZE is design brief §3's and
+   * The reel frame, `game.frame`. SINCE STEP 38: 988 × 626 at (96, 96), with a
+   * 36px border before the grid area at (132, 132) — see REEL_FRAME. Before:
+   * 936 × 574 at (122, 134), with 10px of gold
+   * band before the grid area at (132, 144). The SIZE was design brief §3's and
    * `docs/ART-BRIEF.md`'s; the X IS THE ERRATA'S — §3 said 94. See REEL_FRAME
    * above for the alignment evidence.
    *
@@ -721,7 +735,8 @@ export const game = {
    * before catching it on screen.
    *
    * IT IS DELIBERATELY NOT IN `gameRegions.ts`, so the game screen still
-   * declares TWENTY-ONE regions rather than twenty-two. That list is the
+   * declares TWENTY regions rather than twenty-one (it was twenty-one, and this
+   * line said twenty-two, until step 38 removed the jackpot strip's region). That list is the
    * RESERVED-space audit — rectangles held open so that filling them later
    * moves nothing — and this one is now filled rather than reserved. A region
    * for it would also be built by `rectFromArt`, which that file calls "the
@@ -768,7 +783,7 @@ export const game = {
    *
    * IT IS DELIBERATELY NOT IN `gameRegions.ts`, for `spinButton`'s reason
    * exactly: that list is the RESERVED-space audit, and this space is now
-   * FILLED rather than reserved. The game screen still declares TWENTY-ONE
+   * FILLED rather than reserved. The game screen declares TWENTY (twenty-one before step 38)
    * regions.
    */
   turboToggle: {
@@ -803,7 +818,7 @@ export const game = {
    *
    * THEY ARE DELIBERATELY NOT IN `gameRegions.ts`, for `spinButton`'s reason:
    * that list is the RESERVED-space audit, and this space is now FILLED. The
-   * game screen still declares TWENTY-ONE regions.
+   * game screen declares TWENTY regions (twenty-one before step 38).
    */
   betMinus: {
     x: 94,
@@ -884,36 +899,14 @@ export const game = {
     height: stage.height - topBar.height - GAME_BOTTOM_BAR_HEIGHT,
   } as Rect,
 
-  /**
-   * The reserved jackpot strip — 936 × 44 at (122, 80). §3 gives the size and
-   * said x 94; it shares the frame's x and moved with it.
-   *
-   * RESERVED SPACE, DRAWN BY NOTHING IN V1, and that is `docs/ART-BRIEF.md`'s
-   * own wording for it: "It exists now so that adding the jackpot meter later
-   * moves nothing on screen." `jackpot.strip` is a real 936 × 44 entry in Synth
-   * Run's pack, so the game screen's reserved-region audit checks this rectangle
-   * against real art — it is the one region on either screen whose asset lives
-   * in a GAME's manifest and is actually loaded.
-   *
-   * Both numbers are derived. The x is the frame's, because §3 gives them the
-   * same left edge; the y is the middle region's top plus its vertical padding,
-   * 66 + 14 = 80, which is §3's number for it.
-   *
-   * A FULL RECT, and §3's own 936 × 44. It is a REGION size (step 03's
-   * HERO_REGION distinction), so the audit comparing it with `jackpot.strip`'s
-   * manifest entry is a real question with a real answer — which is exactly
-   * what a rectangle derived FROM the art would not have been.
-   */
-  jackpotStrip: {
-    x: REEL_FRAME.x,
-    y: topBar.height + MIDDLE_PADDING_V,
-    ...JACKPOT_STRIP_SIZE,
-  } as Rect,
+  // `jackpotStrip` (936 × 44 at (122, 80), reserved and drawn by nothing) was
+  // here until step 38. Removed — no room above the new frame. See JACKPOT
+  // near the top of this section.
 
   /**
-   * The grid area — 916 × 554 at (132, 144), design brief §3's size, the reel frame
-   * inset by its 10px gold band. The 3 × 5 grid lives inside this and nothing
-   * else does.
+   * The grid area — 916 × 554 at (132, 132) since step 38 (it was (132, 144)),
+   * design brief §3's size, the reel frame inset by its 36px border. The
+   * 3 × 5 grid lives inside this and nothing else does.
    */
   gridArea: { ...GRID_AREA } as Rect,
 
