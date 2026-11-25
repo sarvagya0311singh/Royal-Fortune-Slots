@@ -379,6 +379,20 @@ No Pixi is imported on the lobby path. A visitor who never opens a game download
 engine and no atlases. This is the reason the lobby is DOM at all, and it is worth
 protecting: an accidental `import` of anything from `core/app.ts` into the lobby undoes it.
 
+**The FEATURED card (step 39).** The catalog's **first** entry is featured — a stand-in for
+"most popular" until there is data to rank by. Its key art fills the hero column under the
+MOST POPULAR badge, at the column's exact 380 × 560, as a `<button>` that opens the game like a
+tile does; that game gets no tile, and the other entries fill the tile slots. The art is found
+**by convention**, never by name: the id `lobby.hero.<catalog id>` in that game's own
+`/games/<id>/assets/manifest.json`, loaded as JSON only (`loadGameArt`) and painted by the DOM
+asset path — still no renderer on the lobby path. If the pack fails to load or has no such id,
+the hero column stays empty, the game falls back to an ordinary tile, and one warning names the
+id. Hover lifts the card and glows it, press sinks and dims it, and an idle glow breathes unless
+the player asked for reduced motion — `translateY` and `filter` only, never a scale; the offsets
+live in `core/layout.ts` (`lobby.featuredCard`). The glow is a CSS stand-in until an artist
+supplies hover art. (Before step 39 the hero column was held EMPTY by the step-04 ruling — "one
+game cannot be 'most'" — and every game was a placeholder tile.)
+
 **The two screens have DIFFERENT BOTTOM BARS, and they are different heights.** They are
 easy to conflate, they have been conflated in this document before, and the eight pixels
 between them are load-bearing:
@@ -1418,6 +1432,11 @@ carries per-game art or a per-game route, adding a game stops being data and sta
 `route` in particular will never exist: **the id IS the route** (§6.5), and a second field would
 be a second source of truth for one string.
 
+**Since step 39 the FIRST entry is featured** (§6.1) — and the guarantee above still holds,
+because the featured card's art is not a catalog field either: it is found by convention,
+`lobby.hero.<id>`, in that game's own asset manifest, and a game without one simply gets a tile.
+Adding an entry is still data, not code.
+
 The list is **ordered** and the server decides the order. The lobby fills its reserved tile slots
 in that order and has no ranking logic; entries beyond the reserved slots are dropped loudly,
 because growing the grid would move the bottom bar and reserved space that shifts is not reserved.
@@ -1718,6 +1737,7 @@ Begins only when the owner says part 1 is finished.
 | **36** | Dragon Run on AWS Lambda | The step-24 package, built in Docker, deployed as `rfs-dragon-run` (nodejs22.x, 256 MB, 3 s, no environment) in `ap-southeast-2` — the only region this Free-plan project allows Lambda in — behind a Function URL with `AWS_IAM` auth; an invoker IAM user with `lambda:InvokeFunctionUrl` and `lambda:InvokeFunction` on that function only. | An unsigned call to the Function URL is refused; the platform, running natively with the invoker's keys, plays a settled spin through it; a wrong secret, a wrong region and a missing permission are each refused by AWS |
 | **37** | Dragon Run becomes Synth Run | The full rename — display name "Synth Run", id `synth-run` (folder, packages, routes, asset scope, `SLOT_SERVICES` keys, scripts, Docker, tools, tests) — and a new Lambda `rfs-synth-run` replacing `rfs-dragon-run`. No art change (step 38); old rounds keep `dragon-run` as history. | `/synth-run` plays a settled spin natively, in Compose and against the new Lambda; the golden moves only where text moved, proved; the old function is gone |
 | **38** | Synth Run's art and the thicker reel frame | The owner's final game art (ten symbols, background, frame, hero) through `tools/assetgen/replace/`, with its source and licence in the manifest; `game.frame` 988 × 626 at (96, 96) with a 36px border and painted dividers, `FRAME_PADDING` 36, the grid area unchanged at 916 × 554 and 12px higher; the jackpot strip's region removed; the dragon art tooling deleted. | The generator reproduces the committed pack before the change (control) and changes only the replaced art after it; every atlas frame is its intended symbol; the boot refuses a stale frame size; the golden does not move |
+| **39** | The featured card | The catalog's first entry is featured in the lobby's hero column under MOST POPULAR: its key art `lobby.hero.<id>` (found by convention in that game's own pack, JSON only) at the column's exact size, as a button into the game, with hover, press and an idle glow (off under reduced motion); no tile for it; a fallback tile and one warning if the art is missing. Reverses step 04's empty-hero ruling. | The card shows the art at its exact size at rest and hovered, opens the game by click and by keyboard, falls back to a tile when the manifest is blocked, and the lobby still downloads no Pixi |
 
 <a name="row34-note"></a>
 > **Row 34 was added by step 34** (2026-11-22), from the owner's brief, after the deployment rulings

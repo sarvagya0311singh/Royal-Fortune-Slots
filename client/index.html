@@ -119,6 +119,62 @@
            clicks must fall through to the element that carries the handler. */
         pointer-events: none;
       }
+      /* STEP 39 — THE FEATURED CARD (the first catalog entry's key art in the
+         hero column; LobbyDomView#feature). Three states, all on the REAL art:
+
+           idle    a slow breathing glow (`lobby-featured-breathe`);
+           hover   it lifts by `lobby.featuredCard.hoverLift` and glows neon
+                   magenta and cyan;
+           press   it sinks back to `pressedLift` and dims slightly.
+
+         ONLY translateY AND filter, and their transitions. NEVER a scale or a
+         zoom: the art is always its exact 380 x 560 (nothing stretches). The two
+         offsets are not written here — core/layout.ts owns them and the view
+         hands them over as --rfs-featured-lift / --rfs-featured-pressed.
+
+         THE GLOW IS A STAND-IN, a CSS drop-shadow on the art, until an artist
+         supplies hover / pressed frames (recorded as a debt, like the disabled
+         home button's filter).
+
+         NO focus style is set or suppressed: the card is a real <button>, and
+         the browser's own focus ring and keyboard behaviour are left alone. */
+      .lobby-featured {
+        transition:
+          transform 160ms ease-out,
+          filter 160ms ease-out;
+        animation: lobby-featured-breathe 3.2s ease-in-out infinite;
+      }
+      .lobby-featured:hover {
+        transform: translateY(var(--rfs-featured-lift));
+        filter: drop-shadow(0 0 10px rgba(255, 46, 196, 0.85))
+          drop-shadow(0 0 22px rgba(0, 229, 255, 0.55));
+        animation: none;
+      }
+      .lobby-featured:active {
+        transform: translateY(var(--rfs-featured-pressed));
+        filter: brightness(0.85) drop-shadow(0 0 6px rgba(255, 46, 196, 0.6))
+          drop-shadow(0 0 12px rgba(0, 229, 255, 0.35));
+        animation: none;
+      }
+      @keyframes lobby-featured-breathe {
+        0%,
+        100% {
+          filter: drop-shadow(0 0 3px rgba(255, 46, 196, 0.2));
+        }
+        50% {
+          filter: drop-shadow(0 0 12px rgba(255, 46, 196, 0.55))
+            drop-shadow(0 0 6px rgba(0, 229, 255, 0.3));
+        }
+      }
+      /* The player's "reduce motion" setting (Windows: Settings → Accessibility
+         → Visual effects → Animation effects OFF) stops the breathing and the
+         transitions. Hover and press still change the card, instantly. */
+      @media (prefers-reduced-motion: reduce) {
+        .lobby-featured {
+          animation: none;
+          transition: none;
+        }
+      }
       /* LIVE AS OF STEP 06, and it was written at step 01 for exactly this.
          A canvas is inline by default, which leaves ~4px of descender gap under
          it and makes the window scrollable by a hair — invisible until you try

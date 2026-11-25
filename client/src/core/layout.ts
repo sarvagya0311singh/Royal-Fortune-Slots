@@ -282,13 +282,30 @@ export const lobby = {
   popularBadge: { x: 120, y: 98 },
 
   /**
-   * The featured / MOST POPULAR region — 380 × 560, EMPTY until step 04.
+   * The featured / MOST POPULAR region — 380 × 560. EMPTY from step 04 until
+   * step 39, which puts the first catalog entry's key art in it.
    *
-   * 380 × 560 is `lobby.hero.synth-run`'s size in docs/ART-BRIEF.md, which
+   * 380 × 560 is every game's `lobby.hero.<id>` size in docs/ART-BRIEF.md, which
    * owns every asset's exact size. It supersedes design brief §1.2's "230px
    * wide column" — the same element, an early number the art overtook.
    */
   heroColumn: { x: CONTENT_LEFT, y: BAND_TOP, ...HERO_REGION } as Rect,
+
+  /**
+   * STEP 39 — the FEATURED card that now fills `heroColumn` (the first catalog
+   * entry's key art, `lobby.hero.<id>`). Two vertical offsets, in logical
+   * pixels, both UPWARD (applied as a negative `translateY`):
+   *
+   *   hoverLift    4 — how far the card rises while the pointer is over it.
+   *   pressedLift  1 — where it sits while pressed: it SINKS BACK from 4 to 1,
+   *                    not below its resting place, so a press never pushes the
+   *                    art over the region's bottom edge.
+   *
+   * They are positions, so they live here and nowhere else; the CSS reads them
+   * as custom properties the view sets from these numbers. NOTHING SCALES: the
+   * card is always the art's exact 380 × 560 — only its y moves.
+   */
+  featuredCard: { hoverLift: 4, pressedLift: 1 },
 
   /**
    * NOTE: there is deliberately no `tileGrid` region exported. The four slots

@@ -100,7 +100,7 @@ Every symbol is drawn on a 180 × 180 square (360 × 360 at @2x) and the rendere
 | `game.bg` → `game-bg.jpg` | 1180 × 800 | ×2 | full logical canvas — the neon city, mirrored grid floor and retro sun |
 | `game.frame` → `frame.png` | **988 × 626** | ×2 | sits at **(96,96)**; a **36px** border; centre transparent; the four column dividers are **painted in** (step 38; was 936 × 574 at (122,134)) |
 | `jackpot.strip` → `jackpot-strip.png` | 936 × 44 | ×2 | placeholder, **UNUSED — no place on screen since step 38** |
-| `lobby.hero.synth-run` → `hero.png` | 380 × 560 | ×2 | lobby key art for this game — in the pack, but the lobby's hero column is empty by the owner's step-04 ruling, so it is not shown |
+| `lobby.hero.synth-run` → `hero.png` | 380 × 560 | ×2 | lobby key art for this game — SHOWN since step 39 as the FEATURED card in the lobby's hero column, under MOST POPULAR (step 38: "in the pack, but … not shown") |
 
 ### Shell UI — `client/public/assets/v1/shell@2x.png`
 
@@ -208,6 +208,16 @@ stretching: draw it at full 200px width and it will be cut, never scaled.
 
 **`topbar.store`** — the gold pill only. The word STORE is drawn as text on top, so it can change
 without new art. `topbar.store.icon` is the separate bag glyph.
+
+**`lobby.hero.<id>`, the featured card (step 39).** Every game may supply `lobby.hero.<its id>`
+at 380 × 560 in its own manifest; the catalog's FIRST entry is drawn in the hero column as a
+button into the game when its pack has the id (the lobby does not search further down the list). **The title belongs IN the picture** — nothing is printed over the card.
+Its hover and pressed looks are today a CSS stand-in on this same art (a 4px lift and a
+magenta/cyan glow; a 1px lift and a slight dim), and the idle state breathes a faint glow. An
+artist can later supply real states at the same 380 × 560 — e.g. `lobby.hero.<id>.hover` and
+`lobby.hero.<id>.pressed`, with any glow drawn INSIDE the 380 × 560, since nothing may grow past
+its box — and the CSS stand-in is removed (a recorded debt). A game WITHOUT the id is not an
+error: it gets an ordinary placeholder tile and one console warning.
 
 **`lobby.hero.synth-run`** — 380 × 560 key art for the lobby tile. It fits the lobby's middle
 region exactly: 800 − 66 (top bar) − 86 (reserved bottom bar) = 648, less the badge above it and

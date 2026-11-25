@@ -23,9 +23,11 @@
 // which lived under router/ precisely because it was not a game screen. It was
 // deleted when the real one arrived, as its header said it would be.)
 import type { Assets } from '../core/assets';
+import { gamePackUrl, loadGameArt } from '../core/assets';
+import type { GameCatalogEntry } from '@rfs/contracts';
 import type { Navigate, Screen } from '../router/Screen';
 import type { HeldRegion } from './LobbyDomView';
-import { LobbyDomView } from './LobbyDomView';
+import { heroArtId, LobbyDomView } from './LobbyDomView';
 import type { LobbySource } from '../core/LobbySource';
 import { log } from '../core/log';
 
@@ -113,13 +115,52 @@ export class LobbyScreen implements Screen {
       // dead view would be silent — the nodes go nowhere and nothing throws —
       // which is precisely why the check is here and not left to luck.
       if (this.#view !== view) return;
-      view.renderCatalog(catalog.games);
+      // STEP 39: the first entry's key art, before anything renders, so the
+      // featured card and the tiles appear together rather than a tile that
+      // then jumps into the hero column.
+      const featuredArt = await this.#featuredArt(catalog.games[0]);
+      if (this.#view !== view) return;
+      view.renderCatalog(catalog.games, featuredArt);
     } catch (error) {
       if (this.#view !== view) return;
       // No retry and no error screen: recovery is step 23, and a smaller
       // version invented here is what that step would have to unpick.
       log.error('[lobby] could not fetch the catalog:', error);
     }
+  }
+
+  /**
+   * STEP 39 — the FEATURED game's own pack, or null.
+   *
+   * The featured game is the catalog's FIRST entry (owner's ruling: a stand-in
+   * for "most popular" until there is data to rank by). Its key art is found by
+   * convention, `heroArtId(id)`, in ITS OWN manifest — loaded with
+   * `loadGameArt`, which fetches that one JSON file and nothing else. No game is
+   * named here.
+   *
+   * NEVER THROWS. A pack that fails to load (a 404, a blocked request, bad
+   * JSON) or carries no such id is ONE console warning naming the id, and null:
+   * the hero column stays empty and that game falls back to an ordinary tile.
+   * The lobby is not allowed to fail because a picture did.
+   */
+  async #featuredArt(first: GameCatalogEntry | undefined): Promise<Assets | null> {
+    if (first === undefined) return null;
+    const artId = heroArtId(first.id);
+    try {
+      const art = await loadGameArt(first.id);
+      if (art.hasFrame(artId)) return art;
+      log.warn(
+        `[lobby] '${artId}' is not in ${gamePackUrl(first.id)} — no featured card; ` +
+          `'${first.name}' is shown as an ordinary tile.`,
+      );
+    } catch (error) {
+      log.warn(
+        `[lobby] could not load '${artId}' (${gamePackUrl(first.id)}: ` +
+          `${error instanceof Error ? error.message : String(error)}) — no featured card; ` +
+          `'${first.name}' is shown as an ordinary tile.`,
+      );
+    }
+    return null;
   }
 
   /**

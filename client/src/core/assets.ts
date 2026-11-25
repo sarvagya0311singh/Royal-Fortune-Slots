@@ -253,6 +253,22 @@ export async function loadGamePack(gameId: string): Promise<Assets> {
 }
 
 /**
+ * STEP 39 — a game's pack WITHOUT its atlases: the manifest JSON and nothing
+ * else, so its LOOSE files (the lobby key art `lobby.hero.<id>`, the background,
+ * the frame) can be drawn by the DOM. The lobby calls this for the featured
+ * game. It fetches ONE small JSON file and no image — the image is fetched by
+ * the browser when CSS paints it — and, like everything in this file, imports
+ * nothing: the lobby still never touches a renderer (§6.1, step 03).
+ *
+ * Its own export rather than `loadGamePack` with a parameter, for the reason
+ * `loadPack`'s two parameters exist: the GAME screen needs the atlases and the
+ * lobby must not pay for them (two atlas JSONs it would never read).
+ */
+export async function loadGameArt(gameId: string): Promise<Assets> {
+  return loadPack(gamePackUrl(gameId), []);
+}
+
+/**
  * The one manifest parser. Both packs go through it.
  *
  * It was `loadShellAssets` alone until step 06 gave it a second caller, and it

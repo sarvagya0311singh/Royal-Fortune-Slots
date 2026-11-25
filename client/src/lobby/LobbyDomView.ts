@@ -2,9 +2,16 @@
 //
 // Today: the 1180 × 800 page with every region either filled or held open —
 // the background, the MOST POPULAR badge, and four reserved rectangles (the
-// hero column, the tile slots, the bottom band), with the tile slots filled
-// from the platform service's catalog and each tile clickable. Later: whatever
-// the lobby grows is another region here, built the same way.
+// hero column, the tile slots, the bottom band). Since step 39 the FIRST
+// catalog entry is FEATURED: its key art fills the hero column as a button,
+// and the remaining entries fill the tile slots, each clickable. Later:
+// whatever the lobby grows is another region here, built the same way.
+//
+// STEP 39: NO GAME IS NAMED HERE. The featured card's art is found by
+// CONVENTION — the id `lobby.hero.<catalog id>` in that game's own pack
+// (`heroArtId` below) — so a different first entry, or a second game, needs no
+// change to this file. (Until step 39 the hero region carried the literal id
+// `lobby.hero.synth-run` as its audit art: a game named in the lobby. Gone.)
 //
 // IT IS STILL ONLY A VIEW. It is built and destroyed by `LobbyScreen`, which is
 // the lobby's lifecycle — when this exists, what it is fed, and what happens to
@@ -45,6 +52,16 @@ import { log } from '../core/log';
  */
 export interface HeldRegion extends ReservedRegion {
   readonly el: HTMLElement;
+}
+
+/**
+ * STEP 39 — the lobby key art's manifest id for a catalog entry, BY CONVENTION:
+ * `lobby.hero.<id>`, looked up in that game's OWN pack (docs/ART-BRIEF.md). The
+ * one place the convention is written; `LobbyScreen` asks it too, so the view
+ * and the screen cannot disagree about which id is missing.
+ */
+export function heroArtId(gameId: string): string {
+  return `lobby.hero.${gameId}`;
 }
 
 /** An absolutely-positioned box at a layout rectangle. Nothing else. */
@@ -134,17 +151,16 @@ export class LobbyDomView {
     // region that is space rather than a picture. It is what the size audit
     // checks against; null means there is deliberately nothing to check.
     this.#hold(root, 'middle', lobby.middle, null);
-    // The hero stays EMPTY, and that is a decision rather than a gap.
-    // "MOST POPULAR" is a ranking claim, and there is one game to rank — a
-    // featured slot naming the only entry says nothing. Synth Run goes in the
-    // GRID's first cell instead. The region is still held at full size, so the
-    // day there are enough games for "most popular" to mean something, filling
-    // it moves nothing.
-    this.#hold(root, 'heroColumn — MOST POPULAR, reserved (one game cannot be "most")', lobby.heroColumn,
-      // In the GAME's pack, not the shell manifest — the client does not load
-      // it until step 12, so the audit skips it until then rather than
-      // reporting an absence as a mismatch.
-      'lobby.hero.synth-run');
+    // STEP 39 REVERSES STEP 04's RULING (docs/decisions.md keeps both lines).
+    // Step 04: "The hero stays EMPTY … 'MOST POPULAR' is a ranking claim, and
+    // there is one game to rank — a featured slot naming the only entry says
+    // nothing." The owner has since ruled that the FIRST catalog entry is
+    // FEATURED here — a stand-in for popularity until there is data for it —
+    // because its key art was shown nowhere (debt 119). The region is held
+    // EMPTY at construction and filled by `renderCatalog` once the catalog and
+    // that game's pack have arrived; its audit art is set then, by convention,
+    // because which game is featured is not known until the catalog says so.
+    this.#hold(root, 'heroColumn — MOST POPULAR / featured', lobby.heroColumn, null);
     lobby.tileSlots.forEach((slot, i) => {
       this.#hold(root, `tileSlot ${String(i + 1)}`, slot, 'lobby.tile.placeholder');
     });
@@ -184,23 +200,89 @@ export class LobbyDomView {
    * that reserved space does not shift — a layout decision, not something a
    * server response gets to make.
    */
-  renderCatalog(games: readonly GameCatalogEntry[]): void {
+  renderCatalog(games: readonly GameCatalogEntry[], featuredArt: Assets | null = null): void {
+    // STEP 39 — THE FIRST ENTRY IS FEATURED when its key art arrived: it goes
+    // in the hero column and gets NO tile (owner's ruling 2). `featuredArt` is
+    // that game's own pack, already checked by `LobbyScreen` to carry
+    // `heroArtId(first.id)`. Null — no catalog, no pack, no such id — means no
+    // featured card: every entry is a tile, exactly as before step 39.
+    const first = games[0];
+    const featured = first !== undefined && featuredArt !== null ? first : null;
+    if (featured !== null && featuredArt !== null) this.#feature(featured, featuredArt);
+    const tiled = featured === null ? games : games.slice(1);
+
     const slots = this.#regions.filter((r) => r.label.startsWith('tileSlot'));
 
-    if (games.length > slots.length) {
+    if (tiled.length > slots.length) {
       log.warn(
-        `[lobby] the catalog has ${String(games.length)} games but the layout reserves ` +
+        `[lobby] the catalog has ${String(tiled.length)} games for tiles but the layout reserves ` +
           `${String(slots.length)} tile slots. Showing the first ${String(slots.length)}; ` +
           'the rest need more reserved space in core/layout.ts, which is a layout change.',
       );
     }
 
-    games.slice(0, slots.length).forEach((game, i) => {
+    tiled.slice(0, slots.length).forEach((game, i) => {
       const slot = slots[i];
       if (slot === undefined) return;
       slot.el.appendChild(this.#tile(game));
       slot.el.dataset.gameId = game.id;
     });
+  }
+
+  /**
+   * STEP 39 — the featured card: the game's key art filling the hero column,
+   * as a <button> that reports the game's id exactly as a tile does.
+   *
+   * THE ART IS DRAWN AT ITS EXACT SIZE. `applyBackground` paints the loose file
+   * with `image-set`, so a DPR-2 screen gets the 760 × 1120 @2x file in a
+   * 380 × 560 box and the browser re-picks the lane on zoom. The button fills
+   * the held region (`inset: 0`), whose 380 × 560 comes from core/layout.ts;
+   * the region's audit art is now set to this id, so `?debug=layout` checks the
+   * two agree. NO TEXT is printed over it — the name is in the picture — and
+   * the accessible name is the catalog's `name`.
+   *
+   * HOVER, PRESS AND THE IDLE GLOW ARE CSS (`.lobby-featured` in index.html):
+   * a `translateY` and a `filter`, with transitions — never a scale. The two
+   * offsets come from `lobby.featuredCard` in core/layout.ts, handed to the CSS
+   * as custom properties, so no coordinate is written anywhere else. The glow
+   * is a STAND-IN on the real art until an artist supplies hover art (debt).
+   *
+   * A REAL <button>, with the browser's own focus indicator left alone: Tab,
+   * Enter and Space work because nothing here takes them away. One listener,
+   * removed in `destroy`, like a tile's.
+   */
+  #feature(game: GameCatalogEntry, art: Assets): void {
+    const region = this.#regions.find((r) => r.label.startsWith('heroColumn'));
+    if (region === undefined) return;
+    const artId = heroArtId(game.id);
+
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'lobby-featured';
+    el.setAttribute('aria-label', game.name);
+    el.style.padding = '0';
+    el.style.border = 'none';
+    el.style.backgroundColor = 'transparent';
+    el.style.cursor = 'pointer';
+    el.style.position = 'absolute';
+    el.style.inset = '0';
+    el.style.setProperty('--rfs-featured-lift', `${String(-lobby.featuredCard.hoverLift)}px`);
+    el.style.setProperty('--rfs-featured-pressed', `${String(-lobby.featuredCard.pressedLift)}px`);
+    applyBackground(el, art, artId);
+
+    const onClick = () => {
+      this.#onSelectGame(game.id);
+    };
+    el.addEventListener('click', onClick);
+    this.#teardowns.push(() => {
+      el.removeEventListener('click', onClick);
+    });
+
+    region.el.appendChild(el);
+    region.el.dataset.gameId = game.id;
+    // The region's audit art, set NOW that the game is known — by convention.
+    const i = this.#regions.indexOf(region);
+    this.#regions[i] = { ...region, artId };
   }
 
   /**
