@@ -29,7 +29,7 @@ $5), project `royal-fortune-slots`, environment `production`, region `iad` (US E
 | D2 · the platform's boot on Railway | **MEASURED** |
 | D3 · the lobby; nginx's two rules live | **MEASURED** |
 | D4 · a real spin, SETTLED in Railway's Postgres; latency | **MEASURED** |
-| D5 · persistence across a platform redeploy; the client untouched; a docs-only commit builds nothing | **MEASURED**, except the docs-only commit: **the owner's commit of this step is that test** (§5) |
+| D5 · persistence across a platform redeploy; the client untouched; a docs-only commit builds nothing | **MEASURED** — the owner's push of `7df8b0d` was SKIPPED by both services |
 | D6 · CORS | **MEASURED** |
 | D7 · fail closed without the secret; the old deployment keeps serving | **MEASURED** |
 | D8 · a wrong region: boots, 502, no debit | **MEASURED** |
@@ -221,6 +221,14 @@ after   5d349ca0 · RAILWAY TEST · 50,015,000 · level 1 · XP 65,000      plat
 Every later platform deployment in this step (86fd1092, 31b57ad1, ad2bb58b, ffe9d22c) also left the
 client's deployment at `d9609667`.
 
+**A docs-only commit builds nothing.** The owner pushed this step's commit `7df8b0d` (three docs
+files) to `main`:
+
+```
+platform  05b5dee1 | SKIPPED | 08:30:27 IST      serving: ffe9d22c (unchanged)
+client    4f6053b1 | SKIPPED | 08:30:26 IST      serving: d9609667 (unchanged)
+```
+
 ### D6 · CORS
 
 ```
@@ -376,7 +384,6 @@ image size; both fit the 4 GB limit by step 34's numbers).
 
 ## WHAT WAS NOT
 
-- **A docs-only commit building nothing** — the owner's commit of this step is the test (§7).
 - **The owner's phone** — to be played on (§7).
 - **What a player connected during a redeploy actually sees** (debt 122).
 - **The image sizes on Railway** (debt 105). Memory was measured (137 / 40 / 53 MB, under the Free
@@ -489,7 +496,7 @@ git switch dev; git merge --ff-only main; git push
 
 ## NOT DONE HERE
 
-- Nothing committed or pushed (the owner's).
+- The step's commit `7df8b0d` and the follow-up docs commit were the owner's.
 - No code, Dockerfile or configuration change; debt 122 is recorded, not fixed.
 - The SSH key `rfs-step40-pc` stays registered for later `railway.cmd connect` use.
 - No upgrade on Railway or AWS.
