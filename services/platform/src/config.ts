@@ -77,13 +77,18 @@ export const UPSTREAM_TIMEOUT_MS = 5_000;
 // without the variables; nothing has to be edited back.
 // ---------------------------------------------------------------------------
 
-/** An override must be a whole positive number of ms; anything else is refused loudly at start. */
-function msFromEnv(name: string, fallback: number): number {
+/**
+ * An override must be a whole positive number of ms; anything else is refused
+ * loudly at start. `min` is 1 for every timer — STEP 41 lets the instance lease
+ * alone accept 0, because "a lease of zero" is that step's break-it test (every
+ * process then reads as dead at once) and a timer of zero is meaningless.
+ */
+function msFromEnv(name: string, fallback: number, min = 1): number {
   const raw = process.env[name];
   if (raw === undefined || raw === '') return fallback;
   const value = Number(raw);
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new Error(`${name}=${raw} is not a whole positive number of milliseconds.`);
+  if (!Number.isSafeInteger(value) || value < min) {
+    throw new Error(`${name}=${raw} is not a whole number of milliseconds of at least ${String(min)}.`);
   }
   return value;
 }
@@ -107,6 +112,26 @@ export const PING_MISSES_ALLOWED = 2;
  * `CLOSE_IDLE_EXPIRED`. Not reset by pongs, frames or spins.
  */
 export const IDLE_TIMEOUT_MS = msFromEnv('IDLE_TIMEOUT_MS', 300_000);
+
+/**
+ * STEP 41 (debt 122) — HOW LONG A PLATFORM PROCESS COUNTS AS ALIVE WITHOUT
+ * RENEWING. Each process holds a row in `platform_instances` whose `lease_until`
+ * it pushes forward every `INSTANCE_RENEW_MS`; a socket session is released by
+ * another process's sweep only when the lease of the process that opened it has
+ * expired. 45 s = three renewals, so two consecutive failed renewals (a slow
+ * database, a GC pause) do not make a live process look dead; the price is that
+ * a `kill -9`'d process's sockets are released up to ~60 s later (the lease plus
+ * one sweep interval) instead of at the next boot. Both numbers use the
+ * DATABASE's clock, so two machines' clocks never have to agree.
+ *
+ * `INSTANCE_LEASE_MS=0` is the break-it test: every process is dead the moment
+ * it renews, so a second process's boot sweeps the first one's live sockets —
+ * exactly step 40's defect, which is how the test shows the rule can fail.
+ */
+export const INSTANCE_LEASE_MS = msFromEnv('INSTANCE_LEASE_MS', 45_000, 0);
+
+/** Renew (and sweep) three times per lease; never more often than once a second. */
+export const INSTANCE_RENEW_MS = Math.max(1_000, Math.floor(INSTANCE_LEASE_MS / 3));
 
 /** True for the error `AbortSignal.timeout` rejects a `fetch` (or its body) with. */
 export function isUpstreamTimeout(error: unknown): boolean {

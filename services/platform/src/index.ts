@@ -83,7 +83,7 @@ import {
 import { LEVELS_SUMMARY } from './levels.js';
 import { SESSION_HEADER } from './slot/configProxy.js';
 import { attachSocket } from './socket.js';
-import { createStorage } from './storage/index.js';
+import { openStorage } from './storage/index.js';
 import { describeSigning, SLOT_SIGNING } from './slot/sigv4.js';
 // THE LOGGER (logging pass): `http` for every request in and out, `boot` for the
 // banner. Errors go through `log.error` with their text unchanged and always print.
@@ -108,7 +108,14 @@ if (!SLOT_SIGNING.ok) {
 // The interface, not the class. See storage/index.ts — nothing in this file
 // can name the in-memory implementation, which is what makes step 28 a
 // one-line change rather than a rewrite.
-const storage = createStorage();
+//
+// STEP 41 (debt 122): OPENED HERE, AFTER EVERY CONFIG REFUSAL. The level
+// table's ceiling (levels.ts, at import), the env overrides (config.ts, at
+// import) and the signing check above all refuse before this line, so a refused
+// boot never connects, migrates or sweeps. Until step 41 storage opened at
+// IMPORT (a top-level await in storage/index.ts), i.e. before the signing
+// check: a deployment refused for half-configured signing had already swept.
+const storage = await openStorage();
 
 /**
  * CORS, and why it is here rather than a dev-server proxy.

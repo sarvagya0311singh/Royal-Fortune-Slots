@@ -111,8 +111,12 @@ export interface SessionRepository {
   /**
    * Open a session for a player. `transport` is recorded because a SOCKET
    * session cannot outlive the process holding its socket, and step 29's rule
-   * for debt 78 releases, at boot, every socket session a dead process left
-   * open. An HTTP session has no connection to die with, so it is not swept.
+   * for debt 78 releases every socket session a dead process left open. An
+   * HTTP session has no connection to die with, so it is not swept. STEP 41
+   * (debt 122): "dead" is now PROVED, not assumed — the Postgres implementation
+   * records which process opened the session and sweeps it only when that
+   * process's lease has expired (`PostgresRepository.ts`). The in-memory
+   * implementation has nothing to sweep: its sessions die with its process.
    */
   create(playerId: string, transport: Transport): Promise<Session>;
   find(id: string): Promise<Session | undefined>;

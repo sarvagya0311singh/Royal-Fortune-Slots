@@ -4,8 +4,9 @@
 // Today: players (step 29; their level and XP, step 30), sessions, wallets,
 // settled rounds and fences are rows in Postgres, behind exactly the interfaces `InMemoryRepository.ts`
 // implements. `openPostgresStorage` connects, applies the pending numbered
-// migrations (`migrate.ts`, step 29), sweeps the socket sessions a dead process
-// left open (debt 78, step 29), and describes what it found. `storage/index.ts`
+// migrations (`migrate.ts`, step 29), takes this process's lease and sweeps the
+// socket sessions of processes whose lease has expired (debt 78, step 29; made
+// safe for overlapping processes at step 41, debt 122), and describes what it found. `storage/index.ts`
 // chooses between the two implementations on `DATABASE_URL` (step 28's ruling
 // 1); nothing outside `src/storage/` can tell which is mounted.
 //
@@ -46,6 +47,7 @@ import pg from 'pg';
 
 import { createLogger, rid } from '@rfs/server-log';
 
+import { INSTANCE_LEASE_MS, INSTANCE_RENEW_MS } from '../config.js';
 import type { Standing } from '../levels.js';
 
 import { migrate } from './migrate.js';
@@ -87,7 +89,7 @@ pg.types.setTypeParser(20, (text: string) => {
 export const APPLICATION_NAME = 'rfs-platform';
 
 /** Every table the platform needs after the migrations, or it refuses to start. */
-const TABLES = ['schema_migrations', 'players', 'sessions', 'wallets', 'rounds', 'wallet_entries', 'fences'];
+const TABLES = ['schema_migrations', 'players', 'sessions', 'wallets', 'rounds', 'wallet_entries', 'fences', 'platform_instances'];
 
 /** A round this process is settling. Never a row; see the header. */
 interface OpenRound {
@@ -130,6 +132,8 @@ function toRecord(row: RoundRow): RoundRecord {
 /** One object holds the pool and the in-process state; the repositories are views of it. */
 class PostgresStorage {
   readonly pool: pg.Pool;
+  /** STEP 41: this process's row in `platform_instances`; every session it opens carries it. */
+  readonly instanceId = crypto.randomUUID();
   /** OPEN rounds, keyed like the in-memory `#rounds`: player + NUL + clientRoundId. */
   readonly #open = new Map<string, OpenRound>();
   /** Per-(player, clientRoundId) mutex: `reserve` and `fence` on one id never interleave. */
@@ -238,8 +242,10 @@ class PostgresSessionRepository implements SessionRepository {
   async create(playerId: string, transport: Transport): Promise<Session> {
     const session: Session = { id: crypto.randomUUID(), openedAt: Date.now(), playerId };
     await this.#s.pool.query(
-      'INSERT INTO sessions (id, opened_at, player_id, transport) VALUES ($1, $2, $3, $4)',
-      [session.id, session.openedAt, playerId, transport],
+      // STEP 41: `instance_id` names the process holding the session, so a sweep
+      // run by ANOTHER process can tell whether this one is still alive.
+      'INSERT INTO sessions (id, opened_at, player_id, transport, instance_id) VALUES ($1, $2, $3, $4, $5)',
+      [session.id, session.openedAt, playerId, transport, this.#s.instanceId],
     );
     return session;
   }
@@ -514,7 +520,19 @@ export async function openPostgresStorage(databaseUrl: string): Promise<{ storag
   }
 
   const s = new PostgresStorage(pool);
+  // STEP 41: THE LEASE FIRST, THEN THE SWEEP. This process's own row exists
+  // before any sweep runs, so no sweep — this one or another process's — can
+  // read this process as dead. Then the renewal runs for as long as the process
+  // does; `unref` so it never holds a stopping process open.
+  await renewLease(s);
   const swept = await sweepOrphanedSockets(s);
+  setInterval(() => {
+    void renewLease(s)
+      .then(() => sweepOrphanedSockets(s))
+      .catch((error: unknown) => {
+        log.error('[platform] storage: the instance lease could not be renewed:', error instanceof Error ? error.message : String(error));
+      });
+  }, INSTANCE_RENEW_MS).unref();
 
   const { rows: [counts] } = await pool.query<{ players: number; sessions: number; http_open: number; socket_open: number; rounds: number; fences: number }>(
     `SELECT (SELECT count(*) FROM players)::bigint AS players,
@@ -536,35 +554,68 @@ export async function openPostgresStorage(databaseUrl: string): Promise<{ storag
       `found ${String(counts?.players ?? 0)} player(s), ${String(counts?.sessions ?? 0)} session(s) ` +
       `(not released: ${String(counts?.http_open ?? 0)} http, ${String(counts?.socket_open ?? 0)} socket), ` +
       `${String(counts?.rounds ?? 0)} settled round(s), ${String(counts?.fences ?? 0)} fence(s) — they survived the last process · ` +
-      `swept ${String(swept.sessions)} socket session(s) the last process left open, and ${String(swept.fences)} fence(s) with them`,
+      `swept ${String(swept.sessions)} socket session(s) of process(es) whose lease had expired, and ${String(swept.fences)} fence(s) with them · ` +
+      `this process is instance ${s.instanceId.slice(0, 8)}, lease ${INSTANCE_LEASE_MS.toLocaleString('en-US')} ms renewed every ${INSTANCE_RENEW_MS.toLocaleString('en-US')} ms`,
   };
 }
 
 /**
  * DEBT 78's RULE (owner's Q4, step 29): a fence lives while the session that
  * wrote it does — step 28's rule, kept — and a SOCKET session cannot outlive
- * the process that held its socket. Every socket session still unreleased at
- * boot belonged to a process that died without running its close handler
- * (`kill -9`), so it is released now, with its fences, in one transaction —
- * exactly what that close handler would have done. HTTP sessions are not
- * swept: an HTTP page can still be holding one, and nothing ends it (the
- * residual, measured in the step doc).
+ * the process that held its socket. Step 29 released, at boot, EVERY unreleased
+ * socket session, on the premise that it "belonged to a process that died
+ * without running its close handler (`kill -9`)". HTTP sessions are not swept:
+ * an HTTP page can still be holding one, and nothing ends it.
+ *
+ * STEP 41 (debt 122): THAT PREMISE WAS FALSE ON RAILWAY. A new deployment boots
+ * while the old one still serves its sockets, so the boot sweep released live
+ * players' sessions (step 40 measured "swept 1" with a game connected). The rule
+ * now: a socket session is released only when the process that opened it is
+ * PROVABLY gone — its `platform_instances` lease has expired, or its row has
+ * already been deleted by an earlier sweep. The sweep runs at boot and at every
+ * renewal, so a `kill -9`'d process's sockets are released within about one
+ * lease plus one renewal interval, with or without another boot.
+ *
+ * NOT SWEPT: a session whose `instance_id` is NULL — opened by pre-41 code,
+ * whose process nothing can prove gone (migration 005's note). Expired instance
+ * rows are deleted after their sessions are released, in the same transaction.
  */
 async function sweepOrphanedSockets(s: PostgresStorage): Promise<{ sessions: number; fences: number }> {
   const at = Date.now();
   const out = await s.tx(async (c) => {
     const { rows } = await c.query<{ id: string }>(
-      "UPDATE sessions SET released_at = $1 WHERE released_at IS NULL AND transport = 'socket' RETURNING id",
+      `UPDATE sessions SET released_at = $1
+        WHERE released_at IS NULL AND transport = 'socket' AND instance_id IS NOT NULL
+          AND instance_id NOT IN (SELECT id FROM platform_instances WHERE lease_until >= ${DB_NOW_MS})
+        RETURNING id`,
       [at],
     );
     const ids = rows.map((r) => r.id);
     const fences = await deleteFencesOf(c, ids);
+    await c.query(`DELETE FROM platform_instances WHERE lease_until < ${DB_NOW_MS}`);
     return { ids, fences };
   });
   for (const id of out.ids) {
-    log.socket(() => `SWEPT · session ${id.slice(0, 8)} was a socket session the last process never released (its close handler never ran) · released now`);
+    log.socket(() => `SWEPT · session ${id.slice(0, 8)} belonged to a process whose lease expired (its close handler never ran) · released now`);
   }
   return { sessions: out.ids.length, fences: out.fences.length };
+}
+
+/** The database's clock in ms — one clock for every process's lease, so no two machines must agree. */
+const DB_NOW_MS = '(extract(epoch from clock_timestamp()) * 1000)::bigint';
+
+/**
+ * STEP 41: take or renew this process's lease. An UPSERT, so a process whose row
+ * an earlier sweep deleted (it stalled longer than its lease and was read as
+ * dead) simply takes a new one; its released sessions stay released and those
+ * players reconnect — the cost of a stall longer than the lease, never money.
+ */
+async function renewLease(s: PostgresStorage): Promise<void> {
+  await s.pool.query(
+    `INSERT INTO platform_instances (id, started_at, lease_until) VALUES ($1, ${DB_NOW_MS}, ${DB_NOW_MS} + $2)
+     ON CONFLICT (id) DO UPDATE SET lease_until = ${DB_NOW_MS} + $2`,
+    [s.instanceId, INSTANCE_LEASE_MS],
+  );
 }
 
 /** The URL without its password: a boot line is not a place for a credential. */

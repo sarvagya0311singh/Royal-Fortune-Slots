@@ -16,8 +16,15 @@
 // database is ready or the process has refused to start. Nothing outside
 // `src/storage/` was edited to accommodate it.
 //
+// STEP 41 — THE TOP-LEVEL `await` IS GONE (debt 122). Because it ran at IMPORT,
+// the database was opened, migrated and SWEPT before `index.ts` could run its
+// own refusals — step 40 measured a deployment refused for half-configured
+// signing that had already opened storage and swept on every attempt. Storage
+// now opens only when `index.ts` calls `openStorage()`, after every config
+// refusal. What is opened, and the refusal when it cannot be, are unchanged.
+//
 // THE RULE THIS FILE ENFORCES: the concrete class is named HERE and nowhere
-// else. `createStorage()` is typed as `Storage`, so a caller cannot reach a
+// else. `openStorage()` is typed as `Promise<Storage>`, so a caller cannot reach a
 // method the interface does not have even by accident — and step 04's
 // acceptance test greps for `InMemory` outside this folder and expects nothing.
 //
@@ -60,9 +67,10 @@ export type {
  * would silently gain access to whatever the concrete class happens to expose,
  * and the swap at step 28 would break them one by one.
  */
-export function createStorage(): Storage {
-  // ← step 28 changed this line: it returns whichever was chosen below.
-  return chosen;
+export async function openStorage(): Promise<Storage> {
+  // ← step 28 changed this line (it returned the module-level `chosen`); step 41
+  // made the whole function the moment of opening, called once by `index.ts`.
+  return choose();
 }
 
 /**
@@ -94,5 +102,3 @@ async function choose(): Promise<Storage> {
     process.exit(1);
   }
 }
-
-const chosen: Storage = await choose();
