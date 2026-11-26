@@ -153,10 +153,17 @@ const servicePkg = JSON.parse(readFileSync(join(SERVICE_DIR, 'package.json'), 'u
   version: string;
 };
 {
-  const result = spawnSync('pnpm', ['--filter', `${servicePkg.name}...`, 'build'], {
-    cwd: REPO,
-    encoding: 'utf8',
-  });
+  // STEP 43 (debt 107): ON WINDOWS `pnpm` IS `pnpm.cmd`, a batch file, and
+  // Node 22 refuses to spawn a .cmd/.bat without a shell (since the April 2024
+  // security release; step 34 measured ENOENT/EINVAL here). So on win32 only,
+  // the one fixed command line below — no user input in it — goes through
+  // cmd.exe as a single string. Linux and Docker take exactly the call they
+  // always took.
+  const args = ['--filter', `${servicePkg.name}...`, 'build'];
+  const result =
+    process.platform === 'win32'
+      ? spawnSync(`pnpm ${args.join(' ')}`, { cwd: REPO, encoding: 'utf8', shell: true })
+      : spawnSync('pnpm', args, { cwd: REPO, encoding: 'utf8' });
   if (result.status !== 0) refuse('the build failed', result.stdout + result.stderr);
   say(`built ${servicePkg.name} and its workspace dependencies`);
 }

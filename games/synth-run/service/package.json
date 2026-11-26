@@ -10,6 +10,8 @@
     "//start": "Runs the COMPILED output, so `pnpm -r build` must have run — the same rule as @rfs/platform, and for the same reason: §13 row 11's done-when is 'editing a JSON file and RESTARTING changes what the endpoint returns', which only means something if starting and building are separate acts. There is no watcher, deliberately.",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
+    "//start:debug": "The same compiled service with §8.7's forced-offsets gate OPEN: Node's own --env-file loads debug.env (SLOT_DEBUG=1). Step 43 (debt 108): replaces the POSIX `SLOT_DEBUG=1 pnpm …` that cmd.exe and PowerShell cannot run. A missing debug.env makes Node refuse to start — never a quiet start with the gate shut.",
+    "start:debug": "node --env-file=debug.env dist/index.js",
     "//typecheck": "The golden test, typechecked (step 24). Strip-types erases types without checking them; see tsconfig.test.json.",
     "typecheck": "tsc -p tsconfig.test.json",
     "//test": "THE GOLDEN TEST (step 24). It BUILDS FIRST, and builds this package's DEPENDENCIES too (`...`), because the test hashes dist/ — and @rfs/math-engine's own `test` only typechecks, so its dist/ can be stale. Without the build, editing the engine's source and running `pnpm test` would hash the OLD engine and report 'unchanged': the one way to make 'changing reel code moves the hash' silently false. ~270 ms for the 100,000 spins (×3 runs in the file), so it lives in `pnpm test` rather than a separate script.",

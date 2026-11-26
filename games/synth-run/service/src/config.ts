@@ -110,7 +110,9 @@ export const PORT = Number(process.env.PORT ?? 4100);
  *     any client that ever used it. Hiding a documented field is not security;
  *     it is the loss of the most useful error message in the system.
  *
- * Turn it on with `pnpm slot:debug`, which is `SLOT_DEBUG=1 pnpm slot`. The
+ * Turn it on with `pnpm slot:debug`, which starts this service with
+ * `node --env-file=debug.env` (step 43; it was `SLOT_DEBUG=1 pnpm slot`, a POSIX
+ * form Windows' shells cannot run — debt 108). The
  * startup banner SHOUTS when it is open, because the failure this guards against
  * is not "somebody turns it on" but "somebody leaves it on".
  */
