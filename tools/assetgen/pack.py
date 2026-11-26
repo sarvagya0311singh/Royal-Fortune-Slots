@@ -97,7 +97,16 @@ def shelf_pack(items, pad=4, maxw=2048):
     H = y + rowh
     W = 1 << (W-1).bit_length(); H = 1 << (H-1).bit_length()
     atlas = Image.new("RGBA", (W, H), (0,0,0,0))
-    for name, im, px, py in place: atlas.paste(im, (px, py), im)
+    # STEP 44 (debt 116): A PLAIN PASTE — NO MASK. This line was
+    #     atlas.paste(im, (px, py), im)
+    # and using the image as its own mask BLENDS it onto the transparent sheet:
+    # each pixel becomes im × a/255 + sheet × (1 − a/255), so alpha came out as
+    # a²/255 and colour darkened by a/255 — every semi-transparent pixel (a
+    # symbol's soft edge, the whole blur strip) fainter and darker than the art.
+    # Frames never overlap (`pad`) and the sheet is empty, so there is nothing
+    # to blend with: copying the pixels is the whole job, and a frame cut back
+    # out of the atlas now equals its source in all four channels (measured).
+    for name, im, px, py in place: atlas.paste(im, (px, py))
     return atlas, frames
 
 def write_atlas(name, items2x, outdir):

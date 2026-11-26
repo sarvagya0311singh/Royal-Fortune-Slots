@@ -100,19 +100,34 @@ MARGIN = 2.0        # how far past the measured cross-platform value is allowed
 # Measured baselines: the Linux-built pack vs a macOS regeneration, same pinned
 # Pillow, same vendored faces. (strong_fraction, mean_delta). Re-derive any time
 # with `--against <the Linux commit>`; the numbers print on every run.
+#
+# STEP 44 — RE-MEASURED, AND SIX LINES REMOVED. Until step 44 this table also held
+#     'games/synth-run/assets/v1/symbols.png':         (0.001568, 22.4),
+#     'games/synth-run/assets/v1/symbols@2x.png':      (0.001380, 83.0),
+#     'games/synth-run/assets/v1/symbols-blur.png':    (0.000001, 4.3),
+#     'games/synth-run/assets/v1/symbols-blur@2x.png': (0.000001, 6.8),
+#     'games/synth-run/assets/v1/hero.png':            (0.003604, 27.0),
+#     'games/synth-run/assets/v1/hero@2x.png':         (0.002770, 94.8),
+# measured at step 03 on PLACEHOLDER art whose labels were rendered text. Since
+# step 38 those images are the owner's art with no rendered text at all, and
+# step 44 changed the atlases' pixels (the packer's alpha fix, debt 116). Step 44
+# regenerated the fixed pack on two CPU architectures (x86_64 and aarch64, both
+# python:3.11-slim, Pillow 12.2.0, NumPy 2.4.4): every image pixel-identical,
+# every JSON byte-identical. So these six are NON-TEXT assets now — exact
+# identity, no tolerance — which is what removing them from this table means.
+# A macOS regeneration was not available to re-measure; if one ever differs
+# here, that is a finding about the platform, to be measured, not absorbed.
 BASELINE = {
-    'games/synth-run/assets/v1/symbols.png':         (0.001568, 22.4),
-    'games/synth-run/assets/v1/symbols@2x.png':      (0.001380, 83.0),
-    'games/synth-run/assets/v1/symbols-blur.png':    (0.000001, 4.3),
-    'games/synth-run/assets/v1/symbols-blur@2x.png': (0.000001, 6.8),
-    'games/synth-run/assets/v1/hero.png':            (0.003604, 27.0),
-    'games/synth-run/assets/v1/hero@2x.png':         (0.002770, 94.8),
     'docs/reference/mock-game.png':                   (0.002194, 32.6),
     'docs/reference/mock-lobby.png':                  (0.003557, 61.4),
     # The shell atlases carry baked button labels and the tile's title, so they
     # are text-bearing — but they were repacked when the tile was resized, so
     # there is no clean cross-platform baseline for them yet. It gets measured
     # on the first regeneration that does not change a frame size.
+    # STEP 44: that regeneration happened (no frame size changed) and measured
+    # 0 — but only between two LINUX architectures, where Pillow renders the same
+    # text. The baseline is about the platform whose text rendering differs
+    # (macOS, step 03), which this machine cannot run; so still not enforced.
     'client/public/assets/v1/shell.png':              None,
     'client/public/assets/v1/shell@2x.png':           None,
 }
