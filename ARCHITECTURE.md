@@ -356,6 +356,31 @@ deployed once for the whole site.
 It is also the shape microservices actually want: **one service per thing that has its own
 lifecycle**, not one service per noun.
 
+### 5.4 Production — where each piece runs (step 40)
+
+The deployment rulings of 2026-11-22 (`docs/decisions.md`), made real and measured at step 40.
+
+| piece | runs on | built from | reaches |
+|---|---|---|---|
+| **client** | Railway service `client` — nginx 1.27 with `client/nginx.conf` (§13's two hosting rules) | the root `Dockerfile`, stage chosen by the service variable `RFS_SERVICE=client`; `VITE_PLATFORM_URL` (the platform's public `https://` address) baked in at build | the platform, from the player's browser, over HTTPS and `wss://` |
+| **platform** (§5.1) | Railway service `platform` — `node dist/index.js` on Railway's injected `PORT` | the same `Dockerfile`, `RFS_SERVICE=platform` | Postgres over Railway's **private network** (`postgres.railway.internal`, plain TCP); each game's slot service over HTTPS, SigV4-signed |
+| **Postgres** | Railway's managed PostgreSQL, image `ghcr.io/railwayapp-templates/postgres-ssl:17`, one 0.5 GB volume, no public access | never built by us; the platform migrates it at boot | — |
+| **slot service** (§5.2), one per game | AWS Lambda `rfs-synth-run` in `ap-southeast-2`, behind a Function URL with `AWS_IAM` auth | `pnpm deploy` in Docker (steps 36–37), uploaded by hand — never by Railway | nothing |
+
+- **Railway builds from GitHub, branch `main`**, each service on its own: a commit rebuilds a
+  service only when it touches one of that service's **watch paths**, so a client change never
+  restarts the platform, and a docs-only commit builds nothing. Development is on `dev`; `main`
+  moves only by the owner's merge (step 39's ruling).
+- **Railway's region is `iad` (US East)**, chosen by Railway on the Free plan; the Lambda is in
+  Sydney (the only region this AWS project allows Lambda in), so each spin crosses the Pacific
+  — ~220 ms warm inside the platform (debt 112).
+- **A deployment goes live only after its healthcheck passes** (`/games` on the platform, `/` on
+  the client); a deployment that refuses to start leaves the previous one serving.
+- **Free plan, Serverless on** for client and platform: an idle service sleeps and the next
+  request wakes it.
+- **Every Railway setting lives in the dashboard, not in git** (debt 121); `docs/steps/40-railway.md`
+  lists each one and is updated with every change.
+
 ---
 
 ## 6. The client
@@ -1738,6 +1763,7 @@ Begins only when the owner says part 1 is finished.
 | **37** | Dragon Run becomes Synth Run | The full rename — display name "Synth Run", id `synth-run` (folder, packages, routes, asset scope, `SLOT_SERVICES` keys, scripts, Docker, tools, tests) — and a new Lambda `rfs-synth-run` replacing `rfs-dragon-run`. No art change (step 38); old rounds keep `dragon-run` as history. | `/synth-run` plays a settled spin natively, in Compose and against the new Lambda; the golden moves only where text moved, proved; the old function is gone |
 | **38** | Synth Run's art and the thicker reel frame | The owner's final game art (ten symbols, background, frame, hero) through `tools/assetgen/replace/`, with its source and licence in the manifest; `game.frame` 988 × 626 at (96, 96) with a 36px border and painted dividers, `FRAME_PADDING` 36, the grid area unchanged at 916 × 554 and 12px higher; the jackpot strip's region removed; the dragon art tooling deleted. | The generator reproduces the committed pack before the change (control) and changes only the replaced art after it; every atlas frame is its intended symbol; the boot refuses a stale frame size; the golden does not move |
 | **39** | The featured card | The catalog's first entry is featured in the lobby's hero column under MOST POPULAR: its key art `lobby.hero.<id>` (found by convention in that game's own pack, JSON only) at the column's exact size, as a button into the game, with hover, press and an idle glow (off under reduced motion); no tile for it; a fallback tile and one warning if the art is missing. Reverses step 04's empty-hero ruling. | The card shows the art at its exact size at rest and hovered, opens the game by click and by keyboard, falls back to a tile when the manifest is blocked, and the lobby still downloads no Pixi |
+| **40** | Railway: the site live | One Railway project, three services built from `main` by watch paths: `client` (nginx; Dockerfile stage `client` by `RFS_SERVICE`; `VITE_PLATFORM_URL` baked at build), `platform` (stage `platform`; `DATABASE_URL` over the private network; SigV4 to the Lambda `rfs-synth-run` in `ap-southeast-2`), and managed PostgreSQL pinned to 17. Settings in the dashboard, recorded in the step doc. No code change. | The public client plays a spin that settles in Railway's Postgres; the player keeps balance, level and name across a platform redeploy; a missing AWS secret fails the new deployment while the old keeps serving; a wrong region answers 502 with no debit |
 
 <a name="row34-note"></a>
 > **Row 34 was added by step 34** (2026-11-22), from the owner's brief, after the deployment rulings
