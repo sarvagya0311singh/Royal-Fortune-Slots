@@ -114,6 +114,7 @@ import { SCHEMA_VERSION } from '@rfs/contracts';
 
 import { slotServiceOrigin } from '../catalog/slotServices.js';
 import { slotRequestInit } from './sigv4.js';
+import { slotAnsweredWrongly, slotRefused, slotTimedOut, slotUnreachable } from './upstreamFailure.js';
 import { CRASH_AFTER_SETTLE, CRASH_ENV, isUpstreamTimeout, UPSTREAM_TIMEOUT_MS } from '../config.js';
 import { award, progressFor, xpFor } from '../levels.js';
 import type { Storage } from '../storage/index.js';
@@ -443,16 +444,17 @@ async function runSpin(
         await releaseRound(`the slot service gave no answer in ${String(UPSTREAM_TIMEOUT_MS)} ms`);
         return upstreamTimedOut(request.gameId, upstream);
       }
-      log.error(`[platform] slot service unreachable at ${upstream}:`, cause);
-      await releaseRound('the slot service could not be reached');
-      return bad(
-        502,
-        `the slot service for '${request.gameId}' did not answer`,
-        `Nothing answered at ${upstream}. The game EXISTS — this platform has an address for it ` +
-          '— but the process serving it is not running. Start it with `pnpm slot`. THE ROUND WAS ' +
-          'RELEASED: nothing was rolled and nothing was debited, so the same clientRoundId may be ' +
-          'sent again. The platform does not retry; the client recovers (step 23).',
+      // STEP 42 (debt 111): the address and the cause go to the LOG; the body
+      // says what happened and what to do (`upstreamFailure.ts`). Until step 42
+      // the hint named the address — in production, the Lambda's Function URL.
+      log.error(
+        `[platform] slot service unreachable at ${upstream} — the game EXISTS (it has an address); is its ` +
+          'process running? Locally: `pnpm slot`. THE ROUND WAS RELEASED: nothing rolled, nothing debited; ' +
+          'the same clientRoundId may be sent again. The platform does not retry; the client recovers (step 23).',
+        cause,
       );
+      await releaseRound('the slot service could not be reached');
+      return { status: 502, body: slotUnreachable(request.gameId, 'spin') };
     }
 
     if (!response.ok) {
@@ -474,27 +476,29 @@ async function runSpin(
       // forcedOffsets with the gate shut — both are facts about the REQUEST, and
       // dressing them as 502 would send the caller looking at a process that is
       // working perfectly. Every other upstream status is a 502.
+      //
+      // STEP 42 (debt 111): in BOTH branches the upstream's own body goes to the
+      // log and never to the player. Until step 42 the 400 carried it as
+      // `upstream` and the 502's hint quoted it with the address — and in
+      // production a body can be AWS's ("Credential should be scoped to a valid
+      // region."), not ours: nothing here can tell the two apart.
+      log.error(
+        `[platform] slot service ${upstream} returned HTTP ${String(response.status)}: ${detail} · ` +
+          'the round was released; nothing was debited',
+      );
       if (response.status === 400) {
         return {
           status: 400,
           body: {
-            error: `the slot service for '${request.gameId}' refused this spin`,
-            upstream: safeJson(detail),
+            error: `the slot service for '${request.gameId}' refused this spin (HTTP 4xx)`,
             hint:
-              'The maths refused the request itself. Nothing was rolled and nothing was debited; ' +
-              'the round was released and this clientRoundId may be reused.',
+              'The maths refused the request itself (a bet level it does not have, or forced ' +
+              'offsets with its debug gate shut). Nothing was debited: the round was released, ' +
+              'so this clientRoundId may be reused.',
           },
         };
       }
-      log.error(
-        `[platform] slot service ${upstream} returned HTTP ${String(response.status)}: ${detail}`,
-      );
-      return bad(
-        502,
-        `the slot service for '${request.gameId}' failed this spin`,
-        `Asked ${upstream} and it answered HTTP ${String(response.status)}: ${detail}. The round ` +
-          'was released; nothing was debited.',
-      );
+      return { status: 502, body: slotRefused(request.gameId, 'spin', response.status) };
     }
 
     let outcome: SlotSpinOutcome;
@@ -503,12 +507,8 @@ async function runSpin(
     } catch (cause) {
       await releaseRound('the slot service answered with a body that could not be read as JSON');
       if (isUpstreamTimeout(cause)) return upstreamTimedOut(request.gameId, upstream);
-      log.error(`[platform] slot service ${upstream} returned non-JSON:`, cause);
-      return bad(
-        502,
-        `the slot service for '${request.gameId}' answered with something that is not JSON`,
-        `Asked ${upstream}. The round was released; nothing was debited.`,
-      );
+      log.error(`[platform] slot service ${upstream} returned non-JSON (the round was released; nothing was debited):`, cause);
+      return { status: 502, body: slotAnsweredWrongly(request.gameId, 'spin') };
     }
 
     const complaint = checkOutcome(outcome, request.gameId, upstream);
@@ -686,23 +686,17 @@ async function runSpin(
  * recovery query for it answers `UNKNOWN`.
  */
 function upstreamTimedOut(gameId: string, upstream: string): SpinProxyResult {
-  log.error(`[platform] slot service ${upstream} gave no answer in ${String(UPSTREAM_TIMEOUT_MS)} ms`);
-  return bad(
-    504,
-    `the slot service for '${gameId}' did not answer within ${String(UPSTREAM_TIMEOUT_MS)} ms`,
-    `Asked ${upstream} and gave up after ${String(UPSTREAM_TIMEOUT_MS)} ms (UPSTREAM_TIMEOUT_MS). ` +
-      'THE ROUND WAS RELEASED: nothing was rolled and nothing was debited.',
+  // STEP 42: the address stays in the log; the hint used to repeat it.
+  log.error(
+    `[platform] slot service ${upstream} gave no answer in ${String(UPSTREAM_TIMEOUT_MS)} ms (UPSTREAM_TIMEOUT_MS) · ` +
+      'THE ROUND WAS RELEASED: nothing was rolled and nothing was debited',
   );
+  return { status: 504, body: slotTimedOut(gameId, 'spin', UPSTREAM_TIMEOUT_MS) };
 }
 
-/** `JSON.parse` that never throws — an upstream body is quoted, not trusted. */
-function safeJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
-}
+// STEP 42: `safeJson` (a never-throwing `JSON.parse`, used to quote the
+// upstream's 400 body to the player) is gone with that quote; the body is
+// logged as text.
 
 /**
  * Is this actually a spin outcome, and from the game we asked?
@@ -719,31 +713,28 @@ function checkOutcome(
   gameId: string,
   upstream: string,
 ): SpinProxyResult | null {
+  // STEP 42 (debt 111): each refusal's REASON is logged with the address; the
+  // player gets `slotAnsweredWrongly` — what happened and that nothing was
+  // debited. Until step 42 each hint began "Asked <url>". The checks, and that
+  // every one of them refuses rather than settles, are unchanged.
+  const wrong = (why: string): SpinProxyResult => {
+    log.error(`[platform] slot service ${upstream}: ${why} · the round was released; nothing was debited`);
+    return { status: 502, body: slotAnsweredWrongly(gameId, 'spin') };
+  };
   if (typeof outcome !== 'object' || outcome === null) {
-    return bad(
-      502,
-      `the slot service for '${gameId}' answered with no outcome`,
-      `Asked ${upstream}.`,
-    );
+    return wrong('answered with no outcome');
   }
   if (outcome.gameId !== gameId) {
-    return bad(
-      502,
-      `the slot service for '${gameId}' serves '${String(outcome.gameId)}' instead`,
-      `Asked ${upstream}. Rolling a spin on a different game's maths and charging for it under ` +
-        'this id would be worse than refusing, because nothing downstream could tell.',
-    );
+    // Rolling a spin on a different game's maths and charging for it under this
+    // id would be worse than refusing, because nothing downstream could tell.
+    return wrong(`serves '${String(outcome.gameId)}', not '${gameId}'`);
   }
   if (!Number.isSafeInteger(outcome.minPlayerLevel) || outcome.minPlayerLevel < 1) {
     // STEP 30: FAIL CLOSED. A gate the platform was not told is a gate it cannot
     // enforce, and enforcing it is the platform's job (ruling 4) — so an outcome
     // without one is refused, never settled as if the bet were open.
-    return bad(
-      502,
-      `the slot service for '${gameId}' did not say which player level this bet opens at`,
-      `Asked ${upstream}. Step 30: every SlotSpinOutcome carries minPlayerLevel (from betLevels.json's ` +
-        'minPlayerLevels). Without it the platform cannot enforce the bet gate, so it refuses rather ' +
-        'than settle a bet that may be locked. The round was released; nothing was debited.',
+    return wrong(
+      "did not say which player level this bet opens at (step 30: every SlotSpinOutcome carries minPlayerLevel, from betLevels.json's minPlayerLevels)",
     );
   }
   if (
@@ -758,12 +749,7 @@ function checkOutcome(
     // refuses to hand a non-integer or a negative to the wallet. §9.1's
     // whole-coins rule is what makes every balance exact, and the wallet is the
     // last place that would notice it had been broken.
-    return bad(
-      502,
-      `the slot service for '${gameId}' answered with numbers a wallet cannot take`,
-      `Asked ${upstream}. §9.1: money is whole positive coins as plain integers. This platform ` +
-        'does not repair a payload; it refuses one.',
-    );
+    return wrong('answered with numbers a wallet cannot take (§9.1: whole positive coins as plain integers; this platform refuses a payload, it does not repair one)');
   }
   return null;
 }

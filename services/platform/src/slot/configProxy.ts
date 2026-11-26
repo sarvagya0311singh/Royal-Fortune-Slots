@@ -37,6 +37,7 @@ import type { SlotConfig, SlotDefinition } from '@rfs/contracts';
 
 import { slotServiceOrigin } from '../catalog/slotServices.js';
 import { slotRequestInit } from './sigv4.js';
+import { slotAnsweredWrongly, slotRefused, slotTimedOut, slotUnreachable } from './upstreamFailure.js';
 import { isUpstreamTimeout, UPSTREAM_TIMEOUT_MS } from '../config.js';
 import type { Storage } from '../storage/index.js';
 // THE LOGGER (logging pass): this file's faults through `log.error`, text unchanged.
@@ -188,17 +189,16 @@ export async function proxySlotConfig(
     // IT IS A SECOND PROCESS AND IT WILL BE DOWN. This is the failure that
     // actually happens in development, and the one most easily mistaken for a
     // missing game, so it names the process and the command that starts it.
-    log.error(`[platform] slot service unreachable at ${upstream}:`, cause);
-    return {
-      status: 502,
-      body: {
-        error: `the slot service for '${request.gameId}' did not answer`,
-        hint:
-          `Nothing answered at ${upstream}. The game EXISTS — this platform has an address ` +
-          'for it — but the process serving it is not running. Start it with `pnpm slot`. ' +
-          'There is no retry and no cached copy of the maths.',
-      },
-    };
+    // STEP 42 (debt 111): the address and the cause go to the LOG only; the
+    // body says what happened and what to do (`upstreamFailure.ts`). Until
+    // step 42 the hint read "Nothing answered at <url> … Start it with
+    // `pnpm slot`" — in production, the Lambda's Function URL, in the browser.
+    log.error(
+      `[platform] slot service unreachable at ${upstream} — the game EXISTS (it has an address); ` +
+        'is its process running? Locally: `pnpm slot`. No retry, no cached copy of the maths.',
+      cause,
+    );
+    return { status: 502, body: slotUnreachable(request.gameId, 'config') };
   }
 
   if (!response.ok) {
@@ -209,21 +209,17 @@ export async function proxySlotConfig(
       if (isUpstreamTimeout(cause)) return configTimedOut(request.gameId, upstream);
       throw cause;
     }
+    // The upstream body verbatim — IN THE LOG. Step 11's slot service answers a
+    // misroute with "this service serves 'synth-run', not 'tiger-gold'", the
+    // sentence that diagnoses a wrong SLOT_SERVICES entry, so it is kept whole,
+    // for the operator. STEP 42 (debt 111): until then it was ALSO sent to the
+    // browser as `upstream: { status, body }` with "Asked <url>" — in production
+    // the Function URL and AWS's own message, in the player's hands.
     log.error(
-      `[platform] slot service ${upstream} returned HTTP ${String(response.status)}: ${detail}`,
+      `[platform] slot service ${upstream} returned HTTP ${String(response.status)}: ${detail} ` +
+        "(that address comes from this platform's SLOT_SERVICES)",
     );
-    return {
-      status: 502,
-      body: {
-        error: `the slot service for '${request.gameId}' refused the request`,
-        // The upstream body verbatim. Step 11's slot service answers a misroute
-        // with "this service serves 'synth-run', not 'tiger-gold'", which is
-        // the sentence that diagnoses a wrong SLOT_SERVICES entry — summarising
-        // it away would throw out the only useful fact in the failure.
-        upstream: { status: response.status, body: detail },
-        hint: `Asked ${upstream}. That address comes from this platform's slot-service config.`,
-      },
-    };
+    return { status: 502, body: slotRefused(request.gameId, 'config', response.status) };
   }
 
   let definition: SlotDefinition;
@@ -232,13 +228,7 @@ export async function proxySlotConfig(
   } catch (cause) {
     if (isUpstreamTimeout(cause)) return configTimedOut(request.gameId, upstream);
     log.error(`[platform] slot service ${upstream} returned non-JSON:`, cause);
-    return {
-      status: 502,
-      body: {
-        error: `the slot service for '${request.gameId}' answered with something that is not JSON`,
-        hint: `Asked ${upstream}.`,
-      },
-    };
+    return { status: 502, body: slotAnsweredWrongly(request.gameId, 'config') };
   }
 
   // A 200 with the wrong body is the failure that gets blamed on the client,
@@ -247,27 +237,20 @@ export async function proxySlotConfig(
   // listening on that port" — and `gameId` is the one that also catches a
   // SLOT_SERVICES entry pointing at the wrong game's service.
   if (typeof definition !== 'object' || typeof definition.gameId !== 'string') {
-    return {
-      status: 502,
-      body: {
-        error: `the slot service for '${request.gameId}' answered with no gameId`,
-        hint:
-          `Asked ${upstream} and got JSON that is not a SlotDefinition (§12.1). ` +
-          'Something other than a slot service may be listening on that address.',
-      },
-    };
+    log.error(
+      `[platform] slot service ${upstream} answered with no gameId — JSON that is not a SlotDefinition ` +
+        '(§12.1). Something other than a slot service may be listening on that address.',
+    );
+    return { status: 502, body: slotAnsweredWrongly(request.gameId, 'config') };
   }
   if (definition.gameId !== request.gameId) {
-    return {
-      status: 502,
-      body: {
-        error: `the slot service for '${request.gameId}' serves '${definition.gameId}' instead`,
-        hint:
-          `Asked ${upstream}. This platform's address for '${request.gameId}' points at a ` +
-          "different game's service — serving its maths under this id would be worse than " +
-          'refusing, because the client would render the wrong machine and never know.',
-      },
-    };
+    // Serving its maths under this id would be worse than refusing: the client
+    // would render the wrong machine and never know.
+    log.error(
+      `[platform] slot service ${upstream} serves '${definition.gameId}', not '${request.gameId}' — ` +
+        "this platform's SLOT_SERVICES address points at a different game's service.",
+    );
+    return { status: 502, body: slotAnsweredWrongly(request.gameId, 'config') };
   }
 
   // -- 4. THE ONE FIELD THE SLOT SERVICE CANNOT KNOW -----------------------
@@ -308,12 +291,7 @@ export async function proxySlotConfig(
  * request reserves nothing.
  */
 function configTimedOut(gameId: string, upstream: string): ConfigProxyResult {
-  log.error(`[platform] slot service ${upstream} gave no answer in ${String(UPSTREAM_TIMEOUT_MS)} ms`);
-  return {
-    status: 504,
-    body: {
-      error: `the slot service for '${gameId}' did not answer within ${String(UPSTREAM_TIMEOUT_MS)} ms`,
-      hint: `Asked ${upstream} and gave up after ${String(UPSTREAM_TIMEOUT_MS)} ms (UPSTREAM_TIMEOUT_MS).`,
-    },
-  };
+  // STEP 42: the address stays in the log; the hint used to repeat it.
+  log.error(`[platform] slot service ${upstream} gave no answer in ${String(UPSTREAM_TIMEOUT_MS)} ms (UPSTREAM_TIMEOUT_MS)`);
+  return { status: 504, body: slotTimedOut(gameId, 'config', UPSTREAM_TIMEOUT_MS) };
 }
