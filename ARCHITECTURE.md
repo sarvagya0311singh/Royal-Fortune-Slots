@@ -1776,6 +1776,12 @@ Begins only when the owner says part 1 is finished.
 > `node dist/index.js`. **There is no row 33 in this table**; the number was the owner's and
 > nothing was invented for it.
 
+<a name="row33-note"></a>
+> **Row 33 is unused because the Dragon Run art pass (commit `9e074d1`, 2026-11-02) was a
+> maintenance pass, not a step** — the owner's statement, recorded in the maintenance pass after
+> step 44 (2026-11-26). Its after-the-fact record is `docs/maintenance/dragon-art-pass.md`. The
+> note above, from step 34, is kept as written.
+
 <a name="rows27-32-note"></a>
 > **Rows 27–32 were rewritten at the maintenance pass after step 29**, recording three re-scopes
 > and one split, each taken by the owner and measured by the step named:

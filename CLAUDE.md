@@ -11,13 +11,22 @@ A **personal learning project** belonging to Sarvagya Singh. Not commercial, not
 Two things share this repository: a slot platform (**Royal Fortune Slots**, first slot
 **Synth Run**) and, later, a multi-agent development system. Three phases:
 
-- **Phase 1 part 1 — where we are now.** Synth Run built by hand, one step per session.
-- Phase 1 part 2 — sockets, database, profile.
-- Phase 2 — a second slot built by an eight-agent team, plus RTP and AWS.
+- **Phase 1 part 1 — COMPLETE** (steps 00–24). Synth Run built by hand, one step per session.
+- **Phase 1 part 2 — COMPLETE** (steps 25–32). Sockets, database, profile.
+- **Phase 1, continued** — deployment (steps 34–40), the Synth Run reskin (37–39) and fixes
+  (41–44). Synth Run's slot service on AWS Lambda was brought into phase 1 by the owner's ruling
+  of 2026-11-22.
+- Phase 2 — a second slot built by an eight-agent team, plus RTP, volatility and simulation.
+  **It has NOT begun**, and starts only on the owner's word.
 - Phase 3 — automation.
 
 **Phases never advance on their own.** The owner says when. Do not begin phase 2 work because
 phase 1 looks finished.
+
+## Branches
+
+All development is on `dev`. `main` moves only by the owner's `git merge --ff-only dev`.
+Railway deploys from `main`.
 
 ## The point of the project
 
@@ -108,4 +117,6 @@ find a conflict that is *not* in the errata, stop and raise it — do not pick a
 
 ---
 
-**Current step: 09 — The math data.**
+**Last step done: 44 — the packer keeps the art's transparency exactly (then a maintenance pass).
+The game is live at https://client-production-d98bf824.up.railway.app/. The next item is decided
+by the owner.**
