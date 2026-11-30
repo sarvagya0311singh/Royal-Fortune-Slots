@@ -164,6 +164,8 @@ fences only, as before).
 ## 5 · THE DEBT LIST
 
 **Debt 122 — FIXED ON `dev`, NOT YET CLOSED.** It closes when the live proof (§6) passes on Railway.
+*(2026-11-30: the live proof ran; the sweep part held, a redeploy still disconnects the open game,
+and the owner kept 122 open. See §6.)*
 
 **Added:**
 
@@ -174,7 +176,71 @@ fences only, as before).
 
 ## 6 · THE LIVE PROOF ON RAILWAY — after the owner's release
 
-TO BE APPENDED at the end of the run.
+**Appended 2026-11-30**, from the run of 2026-11-26 at 23:46–23:52 IST. The owner released `dev` to
+`main` at 23:47 (`main` = `origin/main` = `origin/dev` = `1d158bb`). Measured with `railway.cmd`
+and the in-app browser on the live client. **Verdict: debt 122's fix holds live, but the proof as
+the brief wrote it FAILED, and debt 122 STAYS OPEN by the owner's ruling (below).**
+
+### What rebuilt
+
+```
+platform  703f6282-f414-41ef-9108-12f5ea4277c9 | SUCCESS | 2026-11-26 23:48:11 +05:30
+client    8de668b9-cb97-4024-82f9-628b2f6c4add | SUCCESS | 2026-11-26 23:48:11 +05:30
+```
+
+Both services, as the close predicted (the root `package.json` is in both watch paths).
+
+### Migration 005 in the platform's boot log (deployment 703f6282)
+
+```
+[platform] boot   migration 005 · applying 005_instances.sql
+[platform] boot   migration 005 · sessions  0 unreleased socket session(s) were opened by pre-41 code (instance_id NULL) — never swept: no process can be proved gone for them
+[platform] boot   storage: postgres postgresql://postgres:***@postgres.railway.internal:5432/railway · migrations 001, 002, 003, 004, 005 · found 8 player(s), 26 session(s) (not released: 13 http, 0 socket), 50 settled round(s), 0 fence(s) — they survived the last process · swept 0 socket session(s) of process(es) whose lease had expired, and 0 fence(s) with them · this process is instance 57851824, lease 45,000 ms renewed every 15,000 ms
+```
+
+**The legacy count was 0**, so debt 123 has nothing to clean up on Railway today (both services
+were asleep at the release; no socket was open on the old code).
+
+### The redeploy with the live game open
+
+1. The live game opened in the in-app browser (balance 49,960,000). One spin on process `57851824`:
+   `r_8bde6f44-… SETTLED · bet 20000 · win 40000` → **49,980,000**.
+2. `railway.cmd redeploy --service platform --yes` at 23:50:30. The new deployment `7a243f08`
+   booted while the old one still served:
+
+   ```
+   found 8 player(s), 27 session(s) (not released: 13 http, 1 socket), 51 settled round(s), 0 fence(s) … swept 0 socket session(s) of process(es) whose lease had expired, and 0 fence(s) with them · this process is instance 147a30f6, lease 45,000 ms renewed every 15,000 ms
+   ```
+
+   **The tab's live socket session was seen and NOT swept — the defect debt 122 named is gone.**
+   (Step 40 measured `swept 1` in the same situation.)
+3. Railway then stopped the old deployment (`Stopping Container` ends `703f6282`'s log). **That
+   closed the tab's socket.** The game showed **CONNECTION LOST — TAP TO START A NEW SESSION**, the
+   overlay step 26 designed for ANY close (it never reconnects silently). A SPIN pressed then never
+   reached the new process (its log shows no round) and nothing was debited.
+4. Tapping it: **"CONNECTION RESTORED · BALANCE 49,980,000"**. The next spin settled on the new
+   process: **50,100,000**.
+
+**Classified: RAILWAY ENVIRONMENT meeting designed behaviour — not a defect in step 41's code.**
+A Railway redeploy ends the old process, and the socket lives in that process, so no boot-sweep
+rule can keep the tab connected. The brief's "the tab stays connected and can still spin" cannot be
+met by step 41. Not measured: a spin DURING the overlap (between the new boot and the old stop).
+
+### The client's edges (step 44, live)
+
+The live client serves `/games/synth-run/assets/v1/symbols-blur@2x.png` at **2,066,820 bytes**, the
+regenerated file (the pre-44 one is 1,788,028 B). Screenshots of the restored game were sent to the
+owner and are not committed.
+
+### The owner's ruling (2026-11-30)
+
+**Debt 122 stays OPEN.** Two options were put to him: close 122 against what step 41 claims (the
+new process sweeps 0 beside a live one) and record the disconnect as a new debt; or keep 122 open.
+He chose to keep it open. **Debt 122, as it now reads: a platform redeploy on Railway disconnects
+every open game — the player sees CONNECTION LOST and must tap once to continue (balance kept, no
+money lost). The boot sweep part is fixed and proved live (step 41); what is left is the
+disconnect itself.** Removing the tap means reconnecting automatically, which reverses step 26's
+"never silently" — the owner's decision, in a later step.
 
 ## WHAT WAS PROVED
 
@@ -188,7 +254,8 @@ TO BE APPENDED at the end of the run.
 
 ## WHAT WAS NOT
 
-- **Railway** (§6, after the release).
+- **Railway** (§6, after the release). *(2026-11-30: run; the sweep held live, the tab was
+  disconnected by the old deployment's stop; 122 stays open.)*
 - **A process that stalls longer than 45 s** (D41-8) — reasoned, not produced.
 - **A real SIGTERM** — Railway's removal of a deployment; `Stop-Process -Force` is the harsher case.
 

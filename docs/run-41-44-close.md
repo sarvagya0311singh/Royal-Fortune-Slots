@@ -128,3 +128,9 @@ TO BE DONE after the owner confirms the push: which services rebuilt; migration 
 platform's boot log; a platform redeploy with the live game open in a tab — the tab stays connected
 and can still spin; the client's edges no longer faint. Appended to `docs/steps/41-boot-sweep-lease.md`;
 debt 122 closed there. The owner commits that docs-only change (it builds nothing).
+
+**Done 2026-11-26, recorded 2026-11-30** — `docs/steps/41-boot-sweep-lease.md` §6. Both services
+rebuilt; migration 005 applied; the redeployed platform swept 0 beside the live game's socket. But
+Railway's stop of the old deployment disconnected the tab (CONNECTION LOST; one tap restored it,
+balance kept), so **the owner kept debt 122 OPEN**: it now names that disconnect. Step 44's atlas is
+served live.
