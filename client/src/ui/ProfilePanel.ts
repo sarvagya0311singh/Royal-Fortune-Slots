@@ -26,7 +26,7 @@
 // the connection overlay (z-index 998). A connection that drops while it is open
 // covers it; navigating closes it (`main.ts`).
 import type { PlayerNameResponse } from '@rfs/contracts';
-import { checkPlayerName, codePointName, PLAYER_NAME_MAX } from '@rfs/contracts';
+import { checkPlayerName, codePointName, GUEST_NAME_PREFIX, PLAYER_NAME_MAX } from '@rfs/contracts';
 
 import type { Assets } from '../core/assets';
 import { profilePanel } from '../core/layout';
@@ -51,6 +51,8 @@ export const PROFILE_COPY = {
   refused: {
     control: (codePoint: number) => `NOT SAVED · ${codePointName(codePoint)} IS A CONTROL CHARACTER`,
     empty: 'NOT SAVED · A NAME CANNOT BE EMPTY',
+    // STEP 46: `GUEST1024` is what the platform calls a player who has not chosen.
+    reserved: `NOT SAVED · A NAME CANNOT START WITH ${GUEST_NAME_PREFIX}`,
     length: `NOT SAVED · AT MOST ${String(PLAYER_NAME_MAX)} CHARACTERS`,
     type: 'NOT SAVED · A NAME MUST BE TEXT',
     server: 'NOT SAVED · THE SERVER REFUSED IT',
@@ -191,7 +193,8 @@ export function createProfilePanel(
         checked.reason === 'control' ? PROFILE_COPY.refused.control(checked.codePoint)
           : checked.reason === 'length' ? PROFILE_COPY.refused.length
             : checked.reason === 'empty' ? PROFILE_COPY.refused.empty
-              : PROFILE_COPY.refused.type;
+              : checked.reason === 'reserved' ? PROFILE_COPY.refused.reserved
+                : PROFILE_COPY.refused.type;
       if (import.meta.env.DEV) log.input(() => `[profile] name refused BEFORE sending · ${checked.error}`);
       panel.write(message, copy);
       putName(name);

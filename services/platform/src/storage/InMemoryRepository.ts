@@ -1,7 +1,7 @@
 // services/platform/src/storage/InMemoryRepository.ts — the step 04
 // implementation, kept beside step 28's database one.
 //
-// Today: Maps — players (step 29), sessions, wallets, rounds, fences.
+// Today: Maps — players (step 29; numbered from 1 since step 46), sessions, wallets, rounds, fences.
 // Everything is lost when the process restarts, and the boot line says so;
 // `DATABASE_URL` unset mounts this one (step 28's ruling 1). Later: unchanged
 // in shape — it is the column the Postgres implementation is compared against.
@@ -60,6 +60,15 @@ class InMemoryPlayerRepository implements PlayerRepository {
   readonly #balances: Balances;
   readonly #standings: Standings;
 
+  /**
+   * STEP 46: the last player number handed out. Only ever incremented, and
+   * read-and-incremented in the same synchronous turn as the player is made, so
+   * no two `create`s can share one. Like everything here it starts again at 1
+   * after a restart — but so does every player, so no number is ever held by
+   * two players this process knows.
+   */
+  #lastNumber = 0;
+
   constructor(balances: Balances, standings: Standings) {
     this.#balances = balances;
     this.#standings = standings;
@@ -67,7 +76,7 @@ class InMemoryPlayerRepository implements PlayerRepository {
 
   /** The player, its wallet and (step 30) its level 1 in one synchronous turn. */
   create(opening: Coins): Promise<Player> {
-    const player: Player = { id: crypto.randomUUID(), createdAt: Date.now(), name: null };
+    const player: Player = { id: crypto.randomUUID(), number: ++this.#lastNumber, createdAt: Date.now(), name: null };
     this.#players.set(player.id, player);
     this.#balances.set(player.id, opening);
     this.#standings.set(player.id, NEW_PLAYER);

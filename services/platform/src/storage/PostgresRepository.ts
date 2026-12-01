@@ -198,23 +198,34 @@ class PostgresPlayerRepository implements PlayerRepository {
 
   /** The player and its wallet in ONE transaction: no crash can leave one without the other. */
   async create(opening: Coins): Promise<Player> {
-    const player: Player = { id: crypto.randomUUID(), createdAt: Date.now(), name: null };
-    await this.#s.tx(async (c) => {
-      await c.query('INSERT INTO players (id, created_at) VALUES ($1, $2)', [player.id, player.createdAt]);
+    const id = crypto.randomUUID();
+    const createdAt = Date.now();
+    const number = await this.#s.tx(async (c) => {
+      // STEP 46: the DATABASE picks the number (`006_player_numbers.sql`, an
+      // identity column), so fifty players created at once are serialised by
+      // the sequence and never by this process. The column list is unchanged
+      // from step 29, which is what keeps 006 safe for old code too.
+      const { rows } = await c.query<{ number: number }>(
+        'INSERT INTO players (id, created_at) VALUES ($1, $2) RETURNING number',
+        [id, createdAt],
+      );
       // A player's wallet has the PLAYER's id as its own (`wallets_player_is_id`).
-      await c.query('INSERT INTO wallets (id, player_id, opening, balance) VALUES ($1, $1, $2, $2)', [player.id, opening]);
+      await c.query('INSERT INTO wallets (id, player_id, opening, balance) VALUES ($1, $1, $2, $2)', [id, opening]);
+      const assigned = rows[0]?.number;
+      if (assigned === undefined) throw new Error('storage: INSERT … RETURNING number returned no row');
+      return assigned;
     });
-    return player;
+    return { id, number, createdAt, name: null };
   }
 
   async find(id: string): Promise<Player | undefined> {
     if (!UUID.test(id)) return undefined;
-    const { rows } = await this.#s.pool.query<{ id: string; created_at: number; name: string | null }>(
-      'SELECT id, created_at, name FROM players WHERE id = $1',
+    const { rows } = await this.#s.pool.query<{ id: string; number: number; created_at: number; name: string | null }>(
+      'SELECT id, number, created_at, name FROM players WHERE id = $1',
       [id],
     );
     const row = rows[0];
-    return row === undefined ? undefined : { id: row.id, createdAt: row.created_at, name: row.name };
+    return row === undefined ? undefined : { id: row.id, number: row.number, createdAt: row.created_at, name: row.name };
   }
 
   /** Step 31. `players_name_shape` refuses what `checkPlayerName` should already have refused. */

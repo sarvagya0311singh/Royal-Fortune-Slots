@@ -52,12 +52,24 @@ export type Transport = 'http' | 'socket';
  * bearer token for the wallet, minted by the SERVER (owner's Q2).
  */
 export interface Player {
+  /**
+   * The SECRET key (step 46's name for it): the only thing the browser sends,
+   * a bearer token for the wallet, never shown to anyone.
+   */
   readonly id: string;
+  /**
+   * STEP 46. The PUBLIC player number — 1, 2, 3 … in creation order, assigned
+   * by storage at `create` and never reused, however many players are deleted.
+   * Safe to show and to log. It identifies NOTHING on its own: nothing looks a
+   * player up by it, so a guessed number gets nobody's wallet.
+   */
+  readonly number: number;
   /** Epoch milliseconds. */
   readonly createdAt: number;
   /**
    * STEP 31. The name the player chose, or `null` until they choose one — shown
-   * meanwhile as one derived from the id (`player/name.ts`). Already checked by
+   * meanwhile as one derived from the player number, `GUEST1024` (step 46;
+   * from the id before it) — `player/name.ts`. Already checked by
    * `checkPlayerName` when it was stored; the database checks it again.
    */
   readonly name: string | null;
@@ -73,8 +85,12 @@ export interface Player {
  * after" is a window a crash can land in. One call has no window.
  */
 export interface PlayerRepository {
+  /** STEP 46: the new player's `number` is the next one storage has never handed out. */
   create(opening: Coins): Promise<Player>;
-  /** `undefined` for an id that is unknown — or not shaped like one. */
+  /**
+   * `undefined` for an id that is unknown — or not shaped like one. BY THE
+   * SECRET KEY ONLY (step 46): there is deliberately no `findByNumber`.
+   */
   find(id: string): Promise<Player | undefined>;
   /**
    * STEP 30. The player's level and the XP into it (§9.7), as the row holds

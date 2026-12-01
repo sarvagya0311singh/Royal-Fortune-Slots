@@ -7,6 +7,14 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "//typecheck": "Step 46. The tests, typechecked, exactly as packages/math-engine does it (its package.json and tsconfig.test.json say why: --experimental-strip-types erases types without checking them).",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "//test": "Step 46: the name guard (`checkPlayerName`), which lives here because the client and the platform both run it. The root's `pnpm -r test` picks this up with no root edit. Needs no build: the test imports ../src/index.ts, which imports nothing.",
+    "test": "pnpm typecheck && node --disable-warning=ExperimentalWarning --experimental-strip-types --test test/*.test.ts"
+  },
+  "//devDependencies": "@types/node ADDED at step 46, the same range math-engine and the platform already use: types only, for the test's node:test and node:assert imports. It replaces nothing and adds no runtime code; the package's own src still imports nothing.",
+  "devDependencies": {
+    "@types/node": "^22.10.2"
   }
 }

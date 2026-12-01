@@ -101,12 +101,22 @@ export interface SessionOpenResponse {
    * keeps it and sends it on every later `session.open`. Opaque, like `sessionId`.
    */
   readonly playerId: string;
+  /**
+   * STEP 46. The player's PUBLIC number — 1, 2, 3 … in the order players were
+   * created, never reused. Safe to show; it is NOT a key: the platform looks a
+   * player up by `playerId` only, so sending someone's number gets nothing.
+   * A label, so it is never written with comma separators (`GUEST1024`).
+   */
+  readonly playerNumber: number;
   /** Whole coins (§9.1). The PLAYER's wallet (step 29), the server's number, never the client's. */
   readonly balance: number;
   /**
    * STEP 31. The player's display name — the one they chose, or, until they
-   * choose, one the server derives from the player id (`PLAYER 4F2A`). Always
-   * present and always passes `checkPlayerName`. The server's, like the balance.
+   * choose, one the server derives (`GUEST` and the player number, `GUEST1024`,
+   * since step 46; `PLAYER 4F2A` from the id before it). Always present. A
+   * chosen name passes `checkPlayerName`; the derived one deliberately does NOT
+   * (`reserved`), because nobody may choose a name that looks like another
+   * player's default. The server's, like the balance.
    */
   readonly name: string;
   /**
@@ -926,7 +936,7 @@ export type SocketControl =
 //
 // ```ts
 // → { schemaVersion: 1, name: "Synth Hunter" }
-// ← { schemaVersion: 1, name: "Synth Hunter" }        200
+// ← { schemaVersion: 1, name: "Synth Hunter", playerNumber: 1024 }   200 (the number: step 46)
 // ← { error, hint }                                      400 — refused, nothing stored
 // ```
 //
@@ -941,6 +951,10 @@ export type SocketControl =
 // **WHAT IS DELIBERATELY NOT A RULE** (step 31's brief): uniqueness (two
 // players may share a name; the id is the identity), a profanity list, and case
 // (kept as typed). Each is a guess until a second case asks for it.
+//
+// **STEP 46 ADDED ONE RULE, ON THE OWNER'S RULING:** no chosen name may start
+// with "guest" in any capitals, because `GUEST1024` is what the platform calls
+// player 1,024 until they choose. Names chosen before the rule are left as they are.
 
 /** At most this many characters (code points, after trimming). Step 31, decided without the owner. */
 export const PLAYER_NAME_MAX = 16;
@@ -956,7 +970,17 @@ export interface PlayerNameRequest {
 export interface PlayerNameResponse {
   readonly schemaVersion: number;
   readonly name: string;
+  /** STEP 46. The same player's public number, as in `SessionOpenResponse.playerNumber`. */
+  readonly playerNumber: number;
 }
+
+/**
+ * STEP 46. The default name is this and the player number, with no space and
+ * no comma: `GUEST1024`. A name a player TYPES may not start with it, in any
+ * capitals (`checkPlayerName`'s `reserved`), so a default name always means
+ * "this player has not chosen one" and nobody can pass as player 7.
+ */
+export const GUEST_NAME_PREFIX = 'GUEST';
 
 /** One character the guard refused: where, and which. */
 export interface ControlCharacter {
@@ -1008,15 +1032,23 @@ export function codePointName(codePoint: number): string {
  *      tab or ends in a newline is refused for the character it contains,
  *      rather than having it silently trimmed away;
  *   3. trimmed of surrounding spaces, not empty;
- *   4. at most `PLAYER_NAME_MAX` characters, counting code points (`"🐉"` is 1).
+ *   4. (STEP 46) not starting with `GUEST_NAME_PREFIX` in any capitals — the
+ *      default names' prefix. Before the length, so a long `guest…` name is
+ *      told the reason it can never pass rather than one it can fix;
+ *   5. at most `PLAYER_NAME_MAX` characters, counting code points (`"🐉"` is 1).
  *
  * On success, the TRIMMED name — the one to store and show.
+ *
+ * STEP 46's rule is about the LETTERS `g u e s t` only. A look-alike from
+ * another script (Cyrillic `е`, full-width `ＧＵＥＳＴ`) passes: catching those
+ * is a confusables table, which is a guess until someone uses one.
  */
 /** Why a name was refused — for a screen that words it in its own copy. `error` is the sentence. */
 export type PlayerNameRefusal =
   | { readonly ok: false; readonly reason: 'type'; readonly error: string }
   | { readonly ok: false; readonly reason: 'control'; readonly codePoint: number; readonly error: string }
   | { readonly ok: false; readonly reason: 'empty'; readonly error: string }
+  | { readonly ok: false; readonly reason: 'reserved'; readonly error: string }
   | { readonly ok: false; readonly reason: 'length'; readonly length: number; readonly error: string };
 
 export function checkPlayerName(raw: unknown): { readonly ok: true; readonly name: string } | PlayerNameRefusal {
@@ -1036,6 +1068,17 @@ export function checkPlayerName(raw: unknown): { readonly ok: true; readonly nam
   }
   const name = raw.trim();
   if (name === '') return { ok: false, reason: 'empty', error: 'the name is empty' };
+  // `toUpperCase` on the first five UTF-16 units: "guest", "Guest", "gUeSt" all
+  // become "GUEST". (Two non-ASCII characters also upper-case into it — the
+  // long s `ſ` → `S` and the ligature `ﬆ` → `ST` — so `gueſt` is refused too;
+  // erring towards refusing a look-alike is the safe side.)
+  if (name.slice(0, GUEST_NAME_PREFIX.length).toUpperCase() === GUEST_NAME_PREFIX) {
+    return {
+      ok: false,
+      reason: 'reserved',
+      error: `the name starts with "${GUEST_NAME_PREFIX}" (in any capitals), which only the names the platform gives are allowed to`,
+    };
+  }
   const length = [...name].length;
   if (length > PLAYER_NAME_MAX) {
     return { ok: false, reason: 'length', length, error: `the name is ${String(length)} characters; at most ${String(PLAYER_NAME_MAX)}` };

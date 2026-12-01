@@ -45,7 +45,9 @@ async function openAsPlayer(source: LobbySource, why: string): Promise<SessionOp
   const opened = await source.openSession(kept);
   keepPlayerId(opened.playerId);
   if (import.meta.env.DEV) {
-    const who = opened.playerId.slice(0, 8);
+    // STEP 46: the player is named by the PUBLIC number. The id is the secret
+    // key and is no longer printed here, not even in part.
+    const who = String(opened.playerNumber);
     log.conn(() =>
       kept === opened.playerId
         ? `${why}: player ${who} RETURNING · balance ${opened.balance.toLocaleString('en-US')} (the player's wallet, kept by the server)`

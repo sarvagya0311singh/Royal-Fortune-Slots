@@ -1040,6 +1040,10 @@ The reason is debugging: an abbreviated number hides the difference between a go
 one, and it hides an off-by-a-factor-of-ten bug completely. It is also better for players — a
 comma-separated number is a number, and `12.4T` is a label.
 
+**The one exception (step 46): a player number inside a default name** — `GUEST1024`, never
+`GUEST1,024`. It is an identifier, not a quantity: nobody adds it up, and a comma inside a name
+reads as two names.
+
 - The longest string the balance can ever hold is `100,000,000,000,000` — **19 characters.** It
   does not fit the 250 × 52 pill at full type size, so `fitText` reduces it (to roughly 17px from
   20px) rather than growing the pill. Everything below about 100 billion fits at full size. That
@@ -1414,9 +1418,23 @@ interface SessionOpenResponse {
   readonly schemaVersion: number;   // never the literal 1 — see above
   readonly sessionId: string;       // opaque. Send it back; do not parse it.
   readonly playerId: string;        // step 29. The player this session spends for. Keep it.
+  readonly playerNumber: number;    // step 46. The PUBLIC number: 1, 2, 3 … never reused. Shown, never a key.
   readonly balance: number;         // whole coins (§9.1). The SERVER's number — the PLAYER's wallet.
+  readonly name: string;            // step 31. Chosen, or `GUEST<number>` (step 46) until chosen.
+  readonly progress: PlayerProgress; // step 30. §9.7's level and XP.
 }
 ```
+
+> **Step 46 — two identifiers.** `playerId` is the **secret key**: the only thing the browser
+> sends, a bearer token for the wallet, never shown to anyone (log lines print 8 characters of it at
+> most). `playerNumber` is **public**: assigned by the database in creation order (migration 006,
+> an identity column), never reused however many players are deleted, safe to show and log. The
+> platform looks a player up by `playerId` **only** — there is no lookup by number, so a guessed
+> number gets nothing. The default name is `GUEST` and the number with no space and no comma
+> (`GUEST1024`): a label, the one exception to §9.5. A chosen name may not start with "guest" in any
+> capitals (`checkPlayerName`'s `reserved`); names chosen before step 46 are left as they are.
+> `POST /player/name`'s answer carries `playerNumber` too. (`name` and `progress` were added to the
+> block above at step 46; they had been in the contract since steps 31 and 30.)
 
 Sent once, when the site loads. **Finds the player the request names, or mints a new one** (with
 its wallet, at the default bankroll) when the id is absent or unknown, opens a session pointing at
@@ -1769,6 +1787,7 @@ Begins only when the owner says part 1 is finished.
 | **43** | `pnpm deploy` and `pnpm slot:debug` on Windows | `tools/slot-deploy` spawns pnpm through cmd.exe on win32 only (Node 22 refuses a .cmd without a shell); `pnpm slot:debug` runs the service's new `start:debug`, `node --env-file=debug.env`, with a committed `debug.env` holding `SLOT_DEBUG=1`. No dependency; Linux and Docker unchanged. | On Windows `pnpm deploy` validates, packages and invokes the package from a copy (config 200, spin 200, forcedOffsets 400) with the real commit in `builtFrom`, file for file identical to the Docker-built package; Docker's slot stage still builds; `pnpm slot:debug` opens the gate and shouts, `pnpm slot` keeps it shut |
 | **44** | The packer keeps transparency exactly | `pack.py`'s `shelf_pack` pastes each frame onto the empty atlas WITHOUT a mask, so a frame cut back out of an atlas equals its source in all four channels; the six atlases regenerated; `verify.py`'s six stale text baselines removed (those images hold no rendered text since step 38), re-measured across two CPU architectures. | Before the fix every atlas frame differs from its source (max alpha error per atlas shown); after it, every frame of every atlas equals its source exactly; every atlas JSON is byte-identical; the regenerated pack reproduces under the new `verify.py` |
 | **45** | A STOP pressed before the answer uses that answer's switch row | `ReelSpin.landOn` sets `#switchRow` from the answer for EVERY landing, before choosing the profile or the slam (it was set inside `#scheduleProfile` only, so a STOP-first spin read the previous spin's value), and `start`, `placeAt` and `#finish` reset it with `#answeredAt`. The guard is unchanged. `pnpm drop-proxy` gains `/__delay?ms=N`, which holds every `slot.spin` reply. | With a late answer (~950 ms) followed by a STOP-first spin answered at ~550 ms, the old code throws the live error and sticks in `STOPPING`; with the fix, twenty spins of mixed delays and STOP timings never throw and land on the payload; undoing the fix brings the throw back; step 18's test D still throws; at the answer of a STOP-first spin no on-screen symbol changes (before the fix 14 of 15 visible cells did) |
+| **46** | Player numbers and guest names | Two identifiers: the secret key stays the player UUID (the only thing the browser sends, never shown); a public **player number** (1, 2, 3 …) is an identity column in migration 006 (additive; existing players numbered in creation order; never reused). The default name is `GUEST<number>` (no space, no comma), made on read. The name guard refuses any chosen name starting with "guest" in any capitals; names chosen before stay. `session.open` and `POST /player/name` carry `playerNumber`; log lines show it. No money path changes. | 50 players created at once get 50 different numbers; existing players are numbered in creation order; a deleted player's number is never handed out again; a guessed number gets nothing; "Guest", " GUEST7" and "guestly" are refused and "Tiger" accepted; migration 006 applies on an empty database and on one holding 001–005 rows (with old code still serving), in Compose from a fresh clone; the in-memory path behaves the same |
 
 <a name="row34-note"></a>
 > **Row 34 was added by step 34** (2026-11-22), from the owner's brief, after the deployment rulings

@@ -89,9 +89,12 @@ export async function answerSessionOpen(storage: Storage, transport: Transport, 
     const progress = progressFor(standing);
     // ONE LINE ON THE `wallet` CHANNEL (the player is whose wallet this is):
     // which of the three cases this was, with ids cut to 8 characters — a player
-    // id is a bearer token for a wallet and is never logged whole.
+    // id is a bearer token for a wallet and is never logged whole. STEP 46: the
+    // player is named by their public NUMBER first; the id's 8 characters stay
+    // beside it, once, because the round-recovery lines still name a player by
+    // them and an operator needs one line that joins the two.
     log.wallet(() =>
-      `player ${player.id.slice(0, 8)} · ` +
+      `player ${String(player.number)} (${player.id.slice(0, 8)}) · ` +
       (known !== undefined
         ? `RETURNING · balance ${balance.toLocaleString('en-US')}`
         : asked === null
@@ -104,10 +107,13 @@ export async function answerSessionOpen(storage: Storage, transport: Transport, 
       schemaVersion: SCHEMA_VERSION,
       sessionId: session.id,
       playerId: player.id,
+      // STEP 46: the public number. Shown; never used to find anyone.
+      playerNumber: player.number,
       balance,
       progress,
-      // STEP 31: the chosen name, or the one derived from the id until there is one.
-      name: player.name ?? defaultPlayerName(player.id),
+      // STEP 31: the chosen name, or a derived one until there is one —
+      // `GUEST` and the player number since step 46.
+      name: player.name ?? defaultPlayerName(player.number),
     };
     return { status: 200, body: answer };
   } catch (error) {
