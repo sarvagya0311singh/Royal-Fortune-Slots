@@ -11,7 +11,15 @@
 // a one-file swap quietly became three (debt 17). `lobby/catalog.ts` was
 // deleted; `core/session.ts` kept its once-per-page counter and now asks
 // through whichever `LobbySource` it is handed.
-import type { GamesListResponse, PlayerNameRequest, PlayerNameResponse, SessionOpenRequest, SessionOpenResponse } from '@rfs/contracts';
+import type {
+  GamesListResponse,
+  PlayerDeleteRequest,
+  PlayerDeleteResponse,
+  PlayerNameRequest,
+  PlayerNameResponse,
+  SessionOpenRequest,
+  SessionOpenResponse,
+} from '@rfs/contracts';
 import { SCHEMA_VERSION } from '@rfs/contracts';
 
 import { assertSchemaVersion, requestJson } from '../http';
@@ -54,6 +62,15 @@ export class HttpLobbySource implements LobbySource {
     const ask: PlayerNameRequest = { schemaVersion: SCHEMA_VERSION, name };
     const body = await requestJson<PlayerNameResponse>('/player/name', 'POST', { 'x-session-id': this.#sessionId }, ask);
     assertSchemaVersion('/player/name', body.schemaVersion, SCHEMA_VERSION);
+    return body;
+  }
+
+  /** STEP 47: DELETE ACCOUNT, on the session this page opened. */
+  async deletePlayer(): Promise<PlayerDeleteResponse> {
+    if (this.#sessionId === null) throw new Error('deletePlayer: no session has been opened on this page yet.');
+    const ask: PlayerDeleteRequest = { schemaVersion: SCHEMA_VERSION };
+    const body = await requestJson<PlayerDeleteResponse>('/player/delete', 'POST', { 'x-session-id': this.#sessionId }, ask);
+    assertSchemaVersion('/player/delete', body.schemaVersion, SCHEMA_VERSION);
     return body;
   }
 }

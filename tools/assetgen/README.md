@@ -1,3 +1,12 @@
+> **2026-12-01 · Step 47 · The platform's popup and button kit (placeholders).** `ui.py`'s
+> `build_kit()` draws 36 shell entries (16 ids, their states) at the sizes in its `KIT_SIZES`
+> table, which `manifest.py` also reads. The four large plates are LOOSE files
+> (`profile-header`, `profile-card-left`, `profile-card-right`, `modal-plate`); the rest is a SECOND
+> shell atlas, `kit.png` (2048 × 512; @2x 2048 × 2048), so `shell.png` is not repacked.
+> `apply_overrides` takes the kit too: `replace/modal.plate.png` or
+> `replace/ui.button.wide.danger.hover.png` lands like any symbol. The table and the rules:
+> `docs/ART-BRIEF.md`, "Shell (platform) — the popup and button kit".
+>
 # The asset system — Royal Fortune Slots / Synth Run
 
 > **2026-11-25 · Step 38 · Synth Run's final art.** `replace/` now holds the owner's @2x files,

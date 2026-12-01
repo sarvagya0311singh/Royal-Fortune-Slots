@@ -1,53 +1,59 @@
-// client/src/ui/ProfilePanel.ts — THE PROFILE POP-UP, AS FAR AS THE ART ALLOWS (step 31).
+// client/src/ui/ProfilePanel.ts — THE PROFILE PANEL (step 31), REDESIGNED AT
+// STEP 47 to the owner's mocks, with placeholder art.
 //
-// Today: pressing the profile ring opens a panel over the stage showing the
-// player's avatar, their name (editable), their level, and a line saying what
-// happened to the last edit, with a CLOSE box — and five empty regions held
-// open for what comes later (`core/layout.ts`'s `profilePanel.reserved`). Later:
-// those regions fill (stats, achievements, settings, history, an avatar
-// chooser), each mounting into its own element without moving anything here;
-// the art pass replaces the boxes and gives the body a panel (`Panel.ts`).
+// Today: pressing the top bar's avatar ring — in the lobby or in any game —
+// opens a panel over the stage: a title band (PROFILE and a close X); a left
+// card with the avatar in a large ring and three fields — USERNAME (editable),
+// USER ID (the public player number, step 46) and LEVEL; a right card holding
+// step 31's five RESERVED regions, empty; and DELETE ACCOUNT, which opens the
+// popup (`DeleteAccountPopup.ts`, wired by `main.ts`). Later: the reserved
+// regions fill; EMAIL replaces LEVEL as the third field once sign-in exists; the
+// owner's final art arrives through `tools/assetgen/replace/` with no change here.
 //
-// WHAT IT DECIDES: NOTHING THAT IS THE SERVER's. The level line is the model's
-// three numbers through the same derivation as both bars (`levelProgress.ts`),
-// so it cannot disagree with them and moves the instant a level-up arrives. The
-// name shown is the one the SERVER answered with — the session's on load, the
-// rename's after an edit. Before sending, the panel runs the contract's
-// `checkPlayerName` to PREDICT a refusal (so a bad name is answered at once and
-// never sent); the platform enforces the same rule, and the database a third
-// time. A refusal puts the last stored name back in the field.
+// PLATFORM UI, NOT SLOT UI (the owner's ruling). Every picture is a SHELL
+// asset by a generic id (`profile.*`, `ui.*`); nothing here names a game or
+// loads a game's pack. Every coordinate is `core/layout.ts`'s `profilePanel`.
 //
-// THE AVATAR HAS ONE PICTURE (step 31's ruling 4). `topbar.avatar.default` is
-// drawn in its 56 × 56 slot; the slot is what a chooser would fill, and the
-// region beside it is reserved for the choices. No chooser is built: a chooser
-// with one choice is a control that does nothing (debt 95).
+// WHAT IT DECIDES: NOTHING THAT IS THE SERVER's. The name shown is the one the
+// SERVER answered with (the session's, then each rename's); the number is the
+// session's; the level is the model's three numbers through the bars' own
+// derivation (`levelProgress.ts`). Before sending a name the panel runs the
+// contract's `checkPlayerName` to PREDICT a refusal — the platform enforces it.
 //
-// DOM, built once by `main.ts`, page lifetime, UNDER the out-of-coins pop-up and
-// the connection overlay (z-index 998). A connection that drops while it is open
-// covers it; navigating closes it (`main.ts`).
+// THE NAME's MESSAGE (NAME SAVED / NOT SAVED …) sits in the band under the
+// fields (`core/layout.ts` says why), and a refusal also turns the USERNAME
+// field to its `error` art until the player next types or focuses it.
+//
+// DOM, built once by `main.ts`, page lifetime, at `LAYER.profile` (997): under
+// the out-of-coins pop-up, the DELETE ACCOUNT popup and the connection overlay.
 import type { PlayerNameResponse } from '@rfs/contracts';
 import { checkPlayerName, codePointName, GUEST_NAME_PREFIX, PLAYER_NAME_MAX } from '@rfs/contracts';
 
 import type { Assets } from '../core/assets';
 import { profilePanel } from '../core/layout';
+import type { Rect } from '../core/layout';
 import { log } from '../core/log';
+import { createButton } from './Button';
+import type { KitButton } from './Button';
 import { installPanelOutlines } from './debugOutline';
-import { applySprite } from './domAssets';
-import { createPanel, PANEL_FONT } from './Panel';
+import { applyBackground, applySprite } from './domAssets';
+import { createLine, createPanel, fitLine, LAYER, PANEL_FONT } from './Panel';
+import type { Line } from './Panel';
 import { assertProfilePanelCloses, profileRegions } from './profileRegions';
 import { readLevel } from './topbar/levelProgress';
 import type { TopBarModel } from './topbar/TopBarModel';
 
-/** Under the out-of-coins pop-up (999) and the connection overlay (1000). */
-const Z_INDEX = 998;
-
 /** The copy, in one place, so the doc and the tests can quote it. */
 export const PROFILE_COPY = {
+  title: 'PROFILE',
+  username: 'USERNAME',
+  userId: 'USER ID',
+  levelLabel: 'LEVEL',
+  deleteAccount: 'DELETE ACCOUNT',
   hint: 'EDIT YOUR NAME, THEN PRESS ENTER',
   saving: 'SAVING…',
   saved: 'NAME SAVED',
-  close: 'CLOSE',
-  level: (level: number, caption: string) => `LEVEL ${String(level)} · ${caption}`,
+  level: (level: number, caption: string) => `${String(level)} · ${caption}`,
   refused: {
     control: (codePoint: number) => `NOT SAVED · ${codePointName(codePoint)} IS A CONTROL CHARACTER`,
     empty: 'NOT SAVED · A NAME CANNOT BE EMPTY',
@@ -60,16 +66,22 @@ export const PROFILE_COPY = {
   },
 } as const;
 
+type FieldState = 'normal' | 'focus' | 'error';
+
 export interface ProfilePanel {
   open(): void;
   close(): void;
-  /** The server's name for this player — the session's, or a rename's answer. */
-  setName(name: string): void;
+  /** The server's name and public number for this player — the session's, or a rename's answer. */
+  setPlayer(name: string, playerNumber: number): void;
+  /** The panel's buttons, for the debug handle (states on screen). */
+  buttons(): { readonly close: KitButton; readonly deleteAccount: KitButton };
   /** What is on screen — the tests print it. */
   read(): {
     readonly shown: boolean;
     readonly name: string;
     readonly field: string;
+    readonly fieldState: FieldState;
+    readonly userId: string;
     readonly level: string;
     readonly message: string;
     readonly avatar: string;
@@ -81,114 +93,161 @@ export interface ProfilePanel {
 }
 
 /**
- * @param rename the seam's `setPlayerName`, handed in so this file names no
- *   transport — the same shape as the ROC pop-up's `backToLobby`.
+ * Place `el` at `rect` (container-relative) inside `parent`. `sized`: the element
+ * takes the rectangle's size — for a LOOSE plate (`applyBackground` sets no size)
+ * and for text and reserved regions; an atlas sprite is sized by its art instead.
+ */
+function put(parent: HTMLElement, el: HTMLElement, rect: Rect, sized: boolean): HTMLElement {
+  Object.assign(el.style, {
+    position: 'absolute',
+    left: `${String(rect.x)}px`,
+    top: `${String(rect.y)}px`,
+    ...(sized ? { width: `${String(rect.width)}px`, height: `${String(rect.height)}px` } : {}),
+  } satisfies Partial<CSSStyleDeclaration>);
+  parent.append(el);
+  return el;
+}
+
+/**
+ * @param rename the seam's `setPlayerName`, handed in so this file names no transport.
+ * @param deleteAccount what DELETE ACCOUNT does — `main.ts` opens the popup.
  */
 export function createProfilePanel(
   mount: HTMLElement,
   assets: Assets,
   model: TopBarModel,
   rename: (name: string) => Promise<PlayerNameResponse>,
+  deleteAccount: () => void,
 ): ProfilePanel {
-  // The boxes' sizes are the art's, which `core/layout.ts` cannot know: checked
-  // here, against the manifest, before anything is built. Throws (house style).
+  // Every group still closes with the ART's sizes — checked before anything is
+  // built. Throws (house style). The declared sizes are checked at load.
   assertProfilePanelCloses(assets);
 
-  const panel = createPanel(mount, assets, { name: 'profile', zIndex: Z_INDEX, textInset: profilePanel.textInset });
+  const p = profilePanel;
+  // The scrim and show/hide are step 31's `Panel.ts`; its `bar.winBox` boxes are not used any more.
+  const panel = createPanel(mount, assets, { name: 'profile', zIndex: LAYER.profile, textInset: 0 });
 
-  // --- the avatar: one picture, in its slot, at its native size ------------
-  const AVATAR_ID = 'topbar.avatar.default';
-  const avatar = document.createElement('div');
+  const body = put(panel.root, document.createElement('div'), p.body, true);
+  body.dataset.region = 'body';
+
+  // --- the header: PROFILE, and the close X ------------------------------------
+  const header = put(body, document.createElement('div'), p.header, true);
+  applyBackground(header, assets, 'profile.header');
+  createLine(header, p.title, p.type.title, 'left', PROFILE_COPY.title);
+  const closeButton = createButton(body, assets, 'ui.button.close', p.close, { name: 'Close' });
+
+  // --- the left card: the avatar in its ring, three fields, the message --------
+  const left = put(body, document.createElement('div'), p.leftCard, true);
+  applyBackground(left, assets, 'profile.card.left');
+  const AVATAR_ID = 'profile.avatar.default';
+  const avatar = put(left, document.createElement('div'), p.avatar, false);
   applySprite(avatar, assets, AVATAR_ID);
-  const art = assets.frameFor(AVATAR_ID);
-  Object.assign(avatar.style, {
-    position: 'absolute',
-    left: `${String(profilePanel.avatar.x - art.anchor[0] * art.width)}px`,
-    top: `${String(profilePanel.avatar.y - art.anchor[1] * art.height)}px`,
-  } satisfies Partial<CSSStyleDeclaration>);
   avatar.dataset.region = 'avatar';
   avatar.dataset.art = AVATAR_ID;
-  panel.root.append(avatar);
+  // The ring is drawn OVER the avatar: its centre is transparent.
+  const ring = put(left, document.createElement('div'), p.ring, false);
+  applySprite(ring, assets, 'profile.avatar.ring');
 
-  // --- the reserved regions: BUILT, EMPTY, held open (step 03's lesson) ----
-  const reserved: string[] = [];
-  for (const [name, rect] of Object.entries(profilePanel.reserved)) {
-    const el = document.createElement('div');
-    el.dataset.region = name;
-    el.dataset.reserved = 'true';
-    Object.assign(el.style, {
-      position: 'absolute',
-      left: `${String(rect.x)}px`,
-      top: `${String(rect.y)}px`,
-      width: `${String(rect.width)}px`,
-      height: `${String(rect.height)}px`,
-    } satisfies Partial<CSSStyleDeclaration>);
-    panel.root.append(el);
-    reserved.push(name);
-  }
+  const field = (rect: Rect, label: string): { box: HTMLElement; value: Line; draw: (state: FieldState) => void } => {
+    const box = put(left, document.createElement('div'), rect, false);
+    const draw = (state: FieldState): void => {
+      applySprite(box, assets, state === 'normal' ? 'ui.field' : `ui.field.${state}`);
+      box.dataset.state = state;
+    };
+    draw('normal');
+    createLine(box, p.fieldLabel, p.type.label, 'left', label);
+    return { box, value: createLine(box, p.fieldValue, p.type.value, 'left'), draw };
+  };
+  const username = field(p.fields.username, PROFILE_COPY.username);
+  const userId = field(p.fields.userId, PROFILE_COPY.userId);
+  const level = field(p.fields.level, PROFILE_COPY.levelLabel);
+  const message = createLine(left, p.message, p.type.message, 'center', PROFILE_COPY.hint);
 
-  // --- the name: a text field inside a box ---------------------------------
-  // An <input> is a form control, not art: it is laid over the box's sprite,
-  // transparent, in the panel's font, and its type shrinks to fit the box like
-  // every other line (§1.5) — re-fitted on every keystroke.
-  const nameBox = panel.box('div', profilePanel.name);
-  const field = document.createElement('input');
-  field.type = 'text';
-  field.spellcheck = false;
-  field.autocomplete = 'off';
-  field.setAttribute('aria-label', 'Your name');
-  Object.assign(field.style, {
-    position: 'absolute',
-    left: `${String(profilePanel.textInset)}px`,
-    top: '0',
-    width: `${String(panel.textRoom)}px`,
-    height: '100%',
+  // The name is an <input> laid over USERNAME's value line — a form control, not
+  // art — transparent, in the panel's font, re-fitted on every keystroke (§1.5).
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.spellcheck = false;
+  input.autocomplete = 'off';
+  input.setAttribute('aria-label', 'Your name');
+  Object.assign(input.style, {
     border: 'none',
     outline: 'none',
     background: 'transparent',
     color: '#ffffff',
-    textAlign: 'center',
+    textAlign: 'left',
     fontFamily: PANEL_FONT.family,
     fontWeight: String(PANEL_FONT.weight),
     padding: '0',
+    margin: '0',
   } satisfies Partial<CSSStyleDeclaration>);
-  nameBox.el.append(field);
-  const fitField = (): void => {
-    field.style.fontSize = `${String(panel.fitSize(field.value))}px`;
+  put(username.box, input, p.fieldValue, true);
+  username.value.el.style.display = 'none'; // the input IS the value
+  const fitInput = (): void => {
+    input.style.fontSize = `${String(fitLine(input.value, p.fieldValue.width, p.type.value))}px`;
   };
-  field.addEventListener('input', fitField);
 
-  const levelBox = panel.box('div', profilePanel.level);
-  const message = panel.box('div', profilePanel.message, PROFILE_COPY.hint);
-  const closeBox = panel.box('button', profilePanel.close, PROFILE_COPY.close);
+  // --- the right card: step 31's five reserved regions, BUILT and EMPTY ----------
+  const right = put(body, document.createElement('div'), p.rightCard, true);
+  applyBackground(right, assets, 'profile.card.right');
+  const reserved: string[] = [];
+  for (const [name, rect] of Object.entries(p.reserved)) {
+    const el = put(right, document.createElement('div'), rect, true);
+    el.dataset.region = name;
+    el.dataset.reserved = 'true';
+    reserved.push(name);
+  }
 
-  installPanelOutlines(panel.root, profileRegions(assets), [assets]);
+  // --- DELETE ACCOUNT, with the trash icon left of its label --------------------
+  const deleteButton = createButton(body, assets, 'ui.button.wide.danger', p.deleteButton, {
+    label: PROFILE_COPY.deleteAccount,
+    labelRect: p.deleteLabel,
+    labelSize: p.type.button,
+    icon: { id: 'ui.icon.trash', rect: p.deleteIcon },
+  });
+
+  installPanelOutlines(panel.root, profileRegions(), [assets]);
 
   let name = '';
   let opens = 0;
   let saving = 0;
+  let fieldState: FieldState = 'normal';
+  const setField = (state: FieldState): void => {
+    fieldState = state;
+    username.draw(state);
+  };
 
   const showLevel = (): void => {
     const state = model.state;
-    panel.write(levelBox, PROFILE_COPY.level(state.level, readLevel(state).caption));
+    level.value.write(PROFILE_COPY.level(state.level, readLevel(state).caption));
   };
-  // THE LEVEL FOLLOWS THE MODEL, always — so a level-up while the panel is open
-  // (a resumed round landing behind it) moves the line with no reload.
+  // THE LEVEL FOLLOWS THE MODEL, always — a level-up while the panel is open
+  // moves the line with no reload.
   const unsubscribe = model.subscribe(showLevel);
   showLevel();
 
   const putName = (value: string): void => {
-    field.value = value;
-    fitField();
+    input.value = value;
+    fitInput();
   };
 
-  // SAVE ON `change`: Enter, or leaving the field with an edit made.
-  field.addEventListener('change', () => {
-    const typed = field.value;
+  input.addEventListener('input', () => {
+    fitInput();
+    if (fieldState === 'error') setField('focus');
+  });
+  input.addEventListener('focus', () => {
+    setField('focus');
+  });
+  input.addEventListener('blur', () => {
+    if (fieldState === 'focus') setField('normal');
+  });
+
+  // SAVE ON `change`: Enter, or leaving the field with an edit made (step 31).
+  input.addEventListener('change', () => {
+    const typed = input.value;
     const checked = checkPlayerName(typed);
     if (!checked.ok) {
-      // PREDICTED, NOT SENT: the same rule the platform enforces, run first so
-      // the player hears at once. The stored name goes back in the field.
+      // PREDICTED, NOT SENT: the platform enforces the same rule.
       const copy =
         checked.reason === 'control' ? PROFILE_COPY.refused.control(checked.codePoint)
           : checked.reason === 'length' ? PROFILE_COPY.refused.length
@@ -196,8 +255,9 @@ export function createProfilePanel(
               : checked.reason === 'reserved' ? PROFILE_COPY.refused.reserved
                 : PROFILE_COPY.refused.type;
       if (import.meta.env.DEV) log.input(() => `[profile] name refused BEFORE sending · ${checked.error}`);
-      panel.write(message, copy);
+      message.write(copy);
       putName(name);
+      setField('error');
       return;
     }
     if (checked.name === name) {
@@ -205,53 +265,66 @@ export function createProfilePanel(
       return;
     }
     const mine = ++saving;
-    panel.write(message, PROFILE_COPY.saving);
+    message.write(PROFILE_COPY.saving);
     rename(checked.name).then(
       (answer) => {
         if (mine !== saving) return; // a later edit owns the field now
         name = answer.name; // THE SERVER's name, not the one typed
+        userId.value.write(String(answer.playerNumber));
         putName(name);
-        panel.write(message, PROFILE_COPY.saved);
+        message.write(PROFILE_COPY.saved);
+        if (fieldState === 'error') setField(document.activeElement === input ? 'focus' : 'normal');
         if (import.meta.env.DEV) log.input(() => `[profile] name stored by the server: ${JSON.stringify(name)}`);
       },
       (error: unknown) => {
         if (mine !== saving) return;
         const text = error instanceof Error ? error.message : String(error);
         log.warn(`[profile] the name was not stored: ${text}`);
-        panel.write(message, / 400\b|HTTP 400|status 400/.test(text) ? PROFILE_COPY.refused.server : PROFILE_COPY.refused.failed);
+        message.write(/ 400\b|HTTP 400|status 400/.test(text) ? PROFILE_COPY.refused.server : PROFILE_COPY.refused.failed);
         putName(name);
+        setField('error');
       },
     );
   });
 
-  closeBox.el.addEventListener('click', () => {
+  closeButton.onPress(() => {
     api.close();
+  });
+  deleteButton.onPress(() => {
+    input.blur();
+    deleteAccount();
   });
 
   const api: ProfilePanel = {
     open(): void {
       opens += 1;
       putName(name);
-      panel.write(message, PROFILE_COPY.hint);
+      setField('normal');
+      message.write(PROFILE_COPY.hint);
       showLevel();
       panel.show();
     },
     close(): void {
       if (!panel.shown) return;
-      field.blur();
+      input.blur();
       panel.hide();
     },
-    setName(value: string): void {
+    setPlayer(value: string, playerNumber: number): void {
       name = value;
       putName(value);
+      // STEP 47 (debt 130): the number, as plain digits — a label, not a quantity.
+      userId.value.write(String(playerNumber));
     },
+    buttons: () => ({ close: closeButton, deleteAccount: deleteButton }),
     read() {
       return {
         shown: panel.shown,
         name,
-        field: field.value,
-        level: levelBox.text.textContent ?? '',
-        message: message.text.textContent ?? '',
+        field: input.value,
+        fieldState,
+        userId: userId.value.text,
+        level: level.value.text,
+        message: message.text,
         avatar: avatar.dataset.art ?? '',
         reserved,
         opens,

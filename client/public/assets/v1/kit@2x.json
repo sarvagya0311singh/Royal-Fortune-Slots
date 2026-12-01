@@ -1,0 +1,783 @@
+{
+ "frames": {
+  "profile.avatar.ring": {
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 336,
+    "h": 336
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 336,
+    "h": 336
+   },
+   "sourceSize": {
+    "w": 336,
+    "h": 336
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "profile.avatar.default": {
+   "frame": {
+    "x": 340,
+    "y": 0,
+    "w": 272,
+    "h": 272
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 272,
+    "h": 272
+   },
+   "sourceSize": {
+    "w": 272,
+    "h": 272
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.icon.warning": {
+   "frame": {
+    "x": 616,
+    "y": 0,
+    "w": 192,
+    "h": 176
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 192,
+    "h": 176
+   },
+   "sourceSize": {
+    "w": 192,
+    "h": 176
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.icon.success": {
+   "frame": {
+    "x": 812,
+    "y": 0,
+    "w": 192,
+    "h": 176
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 192,
+    "h": 176
+   },
+   "sourceSize": {
+    "w": 192,
+    "h": 176
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.wide.danger": {
+   "frame": {
+    "x": 1008,
+    "y": 0,
+    "w": 640,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 640,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 640,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.wide.primary": {
+   "frame": {
+    "x": 0,
+    "y": 340,
+    "w": 640,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 640,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 640,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.small.danger": {
+   "frame": {
+    "x": 644,
+    "y": 340,
+    "w": 400,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 400,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 400,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.small.secondary": {
+   "frame": {
+    "x": 1048,
+    "y": 340,
+    "w": 400,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 400,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 400,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.small.primary": {
+   "frame": {
+    "x": 1452,
+    "y": 340,
+    "w": 400,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 400,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 400,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.wide.danger.hover": {
+   "frame": {
+    "x": 0,
+    "y": 472,
+    "w": 640,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 640,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 640,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.wide.primary.hover": {
+   "frame": {
+    "x": 644,
+    "y": 472,
+    "w": 640,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 640,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 640,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.small.danger.hover": {
+   "frame": {
+    "x": 1288,
+    "y": 472,
+    "w": 400,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 400,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 400,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.small.secondary.hover": {
+   "frame": {
+    "x": 0,
+    "y": 604,
+    "w": 400,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 400,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 400,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.small.primary.hover": {
+   "frame": {
+    "x": 404,
+    "y": 604,
+    "w": 400,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 400,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 400,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.wide.danger.pressed": {
+   "frame": {
+    "x": 808,
+    "y": 604,
+    "w": 640,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 640,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 640,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.wide.primary.pressed": {
+   "frame": {
+    "x": 0,
+    "y": 736,
+    "w": 640,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 640,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 640,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.small.danger.pressed": {
+   "frame": {
+    "x": 644,
+    "y": 736,
+    "w": 400,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 400,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 400,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.small.secondary.pressed": {
+   "frame": {
+    "x": 1048,
+    "y": 736,
+    "w": 400,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 400,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 400,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.small.primary.pressed": {
+   "frame": {
+    "x": 1452,
+    "y": 736,
+    "w": 400,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 400,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 400,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.wide.danger.disabled": {
+   "frame": {
+    "x": 0,
+    "y": 868,
+    "w": 640,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 640,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 640,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.wide.primary.disabled": {
+   "frame": {
+    "x": 644,
+    "y": 868,
+    "w": 640,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 640,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 640,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.small.danger.disabled": {
+   "frame": {
+    "x": 1288,
+    "y": 868,
+    "w": 400,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 400,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 400,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.small.secondary.disabled": {
+   "frame": {
+    "x": 0,
+    "y": 1000,
+    "w": 400,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 400,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 400,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.small.primary.disabled": {
+   "frame": {
+    "x": 404,
+    "y": 1000,
+    "w": 400,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 400,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 400,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.field": {
+   "frame": {
+    "x": 808,
+    "y": 1000,
+    "w": 720,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 720,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 720,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.field.focus": {
+   "frame": {
+    "x": 0,
+    "y": 1132,
+    "w": 720,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 720,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 720,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.field.error": {
+   "frame": {
+    "x": 724,
+    "y": 1132,
+    "w": 720,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 720,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 720,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.close": {
+   "frame": {
+    "x": 1448,
+    "y": 1132,
+    "w": 96,
+    "h": 96
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 96
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 96
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.close.hover": {
+   "frame": {
+    "x": 1548,
+    "y": 1132,
+    "w": 96,
+    "h": 96
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 96
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 96
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.close.pressed": {
+   "frame": {
+    "x": 1648,
+    "y": 1132,
+    "w": 96,
+    "h": 96
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 96
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 96
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.button.close.disabled": {
+   "frame": {
+    "x": 1748,
+    "y": 1132,
+    "w": 96,
+    "h": 96
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 96
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 96
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.icon.trash": {
+   "frame": {
+    "x": 1848,
+    "y": 1132,
+    "w": 56,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 56,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 56,
+    "h": 56
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  }
+ },
+ "meta": {
+  "app": "royal-fortune-slots/placeholder-gen",
+  "version": "1.0",
+  "image": "kit@2x.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 2048,
+   "h": 2048
+  },
+  "scale": "2"
+ }
+}

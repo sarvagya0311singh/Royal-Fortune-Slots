@@ -42,10 +42,10 @@ import { connectionOverlay } from '../core/layout';
 import { formatCoins } from '../core/money';
 import type { ConnectionGate } from '../core/net/connection';
 import type { ConnState } from '../core/net/connectionTransitions';
-import { createPanel } from './Panel';
+import { createPanel, LAYER } from './Panel';
 
-/** Above the lobby DOM, the game canvas, and (step 31) the other two panels. */
-const Z_INDEX = 1000;
+/** Above the lobby DOM, the game canvas, and (step 31) the other panels; (step 47) the popup too. */
+const Z_INDEX = LAYER.connection; // step 47: the order lives in Panel.ts
 
 /** What the overlay is showing. `notice` is the after-RECONNECT "your session is new". */
 export type OverlayMode = 'hidden' | 'lost' | 'expired' | 'connecting' | 'notice';

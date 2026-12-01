@@ -56,6 +56,7 @@ import type {
   NewRound,
   Player,
   PlayerRepository,
+  RetireOutcome,
   RoundFinding,
   RoundRecord,
   RoundRepository,
@@ -187,6 +188,18 @@ class PostgresStorage {
   end(playerId: string, clientRoundId: string): void {
     this.#open.delete(PostgresStorage.key(playerId, clientRoundId));
   }
+
+  /**
+   * STEP 47: is any round of this player OPEN in this process — reserved and
+   * not yet settled or released? `retire` refuses while one is. A round OPEN in
+   * ANOTHER process (two overlapping deployments) is not visible here; for that
+   * case `settle` refuses a retired player under the row lock instead.
+   */
+  hasOpenRound(playerId: string): boolean {
+    const prefix = `${playerId}\u0000`;
+    for (const key of this.#open.keys()) if (key.startsWith(prefix)) return true;
+    return false;
+  }
 }
 
 class PostgresPlayerRepository implements PlayerRepository {
@@ -220,8 +233,10 @@ class PostgresPlayerRepository implements PlayerRepository {
 
   async find(id: string): Promise<Player | undefined> {
     if (!UUID.test(id)) return undefined;
+    // STEP 47: ACTIVE players only. A retired player's secret key is answered
+    // exactly as an unknown one, so the browser that kept it gets a new guest.
     const { rows } = await this.#s.pool.query<{ id: string; number: number; created_at: number; name: string | null }>(
-      'SELECT id, number, created_at, name FROM players WHERE id = $1',
+      "SELECT id, number, created_at, name FROM players WHERE id = $1 AND status = 'active'",
       [id],
     );
     const row = rows[0];
@@ -233,6 +248,40 @@ class PostgresPlayerRepository implements PlayerRepository {
     if (!UUID.test(id)) return false;
     const { rowCount } = await this.#s.pool.query('UPDATE players SET name = $2 WHERE id = $1', [id, name]);
     return (rowCount ?? 0) > 0;
+  }
+
+  /**
+   * STEP 47 — DELETE ACCOUNT, as ONE transaction, the player row LOCKED FIRST
+   * (`FOR UPDATE`) — the order `settle` takes it in, so the two serialise on it
+   * and never deadlock. Under the lock: refuse if a round of this player is OPEN
+   * in this process; otherwise mark the row deleted, end every session of the
+   * player and the fences those sessions wrote. Nothing is erased: the name, the
+   * number, the rounds and the ledger rows all stay (migration 007).
+   */
+  async retire(id: string): Promise<RetireOutcome> {
+    if (!UUID.test(id)) return { retired: false, reason: 'unknown' };
+    const at = Date.now();
+    const out = await this.#s.tx(async (c) => {
+      const { rows } = await c.query<{ number: number }>(
+        "SELECT number FROM players WHERE id = $1 AND status = 'active' FOR UPDATE",
+        [id],
+      );
+      const row = rows[0];
+      if (row === undefined) return { retired: false, reason: 'unknown' } as const;
+      if (this.#s.hasOpenRound(id)) return { retired: false, reason: 'unfinished' } as const;
+      // Both columns in ONE statement: `players_status_shape` refuses either alone.
+      await c.query("UPDATE players SET status = 'deleted', deleted_at = $2 WHERE id = $1", [id, at]);
+      const ended = await c.query<{ id: string }>(
+        'UPDATE sessions SET released_at = $2 WHERE player_id = $1 AND released_at IS NULL RETURNING id',
+        [id, at],
+      );
+      const sessions = ended.rows.map((r) => r.id);
+      const fences = await deleteFencesOf(c, sessions);
+      return { retired: true, number: row.number, sessions, fences } as const;
+    });
+    if (!out.retired) return out;
+    if (out.fences.length > 0) log.round(() => `fences · ${String(out.fences.length)} removed with the sessions of retired player ${String(out.number)}`);
+    return { retired: true, number: out.number, sessions: out.sessions };
   }
 
   /** Step 30. Committed only — a standing moves inside `settle`'s transaction and nowhere else. */
@@ -387,9 +436,13 @@ class PostgresRoundRepository implements RoundRepository {
     // answering OPEN for it — it can say no more.
     const outcome = await this.#s.tx(async (c): Promise<RoundSettleOutcome> => {
       // STEP 30 · 1 — the player's standing, LOCKED for the rest of the act.
-      const locked = await c.query<Standing>('SELECT level, xp FROM players WHERE id = $1 FOR UPDATE', [playerId]);
-      const before = locked.rows[0];
-      if (before === undefined) throw new Error(`rounds: player '${playerId}' does not exist to settle for.`);
+      const locked = await c.query<Standing & { status: string }>('SELECT level, xp, status FROM players WHERE id = $1 FOR UPDATE', [playerId]);
+      const row = locked.rows[0];
+      if (row === undefined) throw new Error(`rounds: player '${playerId}' does not exist to settle for.`);
+      // STEP 47 — A RETIRED ACCOUNT TAKES NO MONEY, checked first, under the
+      // lock `retire` also takes. Nothing has been written; COMMIT is a no-op.
+      if (row.status !== 'active') return { settled: false, refused: 'retired' };
+      const before: Standing = { level: row.level, xp: row.xp };
       // STEP 30 · 2 — THE GATE, before any money: a locked bet is refused
       // whatever the wallet holds. Nothing has been written; COMMIT is a no-op.
       if (before.level < settlement.minPlayerLevel) {
@@ -545,8 +598,10 @@ export async function openPostgresStorage(databaseUrl: string): Promise<{ storag
       });
   }, INSTANCE_RENEW_MS).unref();
 
-  const { rows: [counts] } = await pool.query<{ players: number; sessions: number; http_open: number; socket_open: number; rounds: number; fences: number }>(
-    `SELECT (SELECT count(*) FROM players)::bigint AS players,
+  const { rows: [counts] } = await pool.query<{ players: number; retired: number; sessions: number; http_open: number; socket_open: number; rounds: number; fences: number }>(
+    // STEP 47: RETIRED players are left out of the player count, and said apart.
+    `SELECT (SELECT count(*) FROM players WHERE status = 'active')::bigint AS players,
+            (SELECT count(*) FROM players WHERE status = 'deleted')::bigint AS retired,
             (SELECT count(*) FROM sessions)::bigint AS sessions,
             (SELECT count(*) FROM sessions WHERE released_at IS NULL AND transport = 'http')::bigint AS http_open,
             (SELECT count(*) FROM sessions WHERE released_at IS NULL AND transport = 'socket')::bigint AS socket_open,
@@ -562,7 +617,7 @@ export async function openPostgresStorage(databaseUrl: string): Promise<{ storag
     },
     describe:
       `postgres ${redact(databaseUrl)} · migrations ${recorded.join(', ')} · ` +
-      `found ${String(counts?.players ?? 0)} player(s), ${String(counts?.sessions ?? 0)} session(s) ` +
+      `found ${String(counts?.players ?? 0)} player(s) (${String(counts?.retired ?? 0)} retired account(s) kept, not counted), ${String(counts?.sessions ?? 0)} session(s) ` +
       `(not released: ${String(counts?.http_open ?? 0)} http, ${String(counts?.socket_open ?? 0)} socket), ` +
       `${String(counts?.rounds ?? 0)} settled round(s), ${String(counts?.fences ?? 0)} fence(s) — they survived the last process · ` +
       `swept ${String(swept.sessions)} socket session(s) of process(es) whose lease had expired, and ${String(swept.fences)} fence(s) with them · ` +

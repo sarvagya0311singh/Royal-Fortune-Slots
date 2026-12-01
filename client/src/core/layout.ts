@@ -1010,77 +1010,128 @@ export const outOfCoinsPopup = {
 } as const;
 
 /**
- * THE PROFILE PANEL (step 31) — the owner's "a pop-up showing the current
- * level, a name and an avatar picture, with space deliberately left for many
- * more features later". A DOM layer over the stage, like the two above, built
- * on the same `Panel.ts`. No panel art exists (debts 67, 84), so the BODY is a
- * region with nothing drawn in it but the scrim, and every live line is a
- * `bar.winBox` box.
+ * THE PROFILE PANEL — step 31's pop-up, REDESIGNED AT STEP 47 to the owner's
+ * mocks. Platform UI, not slot UI: it opens from the top bar's avatar ring over
+ * the lobby and over any game screen. A DOM layer over the stage.
  *
- * RESERVED SPACE IS BUILT, NOT LEFT OUT (step 03's lesson). The five `reserved`
- * rectangles are real, empty elements in the panel, each one a place a later
- * feature mounts into without moving anything already there; `?debug=layout`
- * outlines them, and `ui/profileRegions.ts` audits them the way
- * `game/gameRegions.ts` audits the game screen.
+ * THE BODY STAYS 800 × 600 AT (190, 100), centred: (1180 − 800) / 2, (800 − 600) / 2.
+ * Every other rectangle below is RELATIVE — to the body, or to the card, field
+ * or button it sits in (each says which) — so moving the panel is one line.
+ * Every rectangle is DECLARED with its size, not taken from the art, so the
+ * audit (`ui/profileRegions.ts`, `?debug=layout`) has a size to hold the art to.
  *
- *   body           800 × 600 at (190, 100) — centred: (1180 − 800) / 2, (800 − 600) / 2
- *   left column    centre x = 190 + 40 + 320 / 2 = 390 (a 320-wide box, 40 px from the edge)
- *     avatar        y 175  (`topbar.avatar.default`, 56 × 56, its own [0.5, 0.5] anchor)
- *     avatarChoices 320 × 64 at y 220 — RESERVED: a chooser's other pictures (one picture today)
- *     name          y 330  (a box: 305..355)
- *     level         y 400
- *     message       y 470
- *     close         y 625  (600..650, 50 px above the body's bottom)
- *   right column   x 600..950 (350 wide, 40 px from the edge), four RESERVED rows of
- *                  120 with 20 between, from y 130: stats · achievements · settings · history
+ *   header       800 × 72 at (0, 0)          `profile.header`; PROFILE, left-aligned, live
+ *   close        48 × 48 at (744, 12)        `ui.button.close` — 12 px in from the top and right
+ *   left card    400 × 404 at (40, 96)       `profile.card.left`
+ *     ring        168 × 168 at (116, 16)     centred: (400 − 168) / 2 = 116
+ *     avatar      136 × 136 at (132, 32)     centred in the ring: 116 + (168 − 136) / 2
+ *     fields      360 × 56 at x 20, y 200 / 264 / 328 — USERNAME · USER ID · LEVEL
+ *     message     360 × 20 at (20, 384)      the band under the last field (below)
+ *   right card   304 × 404 at (456, 96)      `profile.card.right`; the five RESERVED regions
+ *   DELETE ACCOUNT 320 × 64 at (240, 520)    `ui.button.wide.danger`, centred: (800 − 320) / 2
+ *
+ * WHERE THE NAME'S MESSAGE GOES (NAME SAVED / NOT SAVED …), the brief left to
+ * this step. The left card's fixed geometry leaves ONE free band: the 20 px
+ * between the last field's bottom (328 + 56 = 384) and the card's (404). It is
+ * inside the card the name belongs to, it is as wide as the fields, and it moves
+ * nothing. 20 px holds one line at 14 px, which `fitText` shrinks further if it
+ * must. The USERNAME field's `error` state marks WHICH field the message is about.
  */
 const PROFILE_BODY: Rect = { x: (stage.width - 800) / 2, y: (stage.height - 600) / 2, width: 800, height: 600 };
-const PROFILE_LEFT_X = PROFILE_BODY.x + 40 + 320 / 2;
-const PROFILE_RIGHT: Pick<Rect, 'x' | 'width'> = { x: 600, width: 350 };
-const profileRow = (i: number): Rect => ({ x: PROFILE_RIGHT.x, y: 130 + i * (120 + 20), width: PROFILE_RIGHT.width, height: 120 });
+
+/** The left card's three fields, top to bottom (card-relative). */
+const PROFILE_FIELD = (i: number): Rect => ({ x: 20, y: 200 + i * 64, width: 360, height: 56 });
+
+/** The right card's five reserved rows (card-relative): 16 px inset, 68 tall, 8 apart. */
+const PROFILE_ROW = (i: number): Rect => ({ x: 16, y: 16 + i * (68 + 8), width: 272, height: 68 });
 
 export const profilePanel = {
-  /** The panel's body. No art yet: the scrim is the only thing drawn behind the boxes. */
+  /** The panel's body, on the STAGE. The only stage coordinate in the panel. */
   body: PROFILE_BODY,
-  avatar: { x: PROFILE_LEFT_X, y: 175 },
+  /** Body-relative. */
+  header: { x: 0, y: 0, width: 800, height: 72 },
+  /** Body-relative: PROFILE, left-aligned in the header, stopping 32 px before the close button. */
+  title: { x: 32, y: 0, width: 680, height: 72 },
+  /** Body-relative. */
+  close: { x: 744, y: 12, width: 48, height: 48 },
+  /** Body-relative. */
+  leftCard: { x: 40, y: 96, width: 400, height: 404 },
+  /** Left-card-relative. Its centre is transparent; the avatar shows through. */
+  ring: { x: 116, y: 16, width: 168, height: 168 },
+  /** Left-card-relative, centred in the ring. The slot a chooser would fill (debt 95). */
+  avatar: { x: 132, y: 32, width: 136, height: 136 },
+  /** Left-card-relative. USERNAME (editable) · USER ID (the player number) · LEVEL. */
+  fields: { username: PROFILE_FIELD(0), userId: PROFILE_FIELD(1), level: PROFILE_FIELD(2) },
+  /** FIELD-relative: the label on the left, the value (or the name's input) on the right. */
+  fieldLabel: { x: 16, y: 0, width: 120, height: 56 },
+  fieldValue: { x: 144, y: 0, width: 200, height: 56 },
+  /** Left-card-relative: what happened to the last name edit. One line. */
+  message: { x: 20, y: 384, width: 360, height: 20 },
+  /** Body-relative. */
+  rightCard: { x: 456, y: 96, width: 304, height: 404 },
+  /** Body-relative. */
+  deleteButton: { x: 240, y: 520, width: 320, height: 64 },
+  /** BUTTON-relative: the trash icon left of the label, vertically centred: (64 − 28) / 2 = 18. */
+  deleteIcon: { x: 36, y: 18, width: 28, height: 28 },
+  /** BUTTON-relative: the label's room, right of the icon. */
+  deleteLabel: { x: 76, y: 0, width: 220, height: 64 },
+  /** The type sizes the panel's lines START at; `fitText` only ever shrinks them (§1.5). */
+  type: { title: 30, label: 15, value: 20, message: 14, button: 20 },
   /**
-   * The avatar's SLOT — a declared 56 × 56 around the position above, so the
-   * audit has a size to hold the art to (a rectangle taken from the art would
-   * agree with the art by construction). This is the slot a chooser fills: it
-   * changes which picture is drawn here, never the slot's size (§1.5).
-   */
-  avatarSlot: { x: PROFILE_LEFT_X - 56 / 2, y: 175 - 56 / 2, width: 56, height: 56 },
-  name: { x: PROFILE_LEFT_X, y: 330 },
-  level: { x: PROFILE_LEFT_X, y: 400 },
-  message: { x: PROFILE_LEFT_X, y: 470 },
-  close: { x: PROFILE_LEFT_X, y: 625 },
-  /** The win box's own text inset, borrowed, as both other layers borrow it. */
-  textInset: 20,
-  /**
-   * HELD OPEN FOR WHAT COMES LATER — five, each named for its purpose. None is
-   * drawn and none has art; each is an empty element a feature mounts into.
+   * HELD OPEN FOR WHAT COMES LATER — step 31's five, moved into the right card
+   * at step 47 (right-card-relative). None is drawn and none has art; each is
+   * an empty element a feature mounts into.
    */
   reserved: {
     /** Where a chooser's other pictures go. One avatar exists, so no chooser is built (debt 95). */
-    avatarChoices: { x: PROFILE_LEFT_X - 320 / 2, y: 220, width: 320, height: 64 },
+    avatarChoices: PROFILE_ROW(0),
     /** Lifetime numbers: spins, biggest win, time played. */
-    stats: profileRow(0),
+    stats: PROFILE_ROW(1),
     /** Badges and milestones. */
-    achievements: profileRow(1),
+    achievements: PROFILE_ROW(2),
     /** The player's own settings: sound, turbo by default, notifications. */
-    settings: profileRow(2),
+    settings: PROFILE_ROW(3),
     /** Recent rounds — the player's own ledger, readable. */
-    history: profileRow(3),
+    history: PROFILE_ROW(4),
   },
 } as const;
 
 /**
- * THE PANEL CLOSES — checked at load, from the numbers above, like the game's
- * `GRID_CLOSES`: every reserved region sits inside the body, and no two
- * overlap. A region that leaks out of the panel, or two that collide, is a
- * layout defect, so this THROWS (the house style: `assertReelFrameSize`). The
- * boxes' own rectangles come from the art, so `ui/profileRegions.ts` checks those
- * at build, against the manifest.
+ * THE POPUP — step 47's DELETE ACCOUNT confirmation and its "deleted" screen,
+ * and the shape every LATER popup is meant to reuse (connection lost, out of
+ * coins, level up: debts 67, 84, 92). `modal.plate`, 560 × 400, centred on the
+ * STAGE: ((1180 − 560) / 2, (800 − 400) / 2) = (310, 200). Everything else is
+ * PLATE-relative.
+ *
+ *   title     the band: the plate's top 72 px; live text, centred, 32 px in each side
+ *   icon      96 × 88 at (232, 92)           centred: (560 − 96) / 2 = 232
+ *   message   480 × 64 at (40, 196)          one line, shrinks to fit
+ *   pair      NO 200 × 64 at (60, 300) · YES at (300, 300) — 40 px apart, centred
+ *   single    one 320 × 64 button at (120, 300), centred
+ */
+export const modal = {
+  /** On the stage. */
+  plate: { x: (stage.width - 560) / 2, y: (stage.height - 400) / 2, width: 560, height: 400 },
+  /** Plate-relative. */
+  title: { x: 32, y: 0, width: 496, height: 72 },
+  icon: { x: 232, y: 92, width: 96, height: 88 },
+  message: { x: 40, y: 196, width: 480, height: 64 },
+  left: { x: 60, y: 300, width: 200, height: 64 },
+  right: { x: 300, y: 300, width: 200, height: 64 },
+  single: { x: 120, y: 300, width: 320, height: 64 },
+  /** A button's label room: the button less this inset each side. */
+  buttonInset: 16,
+  type: { title: 28, message: 22, button: 22 },
+} as const;
+
+/**
+ * A GROUP CLOSES — checked at load, from the numbers above, like the game's
+ * `GRID_CLOSES`: every rectangle sits inside its container, and no two overlap.
+ * A region that leaks out of its card, or two that collide, is a layout defect,
+ * so this THROWS (the house style: `assertReelFrameSize`). The rectangles must
+ * be in the SAME coordinates as `body` (each caller passes one group: a card
+ * with its children, the header with its two, the plate with its five).
+ * `ui/profileRegions.ts` re-checks the same groups against the ART's sizes.
  */
 export function rectsClose(body: Rect, rects: readonly (readonly [string, Rect])[]): void {
   const inside = (r: Rect): boolean =>
@@ -1096,4 +1147,35 @@ export function rectsClose(body: Rect, rects: readonly (readonly [string, Rect])
     });
   });
 }
-rectsClose(profilePanel.body, Object.entries(profilePanel.reserved));
+
+/** A rectangle moved into its container's coordinates. */
+export function within(container: Rect, r: Rect): Rect {
+  return { x: container.x + r.x, y: container.y + r.y, width: r.width, height: r.height };
+}
+
+/** Every group the panel and the popup are made of, in ONE coordinate system each, for `rectsClose`. */
+export function profileGroups(): readonly { readonly name: string; readonly box: Rect; readonly rects: readonly (readonly [string, Rect])[] }[] {
+  const p = profilePanel;
+  const atZero = (r: Rect): Rect => ({ x: 0, y: 0, width: r.width, height: r.height });
+  const bodyBox = atZero(p.body);
+  return [
+    { name: 'body', box: bodyBox, rects: [['header', p.header], ['leftCard', p.leftCard], ['rightCard', p.rightCard], ['deleteButton', p.deleteButton]] },
+    { name: 'header', box: atZero(p.header), rects: [['title', p.title], ['close', p.close]] },
+    {
+      name: 'leftCard',
+      box: atZero(p.leftCard),
+      rects: [['ring', p.ring], ['username', p.fields.username], ['userId', p.fields.userId], ['level', p.fields.level], ['message', p.message]],
+    },
+    { name: 'ring', box: p.ring, rects: [['avatar', p.avatar]] },
+    { name: 'field', box: atZero(p.fields.username), rects: [['fieldLabel', p.fieldLabel], ['fieldValue', p.fieldValue]] },
+    { name: 'rightCard', box: atZero(p.rightCard), rects: Object.entries(p.reserved) },
+    { name: 'deleteButton', box: atZero(p.deleteButton), rects: [['deleteIcon', p.deleteIcon], ['deleteLabel', p.deleteLabel]] },
+    {
+      name: 'popup',
+      box: atZero(modal.plate),
+      rects: [['title', modal.title], ['icon', modal.icon], ['message', modal.message], ['left', modal.left], ['right', modal.right]],
+    },
+    { name: 'popup (one button)', box: atZero(modal.plate), rects: [['message', modal.message], ['single', modal.single]] },
+  ];
+}
+for (const group of profileGroups()) rectsClose(group.box, group.rects);

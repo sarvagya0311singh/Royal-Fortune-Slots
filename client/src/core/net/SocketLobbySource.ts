@@ -8,7 +8,15 @@
 // **THE FIRST FRAME ON THE SOCKET IS `session.open`**, sent by `main.ts` at boot,
 // and it binds the session to the connection on the server. Every later frame
 // — the catalog, a config, a spin — is that session's without naming it.
-import type { GamesListResponse, PlayerNameRequest, PlayerNameResponse, SessionOpenRequest, SessionOpenResponse } from '@rfs/contracts';
+import type {
+  GamesListResponse,
+  PlayerDeleteRequest,
+  PlayerDeleteResponse,
+  PlayerNameRequest,
+  PlayerNameResponse,
+  SessionOpenRequest,
+  SessionOpenResponse,
+} from '@rfs/contracts';
 import { SCHEMA_VERSION } from '@rfs/contracts';
 
 import { assertSchemaVersion } from '../http';
@@ -41,6 +49,14 @@ export class SocketLobbySource implements LobbySource {
     const ask: PlayerNameRequest = { schemaVersion: SCHEMA_VERSION, name };
     const body = (await this.#socket.request('player.name', ask)) as PlayerNameResponse;
     assertSchemaVersion('player.name', body.schemaVersion, SCHEMA_VERSION);
+    return body;
+  }
+
+  /** STEP 47: DELETE ACCOUNT, on the session bound to this connection. */
+  async deletePlayer(): Promise<PlayerDeleteResponse> {
+    const ask: PlayerDeleteRequest = { schemaVersion: SCHEMA_VERSION };
+    const body = (await this.#socket.request('player.delete', ask)) as PlayerDeleteResponse;
+    assertSchemaVersion('player.delete', body.schemaVersion, SCHEMA_VERSION);
     return body;
   }
 }

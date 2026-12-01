@@ -35,10 +35,10 @@ import type { Assets } from '../core/assets';
 import { outOfCoinsPopup } from '../core/layout';
 import { log } from '../core/log';
 import { formatCoins } from '../core/money';
-import { createPanel } from './Panel';
+import { createPanel, LAYER } from './Panel';
 
-/** Under the connection overlay (1000), over the profile panel (998). */
-const Z_INDEX = 999;
+/** Under the connection overlay and the step 47 popup, over the profile panel. */
+const Z_INDEX = LAYER.outOfCoins; // step 47: 999 → 998, under the new popup layer (Panel.ts)
 
 /** The copy, in one place, so the doc and the tests can quote it. */
 export const OUT_OF_COINS_COPY = {

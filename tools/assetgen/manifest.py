@@ -1,6 +1,7 @@
 import json, os, datetime, sys
 sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))
 from kit import SHELL_DIR, GAME_DIR
+from ui import KIT_SIZES, KIT_FILES   # step 47: the kit's sizes, written once, in the generator
 SHELL=str(SHELL_DIR); GAME=str(GAME_DIR)
 GEN = "generated 2026-08-28 by assetgen/kit.py — placeholder, replace with final art"
 LIC = "placeholder-generated"
@@ -91,7 +92,9 @@ SRC_FONT = ("Poppins by Indian Type Foundry, via Google Fonts. woff2 subset to t
             "with tabular digits.")
 
 shell = dict(manifestVersion=1, scope="shell", basePath="assets/v1/",
-  atlases={"shell":{"json":"shell.json","json@2x":"shell@2x.json"}},
+  atlases={"shell":{"json":"shell.json","json@2x":"shell@2x.json"},
+           # STEP 47: the platform's popup and button kit, its own sheet (ui.py says why).
+           "kit":{"json":"kit.json","json@2x":"kit@2x.json"}},
   fonts=[
     dict(id="font.bold",         path="fonts/poppins-bold.woff2",   format="woff2",
          family="Poppins", weight=700, use="DOM — lobby and the DOM top bar",
@@ -111,6 +114,27 @@ shell = dict(manifestVersion=1, scope="shell", basePath="assets/v1/",
 for id, path, w, h, anc, kind, note in SHELL_IDS:
     shell["assets"].append(A(id, path, w, h, anc,
         atlas=("shell" if kind=="atlas" else None), frame=(id if kind=="atlas" else None), note=note))
+
+# STEP 47 — THE PLATFORM'S POPUP AND BUTTON KIT (the profile panel, the DELETE
+# ACCOUNT popup, and every later popup). Shell art, generic ids, no game named.
+# Anchored top-left: every one is placed by its top-left corner in core/layout.ts.
+# A state id adds a suffix (.hover .pressed .disabled / .focus .error); the id
+# without one is the normal state, and every state of one id shares its size.
+KIT_NOTES = {
+    'profile.header': "the profile panel's title band; the title is live text",
+    'modal.plate': "every popup's plate; the title band is its top 72 px; all text is live",
+    'profile.avatar.ring': "its centre is TRANSPARENT: the avatar shows through",
+    'ui.field': "FIXED SIZE - a label and a value, both live text that shrinks to fit",
+    'ui.button.small.primary': "for later popups; unused at step 47",
+}
+for base, (w, h, states, where) in KIT_SIZES.items():
+    for st in states:
+        id = base + st
+        note = KIT_NOTES.get(base, "") if st == "" else f"the {st[1:]} state of {base}; same size"
+        if where == "kit":
+            shell["assets"].append(A(id, None, w, h, (0, 0), atlas="kit", frame=id, note=note))
+        else:
+            shell["assets"].append(A(id, KIT_FILES[id], w, h, (0, 0), note=note))
 
 json.dump(game,  open(f'{GAME}/../manifest.json','w'), indent=2)
 json.dump(shell, open(f'{SHELL}/../manifest.json','w'), indent=2)

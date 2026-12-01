@@ -217,7 +217,10 @@ function packBase(manifestUrl: string, basePath: string): string {
  * once, here, and every frame carries the scale it was measured in.
  */
 export async function loadShellAssets(): Promise<Assets> {
-  return loadPack(MANIFEST_URL, ['shell']);
+  // STEP 47: and `kit` — the platform's popup and button kit, its own sheet.
+  // Its small JSON is fetched here; its IMAGE only when a kit element is first
+  // painted (the profile panel), so the lobby's first load pays nothing for it.
+  return loadPack(MANIFEST_URL, ['shell', 'kit']);
 }
 
 /**

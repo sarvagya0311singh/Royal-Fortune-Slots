@@ -26,9 +26,23 @@
 // is not art); every box is `bar.winBox`, the one fixed-size box in the shell
 // atlas that takes a line of live text. No `Graphics`, no CSS-drawn panel.
 import type { Assets } from '../core/assets';
-import type { Point } from '../core/layout';
+import type { Point, Rect } from '../core/layout';
 import { fitText } from '../core/money';
 import { applySprite } from './domAssets';
+
+/**
+ * STEP 47 — THE LAYER ORDER, IN ONE PLACE. Step 31 had connection 1000 >
+ * out-of-coins 999 > profile 998, each number in its own file. Step 47 puts the
+ * DELETE ACCOUNT popup (and its "deleted" screen) ABOVE the profile panel it
+ * opens from, so the profile and the out-of-coins pop-up each move down one,
+ * and the order is written here once, top to bottom:
+ *
+ *   connection 1000  a dropped connection is what the player must see, over anything
+ *   popup       999  `Modal.ts` — DELETE ACCOUNT and its deleted screen (later popups too)
+ *   outOfCoins  998  shown only on a spin press, which the profile's scrim covers anyway
+ *   profile     997  the profile panel
+ */
+export const LAYER = { connection: 1000, popup: 999, outOfCoins: 998, profile: 997 } as const;
 
 /** The scrim: the same colour all three layers used, now named once. */
 const SCRIM = 'rgba(8, 6, 20, 0.66)';
@@ -84,6 +98,61 @@ function measure(text: string, size: number): number {
 
 /** The font every panel box uses, for a caller styling an element it built itself. */
 export const PANEL_FONT = { family: FONT_STACK, weight: WEIGHT } as const;
+
+/**
+ * STEP 47: the size one line of `copy` must be to fit `room` px, starting at
+ * `full` and only ever shrinking (§1.5) — for the kit (`Button.ts`, `Modal.ts`)
+ * and the redesigned profile, whose boxes are not `bar.winBox`. The same ruler
+ * and the same `fitText` every panel box uses.
+ */
+export function fitLine(copy: string, room: number, full: number): number {
+  return fitText(copy, room, full, measure);
+}
+
+/** STEP 47: one line of live text in a rectangle — the kit's and the redesigned profile's. */
+export interface Line {
+  readonly el: HTMLSpanElement;
+  /** Replace the text, re-fitted to the rectangle's width. */
+  write(copy: string): void;
+  readonly text: string;
+}
+
+/**
+ * STEP 47: a line of live text at `rect` (container-relative) in `parent`,
+ * vertically centred, aligned `align`, starting at `full` px and shrinking to
+ * fit the rectangle's width (§1.5). Nothing drawn: text only.
+ */
+export function createLine(parent: HTMLElement, rect: Rect, full: number, align: 'left' | 'center', copy = ''): Line {
+  const el = document.createElement('span');
+  Object.assign(el.style, {
+    position: 'absolute',
+    left: `${String(rect.x)}px`,
+    top: `${String(rect.y)}px`,
+    width: `${String(rect.width)}px`,
+    height: `${String(rect.height)}px`,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: align === 'left' ? 'flex-start' : 'center',
+    whiteSpace: 'nowrap',
+    fontFamily: FONT_STACK,
+    fontWeight: String(WEIGHT),
+    color: '#ffffff',
+    pointerEvents: 'none',
+  } satisfies Partial<CSSStyleDeclaration>);
+  parent.append(el);
+  const write = (text: string): void => {
+    el.textContent = text;
+    el.style.fontSize = `${String(fitText(text, rect.width, full, measure))}px`;
+  };
+  write(copy);
+  return {
+    el,
+    write,
+    get text(): string {
+      return el.textContent ?? '';
+    },
+  };
+}
 
 /** Build a hidden panel inside `mount` (the stage), above the game's canvas. */
 export function createPanel(mount: HTMLElement, assets: Assets, options: PanelOptions): Panel {

@@ -23,6 +23,7 @@ import type {
   NewRound,
   Player,
   PlayerRepository,
+  RetireOutcome,
   RoundFinding,
   RoundRecord,
   RoundRepository,
@@ -55,6 +56,9 @@ type Balances = Map<string, Coins>;
  */
 type Standings = Map<string, Standing>;
 
+/** STEP 47: retired player id → when (epoch ms). Shared by players (writes) and rounds (reads). */
+type Retired = Map<string, number>;
+
 class InMemoryPlayerRepository implements PlayerRepository {
   readonly #players = new Map<string, Player>();
   readonly #balances: Balances;
@@ -69,9 +73,41 @@ class InMemoryPlayerRepository implements PlayerRepository {
    */
   #lastNumber = 0;
 
-  constructor(balances: Balances, standings: Standings) {
+  /**
+   * STEP 47: retired players, id → the moment (epoch ms). Kept with their name,
+   * wallet and standing, exactly as Postgres keeps the row; `find` skips them.
+   */
+  readonly #retired: Retired;
+  /** The other two repositories' halves of `retire`, handed in by `createInMemoryStorage`. */
+  readonly #hasOpenRound: (playerId: string) => boolean;
+  readonly #endSessionsOf: (playerId: string) => string[];
+
+  constructor(
+    balances: Balances,
+    standings: Standings,
+    retired: Retired,
+    hasOpenRound: (playerId: string) => boolean,
+    endSessionsOf: (playerId: string) => string[],
+  ) {
     this.#balances = balances;
     this.#standings = standings;
+    this.#retired = retired;
+    this.#hasOpenRound = hasOpenRound;
+    this.#endSessionsOf = endSessionsOf;
+  }
+
+  /**
+   * STEP 47 — DELETE ACCOUNT, in ONE synchronous turn (so no settlement can land
+   * in its middle): refuse while a round of this player is OPEN, otherwise mark
+   * the player retired and end every session of theirs. Nothing is erased.
+   */
+  retire(id: string): Promise<RetireOutcome> {
+    const player = this.#players.get(id);
+    if (player === undefined || this.#retired.has(id)) return Promise.resolve({ retired: false, reason: 'unknown' });
+    if (this.#hasOpenRound(id)) return Promise.resolve({ retired: false, reason: 'unfinished' });
+    this.#retired.set(id, Date.now());
+    const sessions = this.#endSessionsOf(id);
+    return Promise.resolve({ retired: true, number: player.number, sessions });
   }
 
   /** The player, its wallet and (step 30) its level 1 in one synchronous turn. */
@@ -84,7 +120,8 @@ class InMemoryPlayerRepository implements PlayerRepository {
   }
 
   find(id: string): Promise<Player | undefined> {
-    return Promise.resolve(this.#players.get(id));
+    // STEP 47: a retired player's key is answered as unknown.
+    return Promise.resolve(this.#retired.has(id) ? undefined : this.#players.get(id));
   }
 
   standing(id: string): Promise<Standing | undefined> {
@@ -134,6 +171,16 @@ class InMemorySessionRepository implements SessionRepository {
     this.#onRelease(id);
     return Promise.resolve();
   }
+
+  /** STEP 47: end every session of one player (their account was retired); their ids. */
+  endAllOf(playerId: string): string[] {
+    const ended = [...this.#sessions.values()].filter((s) => s.playerId === playerId).map((s) => s.id);
+    for (const id of ended) {
+      this.#sessions.delete(id);
+      this.#onRelease(id);
+    }
+    return ended;
+  }
 }
 
 class InMemoryWalletRepository implements WalletRepository {
@@ -167,10 +214,19 @@ class InMemoryRoundRepository implements RoundRepository {
 
   readonly #balances: Balances;
   readonly #standings: Standings;
+  readonly #retired: Retired;
 
-  constructor(balances: Balances, standings: Standings) {
+  constructor(balances: Balances, standings: Standings, retired: Retired) {
     this.#balances = balances;
     this.#standings = standings;
+    this.#retired = retired;
+  }
+
+  /** STEP 47: is any round of this player OPEN (reserved, not yet settled or released)? */
+  hasOpenRound(playerId: string): boolean {
+    const prefix = `${playerId}\u0000`;
+    for (const [key, round] of this.#rounds) if (key.startsWith(prefix) && round.state === 'OPEN') return true;
+    return false;
   }
 
   /**
@@ -250,6 +306,8 @@ class InMemoryRoundRepository implements RoundRepository {
     }
     // STEP 30: the gate first, as in Postgres — a locked bet is refused
     // whatever the wallet holds.
+    // STEP 47: a retired account takes no money — checked first, as in Postgres.
+    if (this.#retired.has(playerId)) return Promise.resolve({ settled: false, refused: 'retired' });
     if (before.level < settlement.minPlayerLevel) {
       return Promise.resolve({ settled: false, refused: 'locked', level: before.level });
     }
@@ -328,12 +386,20 @@ class InMemoryRoundRepository implements RoundRepository {
 export function createInMemoryStorage(): Storage {
   const balances: Balances = new Map();
   const standings: Standings = new Map();
-  const rounds = new InMemoryRoundRepository(balances, standings);
+  const retired: Retired = new Map();
+  const rounds = new InMemoryRoundRepository(balances, standings, retired);
+  const sessions = new InMemorySessionRepository((id) => {
+    rounds.forgetFencesOf(id);
+  });
   return {
-    players: new InMemoryPlayerRepository(balances, standings),
-    sessions: new InMemorySessionRepository((id) => {
-      rounds.forgetFencesOf(id);
-    }),
+    players: new InMemoryPlayerRepository(
+      balances,
+      standings,
+      retired,
+      (playerId) => rounds.hasOpenRound(playerId),
+      (playerId) => sessions.endAllOf(playerId),
+    ),
+    sessions,
     wallets: new InMemoryWalletRepository(balances),
     rounds,
   };

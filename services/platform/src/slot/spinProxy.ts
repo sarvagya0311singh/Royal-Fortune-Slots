@@ -573,6 +573,19 @@ async function runSpin(
       },
     });
 
+    // STEP 47: the account was DELETED between this spin's session check and its
+    // settlement (another tab pressed YES). Nothing was written and no money
+    // moved; the round is released, and the answer is the ended session's 401.
+    if (!outcomeOfSettle.settled && outcomeOfSettle.refused === 'retired') {
+      await releaseRound('the player was retired (DELETE ACCOUNT) while this spin was in flight');
+      return bad(
+        401,
+        "this player's account was deleted while the spin was in flight",
+        'STEP 47: a retired account takes no money in or out. Nothing was debited, nothing was credited and ' +
+          'no XP was awarded; the round was released. Open a new session to play on as a new guest.',
+      );
+    }
+
     if (!outcomeOfSettle.settled && outcomeOfSettle.refused === 'locked') {
       const level = outcomeOfSettle.level;
       await releaseRound(`bet level ${String(parsed.betLevel)} opens at player level ${String(outcome.minPlayerLevel)} and this player is level ${String(level)}`);

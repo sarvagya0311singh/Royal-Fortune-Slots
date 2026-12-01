@@ -846,7 +846,7 @@ export interface BalanceResponse {
 /** Where the platform listens for the socket. One path, beside the HTTP routes on the same port. */
 export const SOCKET_PATH = '/socket';
 
-/** The seven questions — one per HTTP route, named in §12.0 / §12.1 / §12.2 / §7.5 / §7.6, and step 31's name. */
+/** The eight questions — one per HTTP route, named in §12.0 / §12.1 / §12.2 / §7.5 / §7.6, step 31's name and step 47's delete. */
 export interface SocketRequestPayloads {
   /** `POST /session/open`. Binds the new session to this connection. Step 29: the player the browser kept. */
   readonly 'session.open': SessionOpenRequest;
@@ -862,6 +862,8 @@ export interface SocketRequestPayloads {
   readonly balance: Readonly<Record<string, never>>;
   /** `POST /player/name` (step 31). The session's PLAYER takes this name, or the request is refused 400. */
   readonly 'player.name': PlayerNameRequest;
+  /** `POST /player/delete` (step 47). The session's PLAYER is retired, or the request is refused 409. */
+  readonly 'player.delete': PlayerDeleteRequest;
 }
 
 export type SocketRequestType = keyof SocketRequestPayloads;
@@ -921,6 +923,17 @@ export interface SocketError {
 /** The idle timeout's close code: the client says SESSION EXPIRED rather than CONNECTION LOST. */
 export const CLOSE_IDLE_EXPIRED = 4001;
 
+/**
+ * STEP 47. The player's account was deleted from ANOTHER tab or window, so this
+ * connection's session was released with it. The client treats it as any close
+ * that is not `CLOSE_IDLE_EXPIRED` — CONNECTION LOST, one tap to reconnect — and
+ * that reconnect opens a session for whatever player id the browser then holds:
+ * the deleted one (now unknown, so a NEW guest), or the one a START A NEW GAME in
+ * the other tab already kept. Named so the server's log and a reader can tell it
+ * from a network drop; no client code branches on it.
+ */
+export const CLOSE_ACCOUNT_DELETED = 4002;
+
 /** Which gesture reset the idle timer — for the log line, not for a decision. */
 export type InputKind = 'tap' | 'hold' | 'bet' | 'enter' | 'continue';
 
@@ -971,6 +984,42 @@ export interface PlayerNameResponse {
   readonly schemaVersion: number;
   readonly name: string;
   /** STEP 46. The same player's public number, as in `SessionOpenResponse.playerNumber`. */
+  readonly playerNumber: number;
+}
+
+// ---------------------------------------------------------------------------
+// DELETE ACCOUNT — `POST /player/delete` · frame `player.delete` (step 47)
+// ---------------------------------------------------------------------------
+//
+// ```ts
+// → { schemaVersion: 1 }
+// ← { schemaVersion: 1, deleted: true, playerNumber: 1024 }   200 — retired
+// ← { error, hint }                                            409 — a round of this player's is unfinished; nothing changed
+// ← { error, hint }                                            401 — no session, or it has ended
+// ```
+//
+// **THE PLATFORM RETIRES THE ACCOUNT; IT DOES NOT ERASE IT** (the owner's
+// ruling). The player row is marked deleted, with the moment, and every session
+// of the player ends. The chosen name, the number, every round and every ledger
+// row STAY: money that moved is history, and history is not deleted. From then
+// on the platform treats the player's secret key as unknown, so the browser that
+// kept it becomes a NEW guest next time — and the number is never handed out
+// again (step 46's sequence only moves forward).
+//
+// **REFUSED (409) WHILE A ROUND OF THIS PLAYER IS UNFINISHED,** from any tab:
+// a spin the platform is still settling would otherwise land in an account
+// that no longer exists. The player tries again once the reels have landed.
+
+/** `POST /player/delete`'s body · the `player.delete` frame's payload. Nothing but the version: the session says who. */
+export interface PlayerDeleteRequest {
+  readonly schemaVersion: number;
+}
+
+/** The answer when the account was retired. */
+export interface PlayerDeleteResponse {
+  readonly schemaVersion: number;
+  readonly deleted: true;
+  /** The retired player's public number — never handed out again. */
   readonly playerNumber: number;
 }
 

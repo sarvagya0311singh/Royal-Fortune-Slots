@@ -6,6 +6,10 @@
     "shell": {
       "json": "shell.json",
       "json@2x": "shell@2x.json"
+    },
+    "kit": {
+      "json": "kit.json",
+      "json@2x": "kit@2x.json"
     }
   },
   "fonts": [
@@ -475,6 +479,531 @@
       "atlas": "shell",
       "frame": "lobby.tile.placeholder",
       "note": "thumbnail for a game with no art yet; 348x270 makes the lobby band close with a single 20px gap (step 03)"
+    },
+    {
+      "id": "profile.header",
+      "w": 800,
+      "h": 72,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "path": "profile-header.png",
+      "note": "the profile panel's title band; the title is live text"
+    },
+    {
+      "id": "profile.card.left",
+      "w": 400,
+      "h": 404,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "path": "profile-card-left.png"
+    },
+    {
+      "id": "profile.card.right",
+      "w": 304,
+      "h": 404,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "path": "profile-card-right.png"
+    },
+    {
+      "id": "profile.avatar.ring",
+      "w": 168,
+      "h": 168,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "profile.avatar.ring",
+      "note": "its centre is TRANSPARENT: the avatar shows through"
+    },
+    {
+      "id": "profile.avatar.default",
+      "w": 136,
+      "h": 136,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "profile.avatar.default"
+    },
+    {
+      "id": "ui.field",
+      "w": 360,
+      "h": 56,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.field",
+      "note": "FIXED SIZE - a label and a value, both live text that shrinks to fit"
+    },
+    {
+      "id": "ui.field.focus",
+      "w": 360,
+      "h": 56,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.field.focus",
+      "note": "the focus state of ui.field; same size"
+    },
+    {
+      "id": "ui.field.error",
+      "w": 360,
+      "h": 56,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.field.error",
+      "note": "the error state of ui.field; same size"
+    },
+    {
+      "id": "ui.button.close",
+      "w": 48,
+      "h": 48,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.close"
+    },
+    {
+      "id": "ui.button.close.hover",
+      "w": 48,
+      "h": 48,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.close.hover",
+      "note": "the hover state of ui.button.close; same size"
+    },
+    {
+      "id": "ui.button.close.pressed",
+      "w": 48,
+      "h": 48,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.close.pressed",
+      "note": "the pressed state of ui.button.close; same size"
+    },
+    {
+      "id": "ui.button.close.disabled",
+      "w": 48,
+      "h": 48,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.close.disabled",
+      "note": "the disabled state of ui.button.close; same size"
+    },
+    {
+      "id": "ui.button.wide.danger",
+      "w": 320,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.wide.danger"
+    },
+    {
+      "id": "ui.button.wide.danger.hover",
+      "w": 320,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.wide.danger.hover",
+      "note": "the hover state of ui.button.wide.danger; same size"
+    },
+    {
+      "id": "ui.button.wide.danger.pressed",
+      "w": 320,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.wide.danger.pressed",
+      "note": "the pressed state of ui.button.wide.danger; same size"
+    },
+    {
+      "id": "ui.button.wide.danger.disabled",
+      "w": 320,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.wide.danger.disabled",
+      "note": "the disabled state of ui.button.wide.danger; same size"
+    },
+    {
+      "id": "ui.button.wide.primary",
+      "w": 320,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.wide.primary"
+    },
+    {
+      "id": "ui.button.wide.primary.hover",
+      "w": 320,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.wide.primary.hover",
+      "note": "the hover state of ui.button.wide.primary; same size"
+    },
+    {
+      "id": "ui.button.wide.primary.pressed",
+      "w": 320,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.wide.primary.pressed",
+      "note": "the pressed state of ui.button.wide.primary; same size"
+    },
+    {
+      "id": "ui.button.wide.primary.disabled",
+      "w": 320,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.wide.primary.disabled",
+      "note": "the disabled state of ui.button.wide.primary; same size"
+    },
+    {
+      "id": "ui.button.small.danger",
+      "w": 200,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.small.danger"
+    },
+    {
+      "id": "ui.button.small.danger.hover",
+      "w": 200,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.small.danger.hover",
+      "note": "the hover state of ui.button.small.danger; same size"
+    },
+    {
+      "id": "ui.button.small.danger.pressed",
+      "w": 200,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.small.danger.pressed",
+      "note": "the pressed state of ui.button.small.danger; same size"
+    },
+    {
+      "id": "ui.button.small.danger.disabled",
+      "w": 200,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.small.danger.disabled",
+      "note": "the disabled state of ui.button.small.danger; same size"
+    },
+    {
+      "id": "ui.button.small.secondary",
+      "w": 200,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.small.secondary"
+    },
+    {
+      "id": "ui.button.small.secondary.hover",
+      "w": 200,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.small.secondary.hover",
+      "note": "the hover state of ui.button.small.secondary; same size"
+    },
+    {
+      "id": "ui.button.small.secondary.pressed",
+      "w": 200,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.small.secondary.pressed",
+      "note": "the pressed state of ui.button.small.secondary; same size"
+    },
+    {
+      "id": "ui.button.small.secondary.disabled",
+      "w": 200,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.small.secondary.disabled",
+      "note": "the disabled state of ui.button.small.secondary; same size"
+    },
+    {
+      "id": "ui.button.small.primary",
+      "w": 200,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.small.primary",
+      "note": "for later popups; unused at step 47"
+    },
+    {
+      "id": "ui.button.small.primary.hover",
+      "w": 200,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.small.primary.hover",
+      "note": "the hover state of ui.button.small.primary; same size"
+    },
+    {
+      "id": "ui.button.small.primary.pressed",
+      "w": 200,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.small.primary.pressed",
+      "note": "the pressed state of ui.button.small.primary; same size"
+    },
+    {
+      "id": "ui.button.small.primary.disabled",
+      "w": 200,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.button.small.primary.disabled",
+      "note": "the disabled state of ui.button.small.primary; same size"
+    },
+    {
+      "id": "ui.icon.trash",
+      "w": 28,
+      "h": 28,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.icon.trash"
+    },
+    {
+      "id": "modal.plate",
+      "w": 560,
+      "h": 400,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "path": "modal-plate.png",
+      "note": "every popup's plate; the title band is its top 72 px; all text is live"
+    },
+    {
+      "id": "ui.icon.warning",
+      "w": 96,
+      "h": 88,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.icon.warning"
+    },
+    {
+      "id": "ui.icon.success",
+      "w": 96,
+      "h": 88,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "placeholder-generated",
+      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "atlas": "kit",
+      "frame": "ui.icon.success"
     }
   ]
 }

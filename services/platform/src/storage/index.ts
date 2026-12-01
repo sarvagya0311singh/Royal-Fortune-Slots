@@ -45,6 +45,7 @@ export type {
   NewRound,
   Player,
   PlayerRepository,
+  RetireOutcome,
   RoundFinding,
   RoundRecord,
   RoundRepository,

@@ -90,6 +90,7 @@ export interface PlayerRepository {
   /**
    * `undefined` for an id that is unknown — or not shaped like one. BY THE
    * SECRET KEY ONLY (step 46): there is deliberately no `findByNumber`.
+   * STEP 47: ACTIVE players only — a retired player's key is unknown.
    */
   find(id: string): Promise<Player | undefined>;
   /**
@@ -104,7 +105,30 @@ export interface PlayerRepository {
    * `false` when no such player exists. Not unique: two players may share one.
    */
   rename(id: string, name: string): Promise<boolean>;
+  /**
+   * STEP 47 — DELETE ACCOUNT. RETIRE the player, as ONE act: lock the player
+   * row, refuse if a round of theirs is still being settled, otherwise mark the
+   * row deleted (with the moment) and end every session of theirs. Nothing is
+   * erased — the name, the number, the rounds and the ledger stay — and from
+   * then on `find` treats the secret key as unknown. Retiring is the only way a
+   * player stops being found; there is no un-retire.
+   */
+  retire(id: string): Promise<RetireOutcome>;
 }
+
+/**
+ * STEP 47. What `retire` did.
+ *
+ *   retired     done: the player's number, and the ids of the sessions that
+ *               were ended with it (a transport closes their connections).
+ *   unfinished  a round of this player's is OPEN — being settled right now —
+ *               so NOTHING was written. Refused rather than waited for: the
+ *               player sees why and presses YES again after the reels land.
+ *   unknown     no ACTIVE player has this id (already retired, or never was).
+ */
+export type RetireOutcome =
+  | { readonly retired: true; readonly number: number; readonly sessions: readonly string[] }
+  | { readonly retired: false; readonly reason: 'unfinished' | 'unknown' };
 
 /** One connection's session. Opaque to the client; a record to the server. */
 export interface Session {
@@ -321,6 +345,13 @@ export interface RoundSettlement {
  */
 export type RoundSettleOutcome =
   | { readonly settled: true; readonly round: RoundRecord }
+  /**
+   * STEP 47. The player was RETIRED (DELETE ACCOUNT) after this round was
+   * reserved — a spin from another tab that passed its session check a moment
+   * before the retirement ended that session. Checked under the same player-row
+   * lock as the gate, FIRST: a retired account takes no money in or out.
+   */
+  | { readonly settled: false; readonly refused: 'retired' }
   | { readonly settled: false; readonly refused: 'locked'; readonly level: number }
   | { readonly settled: false; readonly refused: 'funds'; readonly balance: Coins };
 

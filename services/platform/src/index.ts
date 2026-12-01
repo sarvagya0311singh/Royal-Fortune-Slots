@@ -62,6 +62,7 @@ import { SOCKET_PATH } from '@rfs/contracts';
 import {
   answerBalance,
   answerPlayerName,
+  answerPlayerDelete,
   answerGames,
   answerRound,
   answerSessionOpen,
@@ -362,6 +363,31 @@ const server = createServer((request, response) => {
     return;
   }
 
+  // DELETE ACCOUNT — `POST /player/delete` (step 47). The name route's shape:
+  // the body read first, `player/retire.ts` deciding through `answers.ts`, the
+  // same answer the socket's `player.delete` gets. A POST, not `DELETE /player`:
+  // the account is retired, not removed, and the CORS methods stay as they are.
+  if (request.method === 'POST' && path === '/player/delete') {
+    const sessionId = sessionOf(request);
+    void readBody(request).then((text) => {
+      if (text === null) {
+        sendJson(response, 413, { error: `request body exceeded ${String(MAX_BODY_BYTES)} bytes, or the connection failed`, hint: 'A delete request is { "schemaVersion": 1 }.' });
+        return;
+      }
+      let body: unknown;
+      try {
+        body = text === '' ? undefined : JSON.parse(text);
+      } catch (error) {
+        sendJson(response, 400, { error: 'the request body is not valid JSON', hint: String(error) });
+        return;
+      }
+      void answerPlayerDelete(storage, sessionId, body).then((answer) => {
+        sendJson(response, answer.status, answer.body);
+      });
+    });
+    return;
+  }
+
   // THE SPIN — `POST /slot/:gameId/spin` (step 14). Same path shape as the
   // config route and for the same reason: the slot service answers this exact
   // path, so the only "rewriting" the proxy does is prepending an origin.
@@ -410,6 +436,7 @@ const server = createServer((request, response) => {
       'GET /round?clientRoundId=',
       'GET /balance',
       'POST /player/name',
+      'POST /player/delete',
     ],
   });
 });

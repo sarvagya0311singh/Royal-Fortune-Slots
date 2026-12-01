@@ -1,74 +1,95 @@
 // client/src/ui/profileRegions.ts — every rectangle the profile panel declares,
-// for the audit and the debug outlines. Step 31.
+// for the audit and the debug outlines. Step 31; redrawn at step 47.
 //
-// Today: ELEVEN regions — the body, the six live elements (avatar, name, level,
-// message, close, and the avatar's chooser slot) and the four reserved rows —
-// as `ReservedRegion`s, which is the shape `layoutAudit.auditReservedSizes` and
-// `debugOutline` already take for the lobby and the game screen. And one check
-// the layout file cannot make on its own: that the BOXES, whose size is the
-// art's, also sit inside the body without colliding with anything (it throws,
-// like `assertReelFrameSize`). Later: a feature that fills a reserved region
-// changes its `artId` here (or none), and the audit starts checking it.
+// Today: NINETEEN regions — the body, the header with its title and close
+// button, the left card with the ring, the avatar, the three fields and the
+// message line, the right card with step 31's FIVE reserved regions moved into
+// it, and DELETE ACCOUNT with its trash icon — as `ReservedRegion`s, the shape
+// `layoutAudit.auditReservedSizes` and `debugOutline` take for every screen.
+// Each region with art names its id, so `?debug=layout` reports any art whose
+// size differs from the rectangle `core/layout.ts` declares for it ("STALE
+// ASSET"). And one check the layout file cannot make on its own: that every
+// group still closes when each element is the size of its ART (it throws).
+// Later: a feature that fills a reserved region gives it an `artId` here.
 //
 // WHY IT EXISTS: the owner asked for room to grow, and reserved regions are how
-// this codebase gives it (step 03). A region nobody audits is a region that
-// quietly stops being reserved — `game/gameRegions.ts` is the precedent, and
-// this is its twin for the panel.
+// this codebase gives it (step 03). A region nobody audits quietly stops being
+// reserved — `game/gameRegions.ts` is the precedent, and this is its twin.
 //
-// ELEVEN, AND WHAT EACH IS FOR:
-//   body           the panel itself — no art yet (debts 67, 84)
-//   avatar         the picture — `topbar.avatar.default`, AUDITED against its art
-//   avatarChoices  RESERVED: the slot a chooser's other pictures go in (debt 95)
-//   name           the player's name, editable
-//   level          the level line, from the same derivation as the bars
-//   message        what happened to the last edit
-//   close          the way out
-//   stats          RESERVED: lifetime numbers
-//   achievements   RESERVED: badges and milestones
-//   settings       RESERVED: the player's own settings
-//   history        RESERVED: recent rounds
+// THE COORDINATES. `core/layout.ts` writes the panel RELATIVE (to the body, a
+// card, a field, a button). The outlines are drawn on the panel's full-stage
+// root, so every region here is moved onto the STAGE with `within`.
 import type { Assets } from '../core/assets';
-import { profilePanel, rectsClose } from '../core/layout';
-import type { Point, Rect } from '../core/layout';
+import { profileGroups, profilePanel, rectsClose, within } from '../core/layout';
+import type { Rect } from '../core/layout';
 import type { ReservedRegion } from '../core/layoutAudit';
 
-/**
- * A box's rectangle, from its art: the position is the anchor point, the size
- * is the manifest's. The same six lines as `game/gameRegions.ts`'s private
- * helper, kept private here too — a shared one would be a utility module for
- * two callers in two screens, which CLAUDE.md's bar calls a guess.
- */
-function rectFromArt(assets: Assets, artId: string, at: Point): Rect {
-  const { width, height, anchor } = assets.frameFor(artId);
-  return { x: at.x - anchor[0] * width, y: at.y - anchor[1] * height, width, height };
-}
+/** The art each named rectangle is drawn with (the popup's buttons are `Modal.ts`'s). */
+const ART: Readonly<Record<string, string>> = {
+  header: 'profile.header',
+  close: 'ui.button.close',
+  leftCard: 'profile.card.left',
+  ring: 'profile.avatar.ring',
+  avatar: 'profile.avatar.default',
+  username: 'ui.field',
+  userId: 'ui.field',
+  level: 'ui.field',
+  rightCard: 'profile.card.right',
+  deleteButton: 'ui.button.wide.danger',
+  deleteIcon: 'ui.icon.trash',
+  icon: 'ui.icon.warning',
+  left: 'ui.button.small.secondary',
+  right: 'ui.button.small.danger',
+  single: 'ui.button.wide.primary',
+};
 
-/** The eleven regions, in paint order. */
-export function profileRegions(shell: Assets): ReservedRegion[] {
-  const box = (at: Point): Rect => rectFromArt(shell, 'bar.winBox', at);
-  const r = profilePanel.reserved;
+/** The nineteen regions, on the stage, in paint order. */
+export function profileRegions(): ReservedRegion[] {
+  const p = profilePanel;
+  const body = p.body;
+  const inBody = (r: Rect): Rect => within(body, r);
+  const left = inBody(p.leftCard);
+  const right = inBody(p.rightCard);
+  const button = inBody(p.deleteButton);
+  const header = inBody(p.header);
+  const field = (r: Rect): Rect => within(left, r);
   return [
-    { label: 'profile body — no panel art yet', rect: profilePanel.body, artId: null },
-    // The one region with art of its own, AUDITED: the slot's declared 56 × 56
-    // against the picture's. A bigger picture is reported, never squeezed in.
-    { label: 'avatar', rect: profilePanel.avatarSlot, artId: 'topbar.avatar.default' },
-    { label: 'avatarChoices — RESERVED: a chooser', rect: r.avatarChoices, artId: null },
-    { label: 'name', rect: box(profilePanel.name), artId: null },
-    { label: 'level', rect: box(profilePanel.level), artId: null },
-    { label: 'message', rect: box(profilePanel.message), artId: null },
-    { label: 'close', rect: box(profilePanel.close), artId: null },
-    { label: 'stats — RESERVED', rect: r.stats, artId: null },
-    { label: 'achievements — RESERVED', rect: r.achievements, artId: null },
-    { label: 'settings — RESERVED', rect: r.settings, artId: null },
-    { label: 'history — RESERVED', rect: r.history, artId: null },
+    { label: 'profile body', rect: body, artId: null },
+    { label: 'header', rect: header, artId: ART.header ?? null },
+    { label: 'title PROFILE', rect: within(header, p.title), artId: null },
+    { label: 'close', rect: inBody(p.close), artId: ART.close ?? null },
+    { label: 'left card', rect: left, artId: ART.leftCard ?? null },
+    { label: 'avatar', rect: within(left, p.avatar), artId: ART.avatar ?? null },
+    { label: 'ring', rect: within(left, p.ring), artId: ART.ring ?? null },
+    { label: 'USERNAME', rect: field(p.fields.username), artId: ART.username ?? null },
+    { label: 'USER ID', rect: field(p.fields.userId), artId: ART.userId ?? null },
+    { label: 'LEVEL', rect: field(p.fields.level), artId: ART.level ?? null },
+    { label: 'message', rect: within(left, p.message), artId: null },
+    { label: 'right card', rect: right, artId: ART.rightCard ?? null },
+    { label: 'avatarChoices — RESERVED: a chooser', rect: within(right, p.reserved.avatarChoices), artId: null },
+    { label: 'stats — RESERVED', rect: within(right, p.reserved.stats), artId: null },
+    { label: 'achievements — RESERVED', rect: within(right, p.reserved.achievements), artId: null },
+    { label: 'settings — RESERVED', rect: within(right, p.reserved.settings), artId: null },
+    { label: 'history — RESERVED', rect: within(right, p.reserved.history), artId: null },
+    { label: 'DELETE ACCOUNT', rect: button, artId: ART.deleteButton ?? null },
+    { label: 'trash', rect: within(button, p.deleteIcon), artId: ART.deleteIcon ?? null },
   ];
 }
 
 /**
- * Every region but the body sits inside the body and overlaps no other —
- * checked with the ART's sizes, which `core/layout.ts` cannot know. Throws.
+ * Every group of the panel and the popup still closes — inside its container,
+ * no two overlapping — when each element is the size of its ART, which
+ * `core/layout.ts` (which checks the declared sizes at load) cannot know.
+ * Throws, like `assertReelFrameSize`.
  */
 export function assertProfilePanelCloses(shell: Assets): void {
-  const [body, ...rest] = profileRegions(shell);
-  rectsClose(body.rect, rest.map((region) => [region.label, region.rect] as const));
+  for (const group of profileGroups()) {
+    const sized = group.rects.map(([name, r]) => {
+      const art = ART[name];
+      if (art === undefined || !shell.hasFrame(art)) return [name, r] as const;
+      const frame = shell.frameFor(art);
+      return [name, { x: r.x, y: r.y, width: frame.width, height: frame.height }] as const;
+    });
+    rectsClose(group.box, sized);
+  }
 }

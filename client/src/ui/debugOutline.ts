@@ -165,6 +165,8 @@ export function installPanelOutlines(
   host: HTMLElement,
   regions: readonly ReservedRegion[],
   packs: readonly Assets[],
+  /** STEP 47: which layer, for the printed line — the profile panel, or the popup. */
+  what = 'profile panel',
 ): void {
   if (!requested()) return;
   const held: HeldRegion[] = regions.map((region) => {
@@ -183,8 +185,8 @@ export function installPanelOutlines(
   outline(
     held,
     packs,
-    `        profile panel: ${String(regions.length)} regions, ${String(reserved)} of them RESERVED for later; ` +
-      'every region inside the body, none overlapping (checked at build).',
+    `        ${what}: ${String(regions.length)} regions, ${String(reserved)} of them RESERVED for later; ` +
+      'every region inside its container, none overlapping (checked at load and at build).',
   );
 }
 

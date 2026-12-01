@@ -70,7 +70,7 @@ import { assertLayoutAnchors } from './core/layoutAudit';
 import { currentFit, installStageFit } from './core/stageFit';
 import { installFonts } from './ui/domAssets';
 import { openSession, reopenSession, sessionOpenCount, sessionReopenCount } from './core/session';
-import { readPlayerId } from './core/playerId';
+import { forgetPlayerId, readPlayerId } from './core/playerId';
 import { LobbyScreen } from './lobby/LobbyScreen';
 import { GameScreen } from './game/GameScreen';
 import type { LobbySource } from './core/LobbySource';
@@ -90,6 +90,9 @@ import { createOutOfCoinsPopup } from './ui/OutOfCoinsPopup';
 import type { OutOfCoinsPopup } from './ui/OutOfCoinsPopup';
 import { createProfilePanel } from './ui/ProfilePanel';
 import type { ProfilePanel } from './ui/ProfilePanel';
+import { createDeleteAccountPopup } from './ui/DeleteAccountPopup';
+import type { DeleteAccountPopup } from './ui/DeleteAccountPopup';
+import type { KitButton } from './ui/Button';
 import type { ConnectionOverlay, ResumeNotice } from './ui/ConnectionOverlay';
 import { gameIdFromPath, LOBBY_PATH, Router } from './router/Router';
 import type { ResolveScreen } from './router/Router';
@@ -251,7 +254,8 @@ const connection: ConnectionGate =
           // STEP 30: the player's level and XP, the server's, beside the balance.
           model.progress = opened.progress;
           // STEP 31: the player's name, the server's — the same player, so the same name.
-          profile.setName(opened.name);
+          // STEP 47: and their public number, for the USER ID field.
+          profile.setPlayer(opened.name, opened.playerNumber);
           window.topBar.sessionId = opened.sessionId;
           overlay?.showNewSession(opened.balance);
           if (router.screen()?.holdsUnresolvedRound?.() === true) {
@@ -327,6 +331,10 @@ if (import.meta.env.DEV) {
     // STEP 31: the profile panel's state, and the three layers' node counts.
     profile: () => profile.read(),
     profileNodes: () => profile.nodeCount(),
+    // STEP 47: the DELETE ACCOUNT popup's state, and every kit button on screen
+    // (so a test can set `disabled` and screenshot the state).
+    deleteAccount: () => deleteAccount.read(),
+    kitButtons: () => ({ ...profile.buttons(), popup: deleteAccount.buttons() }),
   };
 }
 
@@ -452,6 +460,9 @@ const router = new Router(mount, resolve, (path) => {
   // screen the player did not open it on would be a surprise. (Declared below,
   // like the overlay; this runs only on navigations, after it exists.)
   profile.close();
+  // STEP 47: and its DELETE ACCOUNT confirmation — never its "deleted" screen,
+  // which only START A NEW GAME may leave (`DeleteAccountPopup.close`).
+  deleteAccount.close();
   // STEP 26: ENTERING A SLOT IS GENUINE PLAYER INPUT (§7.2 names it). Here,
   // where every route change lands, rather than in the screen's `mount`.
   if (gameIdFromPath(path) !== null) connection.input('enter');
@@ -474,7 +485,43 @@ const outOfCoins: OutOfCoinsPopup = createOutOfCoinsPopup(mount, assets, () => {
 // avatar, and room left for more. Built once, page lifetime, both columns, under
 // the other two layers. The rename goes through the LOBBY seam, so this file
 // stays the only one that knows which transport is mounted.
-const profile: ProfilePanel = createProfilePanel(mount, assets, model, (name) => lobbySource.setPlayerName(name));
+// STEP 47: DELETE ACCOUNT's popup, above the profile panel (`Panel.ts`'s LAYER).
+// START A NEW GAME FORGETS the old key and RELOADS into the lobby: the new page
+// load opens its one session with no key, so the platform answers with a NEW
+// guest (a new number, level 1, the starting bankroll). It forgets the key of
+// THIS page's session (the retired one), and only if the browser still holds it.
+// A reload rather than a
+// new session in place: every model, screen and source on this page was built
+// for the retired player, and a fresh page is the one path on which none of it
+// can survive — `core/session.ts`'s one-session-per-page rule stays true. The
+// query string is kept (the transport, `?debug=layout`).
+const deleteAccount: DeleteAccountPopup = createDeleteAccountPopup(
+  mount,
+  assets,
+  () => lobbySource.deletePlayer(),
+  () => {
+    void currentSession.then(
+      (opened) => {
+        forgetPlayerId(opened.playerId);
+        window.location.assign(LOBBY_PATH + window.location.search);
+      },
+      () => {
+        window.location.assign(LOBBY_PATH + window.location.search);
+      },
+    );
+  },
+);
+
+const profile: ProfilePanel = createProfilePanel(
+  mount,
+  assets,
+  model,
+  (name) => lobbySource.setPlayerName(name),
+  // STEP 47: DELETE ACCOUNT opens the popup.
+  () => {
+    deleteAccount.open();
+  },
+);
 
 // STEP 31: the connection half of the profile ring's enablement (§10.3's "plus
 // the connection machine"). Over HTTP the gate is always READY and never changes.
@@ -546,6 +593,8 @@ declare global {
       readonly outOfCoins: () => ReturnType<OutOfCoinsPopup['read']>;
       readonly profile: () => ReturnType<ProfilePanel['read']>;
       readonly profileNodes: () => number;
+      readonly deleteAccount: () => ReturnType<DeleteAccountPopup['read']>;
+      readonly kitButtons: () => { readonly close: KitButton; readonly deleteAccount: KitButton; readonly popup: readonly KitButton[] };
     };
   }
 }
@@ -594,7 +643,8 @@ try {
   // across every slot, so it arrives here and not with a game's config.
   model.progress = opened.progress;
   // STEP 31: the name the server holds for this player (chosen, or derived from the id).
-  profile.setName(opened.name);
+  // STEP 47: and their public number (debt 130: now drawn, in USER ID).
+  profile.setPlayer(opened.name, opened.playerNumber);
   window.topBar.sessionId = opened.sessionId;
 } catch (error) {
   // THE ONLY HANDLER THIS PROMISE NEEDS, still. The game screen awaits the same

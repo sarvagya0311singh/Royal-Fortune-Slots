@@ -62,6 +62,26 @@ export function readPlayerId(): string | null {
   }
 }
 
+/**
+ * STEP 47: FORGET the id `retired` — DELETE ACCOUNT's START A NEW GAME. The
+ * platform has already retired that player (it would answer the id with a new
+ * guest anyway); removing it means the next session open sends none, so the
+ * browser never again presents the old key.
+ *
+ * ONLY IF IT IS STILL THE ONE KEPT. Another tab of this browser may already have
+ * reconnected as a new guest and kept THAT id; wiping it would make the next load
+ * a third player. A browser keeps one player, so this tab then becomes that one.
+ * A refused removal is said once and ignored: the platform's answer is the same.
+ */
+export function forgetPlayerId(retired: string): void {
+  if (readPlayerId() !== retired) return;
+  try {
+    window.localStorage.removeItem(KEY);
+  } catch (error) {
+    refused('clearing', error);
+  }
+}
+
 /** Keep the id the platform answered with. A refused write is said once and otherwise ignored. */
 export function keepPlayerId(id: string): void {
   try {

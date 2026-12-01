@@ -181,6 +181,212 @@ def build():
     A['overlay.winFrame'] = w
     return A
 
+# ---------------------------------------------------------------------------
+# STEP 47 — THE PLATFORM'S POPUP AND BUTTON KIT (placeholders).
+#
+# The profile panel, its DELETE ACCOUNT popup, and every later popup (connection
+# lost, out of coins, level up: debts 67, 84, 92) are drawn from these ids. They
+# are SHELL art: the platform's, not a game's, so they live in the shell pack and
+# name no game. The owner's final art replaces them through replace/ with no
+# code change, so only three things here are load-bearing: the ids, the sizes
+# (KIT_SIZES, which manifest.py also reads) and "each state looks different".
+#
+# The rules the final art follows (docs/ART-BRIEF.md): no text in the art (every
+# label is live text), @2x only, every state of one button shares its geometry,
+# no slot imagery. These placeholders follow them too: a state is told apart by
+# colour and rim, never by a word drawn into it.
+#
+# ATLAS OR LOOSE. The four large plates are LOOSE files; everything else is a
+# SECOND shell atlas, `kit`, beside `shell`. Why (docs/decisions.md, step 47):
+# the plates would add about 1,600 px of rows to an atlas the lobby downloads at
+# boot, and adding anything to `shell` repacks it, moving every existing frame.
+# A separate `kit` sheet leaves `shell.png` byte-identical, and the browser
+# fetches its image only when a kit element is first painted (the panel), not
+# on the lobby's first load.
+# ---------------------------------------------------------------------------
+
+BUTTON_STATES = ('', '.hover', '.pressed', '.disabled')
+FIELD_STATES  = ('', '.focus', '.error')
+
+# id -> (@1x w, @1x h, states, where)  where: 'kit' (the kit atlas) | 'file' (loose)
+KIT_SIZES = {
+    'profile.header':            (800,  72, ('',),          'file'),
+    'profile.card.left':         (400, 404, ('',),          'file'),
+    'profile.card.right':        (304, 404, ('',),          'file'),
+    'profile.avatar.ring':       (168, 168, ('',),          'kit'),
+    'profile.avatar.default':    (136, 136, ('',),          'kit'),
+    'ui.field':                  (360,  56, FIELD_STATES,   'kit'),
+    'ui.button.close':           ( 48,  48, BUTTON_STATES,  'kit'),
+    'ui.button.wide.danger':     (320,  64, BUTTON_STATES,  'kit'),
+    'ui.button.wide.primary':    (320,  64, BUTTON_STATES,  'kit'),
+    'ui.button.small.danger':    (200,  64, BUTTON_STATES,  'kit'),
+    'ui.button.small.secondary': (200,  64, BUTTON_STATES,  'kit'),
+    'ui.button.small.primary':   (200,  64, BUTTON_STATES,  'kit'),
+    'ui.icon.trash':             ( 28,  28, ('',),          'kit'),
+    'modal.plate':               (560, 400, ('',),          'file'),
+    'ui.icon.warning':           ( 96,  88, ('',),          'kit'),
+    'ui.icon.success':           ( 96,  88, ('',),          'kit'),
+}
+
+def kit_base(id):
+    """'ui.button.close.hover' -> 'ui.button.close': the id without its state suffix."""
+    for st in BUTTON_STATES[1:] + FIELD_STATES[1:]:
+        if id.endswith(st):
+            return id[:-len(st)]
+    return id
+
+# The loose files' names in client/public/assets/v1/ (each also has an @2x twin).
+KIT_FILES = {
+    'profile.header':     'profile-header.png',
+    'profile.card.left':  'profile-card-left.png',
+    'profile.card.right': 'profile-card-right.png',
+    'modal.plate':        'modal-plate.png',
+}
+
+# Each family's two gradient stops. The state changes them (below).
+_FAMILY = {
+    'danger':    (P['red'],      P['red_d']),
+    'primary':   (P['green'],    P['green_d']),
+    'secondary': ((96, 84, 140), (44, 36, 78)),
+    'close':     (P['purple'],   P['purple_d']),
+}
+
+def _tint(c, k):
+    return tuple(max(0, min(255, int(v * k))) for v in c)
+
+def kit_button(w, h, family, state, glyph=None):
+    """One button state. Same rounded rectangle for every state (shared geometry).
+    normal  - the family's colours, gold rim
+    hover   - brighter, a thick WHITE rim
+    pressed - darker, a dark rim, the highlight gone (it looks pushed in)
+    disabled- flat grey, a grey rim, no highlight"""
+    size = (M(w), M(h)); r = M(min(16, h // 2))
+    top, bot = _FAMILY[family]
+    m = rr_mask(size, r)
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    if state == '.disabled':
+        img.paste(lin(size, [(0.0, (120, 118, 128, 255)), (1.0, (78, 76, 86, 255))]), (0, 0), m)
+        over(img, bevel_ring(size, m, M(2), light=(170, 168, 176), dark=(70, 68, 76), mid=(130, 128, 138)))
+    elif state == '.pressed':
+        img.paste(lin(size, [(0.0, _tint(bot, 0.80) + (255,)), (1.0, _tint(top, 0.62) + (255,))]), (0, 0), m)
+        inner = m.filter(ImageFilter.MinFilter(2 * M(3) + 1))
+        band = ImageChops.subtract(m, inner).filter(ImageFilter.GaussianBlur(M(2)))
+        sh = Image.new("RGBA", size, (0, 0, 0, 0)); sh.paste(Image.new("RGBA", size, (0, 0, 0, 190)), (0, 0), band)
+        over(img, sh)
+        over(img, bevel_ring(size, m, M(2), light=(90, 60, 20), dark=(40, 24, 6), mid=(70, 44, 12)))
+    else:
+        k = 1.28 if state == '.hover' else 1.0
+        img = glassy(size, r, _tint(top, k), _tint(bot, k))
+        if state == '.hover':
+            ringm = ImageChops.subtract(m, rr_mask(size, r, M(4)))
+            wl = Image.new("RGBA", size, (0, 0, 0, 0)); wl.paste(Image.new("RGBA", size, (255, 255, 255, 255)), (0, 0), ringm)
+            over(img, wl)
+    if glyph == 'x':
+        gm = Image.new("L", size, 0); d = ImageDraw.Draw(gm)
+        cx, cy, s = size[0] / 2, size[1] / 2, size[0] * 0.20
+        d.line([(cx - s, cy - s), (cx + s, cy + s)], fill=255, width=M(4))
+        d.line([(cx - s, cy + s), (cx + s, cy - s)], fill=255, width=M(4))
+        over(img, gold_fill(size, gm, state != '.disabled'))
+    return img
+
+def kit_field(state):
+    """360 x 56. normal - violet rim; focus - a CYAN rim and glow; error - a RED rim and glow."""
+    size = (M(360), M(56)); r = M(12)
+    img = inset_box(size, r, deep=(14, 8, 30), lite=(36, 18, 70), ring_w=M(2))
+    if state in ('.focus', '.error'):
+        col = P['cyan'] if state == '.focus' else P['red']
+        m = rr_mask(size, r)
+        ringm = ImageChops.subtract(m, rr_mask(size, r, M(3)))
+        over(img, clip_out(glow(size, ringm, col, blur=M(3), alpha=200, grow=1), rr_mask(size, r, M(3))))
+        cl = Image.new("RGBA", size, (0, 0, 0, 0)); cl.paste(Image.new("RGBA", size, col + (255,)), (0, 0), ringm)
+        over(img, cl)
+    return img
+
+def kit_panel(w, h, r, top, bot, band=None):
+    """A plate: dark body, gold rim; `band` = the height of a lighter title band at the top."""
+    size = (M(w), M(h)); m = rr_mask(size, M(r))
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    img.paste(lin(size, [(0.0, top + (255,)), (1.0, bot + (255,))]), (0, 0), m)
+    if band:
+        bm = Image.new("L", size, 0); ImageDraw.Draw(bm).rectangle([0, 0, size[0], M(band)], fill=255)
+        bm = ImageChops.multiply(bm, m)
+        img.paste(lin(size, [(0.0, P['purple_l'] + (255,)), (1.0, P['purple'] + (255,))]), (0, 0), bm)
+        ImageDraw.Draw(img).rectangle([M(6), M(band) - M(2), size[0] - M(6), M(band)], fill=P['gold'] + (255,))
+    over(img, bevel_ring(size, m, M(3)))
+    return img
+
+def build_kit():
+    """-> (atlas items, loose files), both {id: @2x image}. Sizes come from KIT_SIZES."""
+    atlas, loose = {}, {}
+    def put(id, img):
+        w, h, _, where = KIT_SIZES[kit_base(id)]
+        assert img.size == (M(w), M(h)), (id, img.size)
+        (atlas if where == 'kit' else loose)[id] = img
+
+    # The header: a title band, rounded on top only (the panel body continues under it).
+    hs = (M(800), M(72)); hm = rr_mask((hs[0], hs[1] + M(24)), M(20)).crop((0, 0, hs[0], hs[1]))
+    header = Image.new("RGBA", hs, (0, 0, 0, 0))
+    header.paste(lin(hs, [(0.0, P['purple_l'] + (255,)), (1.0, P['purple'] + (255,))]), (0, 0), hm)
+    ImageDraw.Draw(header).rectangle([0, hs[1] - M(3), hs[0], hs[1]], fill=P['gold'] + (255,))
+    put('profile.header', header)
+    put('profile.card.left',  kit_panel(400, 404, 18, (34, 16, 66), (16, 8, 34)))
+    put('profile.card.right', kit_panel(304, 404, 18, (28, 14, 56), (14, 7, 30)))
+    put('modal.plate',        kit_panel(560, 400, 22, (40, 18, 78), (16, 8, 34), band=72))
+
+    # The ring: a wide band with a TRANSPARENT centre (the avatar shows through).
+    rs = (M(168), M(168)); rm = ell_mask(rs)
+    band = ImageChops.subtract(rm, ell_mask(rs, M(14)))
+    ring = Image.new("RGBA", rs, (0, 0, 0, 0))
+    over(ring, clip_out(glow(rs, band, P['magenta'], blur=M(6), alpha=140), ell_mask(rs, M(16))))
+    ring.paste(lin(rs, [(0.0, P['pink'] + (255,)), (0.35, P['magenta'] + (255,)),
+                        (0.68, P['cyan'] + (255,)), (1.0, P['gold'] + (255,))]), (0, 0), band)
+    put('profile.avatar.ring', ring)
+
+    av = (M(136), M(136)); am = ell_mask(av)
+    a = Image.new("RGBA", av, (0, 0, 0, 0))
+    a.paste(lin(av, [(0.0, (74, 36, 124, 255)), (1.0, (28, 12, 58, 255))]), (0, 0), am)
+    over(a, specular(av, am, av[0] / 2, av[1] * 0.26, av[0] * 0.34, av[1] * 0.16, alpha=90, blur=M(5)))
+    over(a, gold_fill(av, glyph_mask(av, "person", av[0] / 2, av[1] * 0.46, min(av) * 0.30), True))
+    put('profile.avatar.default', a)
+
+    for st in FIELD_STATES:
+        put('ui.field' + st, kit_field(st))
+    for st in BUTTON_STATES:
+        put('ui.button.close' + st, kit_button(48, 48, 'close', st, glyph='x'))
+        for size, w in (('wide', 320), ('small', 200)):
+            for fam in (('danger', 'primary') if size == 'wide' else ('danger', 'secondary', 'primary')):
+                put(f'ui.button.{size}.{fam}{st}', kit_button(w, 64, fam, st))
+
+    # The trash icon: a lid and a can, gold.
+    ts = (M(28), M(28)); tm = Image.new("L", ts, 0); d = ImageDraw.Draw(tm)
+    d.rounded_rectangle([M(5), M(9), M(23), M(26)], M(2), fill=255)
+    d.rectangle([M(3), M(5), M(25), M(7)], fill=255)
+    d.rectangle([M(11), M(2), M(17), M(5)], fill=255)
+    for x in (10, 14, 18):
+        d.rectangle([M(x) - 1, M(12), M(x) + 1, M(23)], fill=0)
+    put('ui.icon.trash', gold_fill(ts, tm))
+
+    # The warning icon: an amber triangle with an exclamation mark made of shapes.
+    ws = (M(96), M(88)); wm = Image.new("L", ws, 0); d = ImageDraw.Draw(wm)
+    d.polygon([(ws[0] / 2, M(4)), (ws[0] - M(4), ws[1] - M(4)), (M(4), ws[1] - M(4))], fill=255)
+    warn = Image.new("RGBA", ws, (0, 0, 0, 0))
+    warn.paste(lin(ws, [(0.0, (255, 214, 102, 255)), (1.0, P['amber'] + (255,))]), (0, 0), wm)
+    d2 = ImageDraw.Draw(warn)
+    d2.rounded_rectangle([ws[0] / 2 - M(5), M(28), ws[0] / 2 + M(5), M(60)], M(4), fill=(70, 30, 2, 255))
+    d2.ellipse([ws[0] / 2 - M(6), M(66), ws[0] / 2 + M(6), M(78)], fill=(70, 30, 2, 255))
+    put('ui.icon.warning', warn)
+
+    # The success icon: a green disc with a check mark.
+    ss = (M(96), M(88)); suc = Image.new("RGBA", ss, (0, 0, 0, 0))
+    cm = Image.new("L", ss, 0); ImageDraw.Draw(cm).ellipse([M(4), 0, M(92), M(88)], fill=255)
+    suc.paste(lin(ss, [(0.0, (120, 240, 160, 255)), (1.0, P['green_d'] + (255,))]), (0, 0), cm)
+    ImageDraw.Draw(suc).line([(M(28), M(46)), (M(42), M(60)), (M(68), M(30))], fill=(255, 255, 255, 255), width=M(8), joint='curve')
+    put('ui.icon.success', suc)
+
+    expect = sum(len(v[2]) for v in KIT_SIZES.values())
+    assert len(atlas) + len(loose) == expect, (len(atlas) + len(loose), expect)
+    return atlas, loose
+
 if __name__ == "__main__":
     A = build()
     keys = sorted(A)

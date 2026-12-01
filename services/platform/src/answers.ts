@@ -1,4 +1,4 @@
-// services/platform/src/answers.ts — THE SEVEN ANSWERS, ONCE, FOR BOTH TRANSPORTS (step 25; the seventh, the name, step 31).
+// services/platform/src/answers.ts — THE EIGHT ANSWERS, ONCE, FOR BOTH TRANSPORTS (step 25; the seventh, the name, step 31; the eighth, delete account, step 47).
 //
 // Today: one function per question the platform answers — open a session, list
 // the games, a slot's config, a spin, a round's state, the balance — each
@@ -34,6 +34,7 @@ import { CATALOG } from './catalog/games.js';
 import { STARTING_BANKROLL } from './config.js';
 import { progressFor } from './levels.js';
 import { defaultPlayerName, updateName } from './player/name.js';
+import { retirePlayer } from './player/retire.js';
 import { proxySlotConfig } from './slot/configProxy.js';
 import { queryRound } from './slot/roundQuery.js';
 import { settleSpin } from './slot/spinProxy.js';
@@ -206,6 +207,24 @@ export async function answerPlayerName(storage: Storage, sessionId: string | nul
   } catch (error) {
     log.error('[platform] /player/name failed:', error);
     return { status: 500, body: { error: 'could not store that name' } };
+  }
+}
+
+/**
+ * `POST /player/delete` · frame `player.delete`. Step 47: DELETE ACCOUNT — the
+ * session's player is retired. `endedSessions` is for the transport alone (the
+ * socket closes the player's other connections); it is never sent.
+ */
+export async function answerPlayerDelete(
+  storage: Storage,
+  sessionId: string | null,
+  body: unknown,
+): Promise<Answer & { readonly endedSessions?: readonly string[] }> {
+  try {
+    return await retirePlayer({ sessionId, body }, storage);
+  } catch (error) {
+    log.error('[platform] /player/delete failed:', error);
+    return { status: 500, body: { error: 'could not delete that account' } };
   }
 }
 

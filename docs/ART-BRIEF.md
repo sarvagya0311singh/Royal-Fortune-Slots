@@ -16,7 +16,8 @@
 
 For whoever draws the real art, whether that is you, someone you commission, or an image tool.
 
-The GAME's art is final (step 38); the SHELL's is still a generated placeholder. This document is
+The GAME's art is final (step 38); the SHELL's is still a generated placeholder — including step
+47's popup and button kit, whose final art comes next through `replace/`. This document is
 the specification for both: **every file, its exact size, and what it depicts.** Match the sizes
 and the game needs no code changes at all.
 
@@ -135,6 +136,50 @@ Every symbol is drawn on a 180 × 180 square (360 × 360 at @2x) and the rendere
 | `lobby.playButton` | 140 × 48 | 280 × 96 |  |
 | `lobby.badge.popular` | 176 × 36 | 352 × 72 |  |
 | `lobby.tile.placeholder` | 348 × 270 | 696 × 540 | thumbnail for a game with no art yet; 348 × 270 is what makes the lobby band close with a single 20px gap (step 03) |
+
+### Shell (platform) — the popup and button kit (step 47)
+
+**Platform UI, not slot UI.** The profile panel, its DELETE ACCOUNT popup, and every later popup
+(connection lost, out of coins, level up) belong to Royal Fortune Slots, not to a game. So these
+assets are in the **SHELL** pack (`client/public/assets/`), by generic ids, and never in
+`games/*/assets`. Today every one is a **generated placeholder**; the final art replaces them
+through `tools/assetgen/replace/<id>.png` with **no code change**.
+
+| id | @1x | @2x | states | where | what it is |
+|---|---|---|---|---|---|
+| `profile.header` | 800 × 72 | 1600 × 144 | — | loose `profile-header.png` | the profile panel's title band; PROFILE is live text, left-aligned |
+| `profile.card.left` | 400 × 404 | 800 × 808 | — | loose `profile-card-left.png` | the card holding the avatar and the three fields |
+| `profile.card.right` | 304 × 404 | 608 × 808 | — | loose `profile-card-right.png` | the card holding the five reserved regions |
+| `profile.avatar.ring` | 168 × 168 | 336 × 336 | — | `kit` atlas | the large ring; its **centre must be transparent** (the avatar shows through) |
+| `profile.avatar.default` | 136 × 136 | 272 × 272 | — | `kit` atlas | the default avatar, inside the ring |
+| `ui.field` | 360 × 56 | 720 × 112 | normal, `.focus`, `.error` | `kit` atlas | one field: a label and a value, both live text |
+| `ui.button.close` | 48 × 48 | 96 × 96 | normal, `.hover`, `.pressed`, `.disabled` | `kit` atlas | the close X (the X is part of the art — a glyph, not a word) |
+| `ui.button.wide.danger` | 320 × 64 | 640 × 128 | the same four | `kit` atlas | DELETE ACCOUNT |
+| `ui.button.wide.primary` | 320 × 64 | 640 × 128 | the same four | `kit` atlas | START A NEW GAME |
+| `ui.button.small.danger` | 200 × 64 | 400 × 128 | the same four | `kit` atlas | YES |
+| `ui.button.small.secondary` | 200 × 64 | 400 × 128 | the same four | `kit` atlas | NO |
+| `ui.button.small.primary` | 200 × 64 | 400 × 128 | the same four | `kit` atlas | for later popups; **unused today** |
+| `ui.icon.trash` | 28 × 28 | 56 × 56 | — | `kit` atlas | left of DELETE ACCOUNT's label |
+| `modal.plate` | 560 × 400 | 1120 × 800 | — | loose `modal-plate.png` | every popup's plate; the **title band is its top 72 px** (144 at @2x) |
+| `ui.icon.warning` | 96 × 88 | 192 × 176 | — | `kit` atlas | the DELETE ACCOUNT confirmation |
+| `ui.icon.success` | 96 × 88 | 192 × 176 | — | `kit` atlas | the "deleted" screen |
+
+**A state is its own file**, named by the id plus its suffix: `ui.button.wide.danger.hover.png`,
+`ui.field.error.png`. The id without a suffix is the normal state. A missing state file keeps that
+state's placeholder.
+
+**The rules for this kit** (on top of the five above):
+
+1. **No text in the art.** Every title, label and value is live text that shrinks to fit. A glyph
+   (the X, the trash can, the warning mark, the tick) is art; a word is not.
+2. **@2x only.** Drop the @2x file in `replace/`; the packer makes the @1x.
+3. **States share geometry.** Every state of one button is the same size and the same outline,
+   so nothing shifts when the pointer moves onto it. Only colour, rim and lighting change.
+4. **No slot imagery.** No reels, symbols, fruit, coins-as-symbols or game logos: this is the
+   platform's, and it opens over every game.
+
+**Why the large plates are loose files and the rest a second atlas** (`kit`, beside `shell`):
+`docs/decisions.md`, step 47.
 ---
 
 ### Type — the three source faces are DECLARED INPUTS

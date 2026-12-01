@@ -31,7 +31,7 @@
 import type { IncomingMessage, Server } from 'node:http';
 
 import type { SocketControl, SocketError, SocketReply, SocketRequestType } from '@rfs/contracts';
-import { CLOSE_IDLE_EXPIRED, SOCKET_PATH } from '@rfs/contracts';
+import { CLOSE_ACCOUNT_DELETED, CLOSE_IDLE_EXPIRED, SOCKET_PATH } from '@rfs/contracts';
 import { createLogger, rid } from '@rfs/server-log';
 import { WebSocketServer } from 'ws';
 import type { RawData, WebSocket } from 'ws';
@@ -40,6 +40,7 @@ import type { Answer } from './answers.js';
 import {
   answerBalance,
   answerPlayerName,
+  answerPlayerDelete,
   answerGames,
   answerRound,
   answerSessionOpen,
@@ -61,7 +62,15 @@ const log = createLogger('platform');
 const MAX_FRAME_BYTES = 64 * 1024;
 
 /** The six types, for the "no such type" answer — the socket's version of the 404's route list. */
-const TYPES: readonly SocketRequestType[] = ['session.open', 'games', 'slot.config', 'slot.spin', 'round', 'balance', 'player.name'];
+const TYPES: readonly SocketRequestType[] = ['session.open', 'games', 'slot.config', 'slot.spin', 'round', 'balance', 'player.name', 'player.delete'];
+
+/**
+ * STEP 47: every live connection in THIS process with a session bound, by
+ * session id — so DELETE ACCOUNT can close the player's OTHER connections (a
+ * second tab) the moment their sessions end. A connection in another process
+ * (overlapping deployments) is not here; its next frame is answered 401.
+ */
+const bySession = new Map<string, Connection>();
 
 /** Page-load-independent counters, for the boot banner's neighbours and for test C ("count opens server-side"). */
 let opened = 0;
@@ -261,9 +270,21 @@ class Connection {
     if (!this.#closed || this.working > 0 || this.session === null) return;
     const id = this.session;
     this.session = null;
+    if (bySession.get(id) === this) bySession.delete(id);
     void this.#storage.sessions.release(id).then(() => {
       log.socket(() => `RELEASED #${String(this.n)} · session ${id.slice(0, 8)} ended · no money touched (step 29: the wallet is the player's, not the session's)`);
     });
+  }
+
+  /**
+   * STEP 47: this connection's player deleted their account from another
+   * connection, which already ended this session. Forget it here (nothing to
+   * release) and close, so the page shows CONNECTION LOST.
+   */
+  closeForDeletedAccount(): void {
+    if (this.session !== null && bySession.get(this.session) === this) bySession.delete(this.session);
+    this.session = null;
+    this.#ws.close(CLOSE_ACCOUNT_DELETED, 'account deleted in another tab');
   }
 
   /** `{t:"pong"}` and `{t:"input"}`. Anything else with a `t` is ignored and logged. */
@@ -361,7 +382,9 @@ class Connection {
           if (this.session !== null) {
             log.socket(() => `REBOUND #${String(this.n)} · session ${this.session?.slice(0, 8) ?? ''} → ${opened.slice(0, 8)} (a second session.open on one connection)`);
           }
+          if (this.session !== null) bySession.delete(this.session);
           this.session = opened;
+          bySession.set(opened, this);
           // The idle timer starts with the session: "five minutes with no
           // player action" is a question about a player, and until a session
           // exists there is no player on this connection. A bind is not
@@ -395,6 +418,22 @@ class Connection {
       case 'player.name':
         // STEP 31: the payload is the `PlayerNameRequest`, as the HTTP route's body is.
         return answerPlayerName(storage, this.session, payload);
+      case 'player.delete': {
+        // STEP 47: DELETE ACCOUNT. On success every session of the player has
+        // ended; each OTHER connection holding one is closed with
+        // CLOSE_ACCOUNT_DELETED, so that tab shows CONNECTION LOST and its tap
+        // reconnects as whoever the browser then holds — never this player.
+        // THIS connection is left open: its page is showing the deleted screen,
+        // and START A NEW GAME reloads it.
+        const answer = await answerPlayerDelete(storage, this.session, payload);
+        for (const ended of answer.endedSessions ?? []) {
+          const other = bySession.get(ended);
+          if (other === undefined || other === this) continue;
+          log.socket(() => `ACCOUNT DELETED #${String(other.n)} · session ${ended.slice(0, 8)} ended by connection #${String(this.n)} · closing with ${String(CLOSE_ACCOUNT_DELETED)}`);
+          other.closeForDeletedAccount();
+        }
+        return { status: answer.status, body: answer.body };
+      }
       default:
         return {
           status: 404,

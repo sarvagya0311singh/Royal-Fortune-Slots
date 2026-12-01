@@ -23,7 +23,7 @@
 // this interface before either screen exists. The catalog question is still
 // lobby-only (the game screen never asks it); what moved to the kernel is the
 // transport it rides, which the socket shares with every slot question.
-import type { GamesListResponse, PlayerNameResponse, SessionOpenResponse } from '@rfs/contracts';
+import type { GamesListResponse, PlayerDeleteResponse, PlayerNameResponse, SessionOpenResponse } from '@rfs/contracts';
 
 export interface LobbySource {
   /**
@@ -48,4 +48,14 @@ export interface LobbySource {
    * this seam already opens — not a game's, which is `SpinSource`'s.
    */
   setPlayerName(name: string): Promise<PlayerNameResponse>;
+
+  /**
+   * STEP 47: `POST /player/delete`, or the `player.delete` frame — DELETE
+   * ACCOUNT. The session's player is RETIRED by the platform (nothing erased,
+   * every session of theirs ended). Rejects with the platform's refusal: 409
+   * while a round of theirs is still being settled (nothing changed), 401 when
+   * the session has already ended. On this seam for `setPlayerName`'s reason:
+   * it is about the player, not a game.
+   */
+  deletePlayer(): Promise<PlayerDeleteResponse>;
 }

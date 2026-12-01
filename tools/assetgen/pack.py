@@ -42,7 +42,10 @@ SYMBOL_ID = {'symbol.pic1': 'PIC1', 'symbol.pic2': 'PIC2', 'symbol.pic3': 'PIC3'
              'symbol.pic4': 'PIC4', 'symbol.wild': 'WILD', 'symbol.a': 'A',
              'symbol.k': 'K', 'symbol.q': 'Q', 'symbol.10': '10', 'symbol.9': '9'}
 
-def apply_overrides(syms, uiA, scA):
+def apply_overrides(syms, uiA, scA, *more):
+    # STEP 47: `*more` — the shell's popup and button kit (its `kit` atlas and its
+    # four loose plates) goes through THIS function too, so a replace/ file for
+    # `modal.plate` or `ui.button.wide.danger.hover` lands exactly as a symbol does.
     if not REPLACE.is_dir():
         return []
     used = []
@@ -53,6 +56,8 @@ def apply_overrides(syms, uiA, scA):
         if ident in SYMBOL_ID:      target, key = syms, SYMBOL_ID[ident]
         elif ident in uiA:          target, key = uiA, ident
         elif ident in scA:          target, key = scA, ident
+        elif any(ident in d for d in more):
+            target = next(d for d in more if ident in d); key = ident
         else:
             print(f'  !! replace/{f.name}: unknown asset id "{ident}" — ignored. '
                   f'Ids are the ones in the manifests.')
@@ -140,8 +145,9 @@ def save_pair(img2x, outdir, base, jpg=False):
 syms  = SY.all_symbols()
 uiA   = UI.build()
 scA   = SC.build()
+kitA, kitL = UI.build_kit()   # step 47: the platform's popup and button kit
 
-overridden = apply_overrides(syms, uiA, scA)
+overridden = apply_overrides(syms, uiA, scA, kitA, kitL)
 if overridden:
     print('replaced with real art:', ', '.join(overridden))
 else:
@@ -159,6 +165,8 @@ shell_items = {k: v for k, v in uiA.items()
                ('lobby.playButton', 'lobby.badge.popular')}
 shell_items['lobby.tile.placeholder'] = scA['lobby.tile.placeholder']
 shell_at = write_atlas('shell', shell_items, SHELL)
+# STEP 47: a SECOND shell atlas, so `shell` is not repacked (ui.py says why).
+kit_at = write_atlas('kit', kitA, SHELL)
 
 files = {}
 files['lobby.bg']    = save_pair(scA['lobby.bg'],   SHELL, 'lobby-bg', jpg=True)
@@ -168,6 +176,9 @@ files['game.bg']     = save_pair(scA['game.bg'],    GAME,  'game-bg', jpg=True)
 files['game.frame']  = save_pair(scA['game.frame'], GAME,  'frame')
 files['jackpot.strip'] = save_pair(scA['jackpot.strip'], GAME, 'jackpot-strip')
 files['lobby.hero.synth-run'] = save_pair(scA['lobby.hero.synth-run'], GAME, 'hero')
+# STEP 47: the kit's four large plates, loose (ui.py says why).
+for id, name in UI.KIT_FILES.items():
+    files[id] = save_pair(kitL[id], SHELL, name[:-len('.png')])
 
 # ---------------------------------------------------------------- licences
 # The OFL has to travel WITH the fonts, and client/public/assets/v1/fonts/ is
@@ -191,6 +202,7 @@ print('licence      ', str((font_out / 'OFL.txt').relative_to(REPO)))
 print('symbols atlas', sym_at)
 print('blur atlas   ', blur_at)
 print('shell atlas  ', shell_at)
+print('kit atlas    ', kit_at)
 for k, v in files.items(): print(' ', k, v)
 
 PREVIEW.mkdir(exist_ok=True)
