@@ -365,6 +365,12 @@ export class ReelSpin {
    *
    * THE ONE SUBTLE NUMBER IN THIS FILE, and what makes the landing an arrival
    * rather than a snap. See `#rowFor`.
+   *
+   * STEP 45: set in ONE place, `landOn`, for every landing, whichever
+   * scheduler then runs. Reset to 0 wherever `#answeredAt` is cleared
+   * (`start`, `placeAt`, `#finish`), because it is that answer's working data
+   * and must never carry into the next spin. A stale value here was the
+   * live crash: see `landOn`.
    */
   #switchRow = 0;
 
@@ -432,6 +438,7 @@ export class ReelSpin {
     this.#wantsStop = false;
     this.#stopAt = null;
     this.#answeredAt = null;
+    this.#switchRow = 0; // step 45: goes with `#answeredAt`
     this.#draw();
   }
 
@@ -460,14 +467,19 @@ export class ReelSpin {
     this.#wall = 0;
     this.#target = null;
     this.#landAt = null;
-    // STEP 18's THREE FIELDS, CLEARED HERE AND NOWHERE ELSE. `wantsStop` is
-    // per-SPIN, not per-screen: a STOP pressed on one round must not shorten
-    // the next one. Clearing them at the press rather than at the landing means
-    // there is one place a round begins, which is also the only place that can
-    // forget.
+    // STEP 18's THREE FIELDS. `wantsStop` is per-SPIN, not per-screen: a STOP
+    // pressed on one round must not shorten the next one. Clearing them at the
+    // press means there is one place a round begins.
+    //
+    // CORRECTED AT STEP 45: this note said "cleared here and nowhere else",
+    // which stopped being true when the deadlock fix made `#finish` (and
+    // `placeAt`) clear them too. And it missed the fourth per-answer field,
+    // `#switchRow`. Leaving that one uncleared was the live crash, because a
+    // STOP-first spin read the previous spin's value. See `landOn`.
     this.#wantsStop = false;
     this.#stopAt = null;
     this.#answeredAt = null;
+    this.#switchRow = 0;
     this.#landings = [];
     this.#observed = this.#stops.map(() => null);
     this.#draw();
@@ -529,6 +541,28 @@ export class ReelSpin {
     const answeredAt = this.#t;
     this.#answeredAt = answeredAt;
     this.#target = [...stops];
+    // ---------------------------------------------------------------------
+    // STEP 45: `#switchRow` IS SET HERE, FOR EVERY LANDING, BEFORE EITHER
+    // SCHEDULER IS CHOSEN.
+    //
+    // It used to be set inside `#scheduleProfile` alone. A STOP pressed
+    // BEFORE the answer sends this landing to `#scheduleSlam` instead, which
+    // never set it, and `start()` never reset it, so that spin's guard and
+    // `#rowFor` read the PREVIOUS spin's switch row. On localhost every answer
+    // takes about 14 ms, so the stale row was 0 or 1 and nothing showed. On
+    // Railway, answers take 0.5–1.1 s. After a late answer (switch row about
+    // 18), a STOP-first spin answered at about 600 ms (true row 9) had too
+    // little room by the stale row, and the guard threw out of `landOn`: the
+    // game stuck in `STOPPING` until a reload. A stale row that was too LOW
+    // passed the guard and re-labelled the sprites already on screen at the
+    // answer (measured: 14 of 15 visible cells changed symbol in place).
+    //
+    // The value is a fact about the ANSWER, not about either schedule: the
+    // last whole row fed before the target existed. The reels are still in
+    // their free run here (`#landAt` was null a line ago), so
+    // `freePosition(answeredAt)` is where every reel is.
+    // ---------------------------------------------------------------------
+    this.#switchRow = Math.floor(freePosition(answeredAt));
 
     // §10.1.1: `STOP_PRESSED` "sets `wantsStop`, which DROPS THE MINIMUM-TIME
     // REQUIREMENT so the reels slam the moment the result lands." This branch
@@ -566,10 +600,8 @@ export class ReelSpin {
         start: freePosition(easeFrom),
       });
     }
-    // Every row fed up to here came from the pre-answer sequence and is already
-    // in a sprite; everything after it comes from the landing sequence. See
-    // `#rowFor`.
-    this.#switchRow = Math.floor(freePosition(answeredAt));
+    // `#switchRow` was set by `landOn` before this was called (step 45 moved
+    // it out of here, because the slam needs it too). See `#rowFor`.
     this.#assertPoolIsFed('landOn', answeredAt, base);
   }
 
@@ -719,6 +751,12 @@ export class ReelSpin {
     // `#switchRow` is NOT recomputed. It marks the last row fed before the
     // server answered, and the ANSWER has not changed — only where the reels
     // come to rest. See `#rowFor`.
+    //
+    // STEP 45: this holds on every route in. A STOP pressed AFTER the answer
+    // (`requestStop`) must keep the answer's switch row, and does. A STOP
+    // pressed BEFORE the answer arrives here from `landOn`, which has just
+    // set it from this very answer. Before step 45 that second route arrived
+    // with the PREVIOUS spin's value; see `landOn`.
     this.#assertPoolIsFed('slam', answeredAt, slamAt, rescheduled);
   }
 
@@ -1003,6 +1041,7 @@ export class ReelSpin {
     this.#wantsStop = false;
     this.#stopAt = null;
     this.#answeredAt = null;
+    this.#switchRow = 0; // step 45: the same round's working data
 
     this.#draw();
 

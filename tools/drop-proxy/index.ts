@@ -15,6 +15,14 @@
 //                    kill — a second drop during the resume. Test G.
 //   /__kill          kill every connection now (IDLE, mid-landing, Stage A/B).
 //
+// And one setting that is NOT a drop (step 45):
+//
+//   /__delay?ms=N    hold every `slot.spin` REPLY for N ms before passing it
+//                    on, until set back to 0. Makes a localhost answer arrive
+//                    as late as Railway's (0.5–1.1 s from Sydney). Step 45's
+//                    bug needed a late answer followed by an early STOP, and
+//                    nothing local could make an answer late.
+//
 // "Kill" is `terminate()` on the browser's side (the page sees close code
 // 1006, as from a dead network) and a close on the platform's side (it logs
 // CLOSED and releases the session, as step 26 built). LATER: nothing — phase
@@ -40,6 +48,9 @@
 //   pnpm drop-proxy
 //   VITE_PLATFORM_URL=http://localhost:4201 pnpm dev
 //   curl 'localhost:4201/__mode?m=dropSpinReply'      (or fetch() it from the console)
+//   curl 'localhost:4201/__delay?ms=1000'             (every spin answers 1 s late; ms=0 to stop)
+//
+// UPSTREAM=ws://localhost:<port>/socket points it at a platform on another port.
 // ---------------------------------------------------------------------------
 
 import { createServer } from 'node:http';
@@ -62,6 +73,8 @@ const say = (line: string): void => {
 
 /** The armed mode. One-shot: it fires once, then goes back to `none`. */
 let mode = 'none';
+/** ms to hold every `slot.spin` reply. Persistent (not one-shot); 0 = off. Step 45. */
+let spinDelayMs = 0;
 const live = new Set<{ kill: (why: string) => void }>();
 let opened = 0;
 
@@ -78,6 +91,18 @@ const server = createServer((req, res) => {
     mode = next;
     say(`ARMED ${mode}`);
     res.end(JSON.stringify({ mode }));
+    return;
+  }
+  if (url.pathname === '/__delay') {
+    const ms = Number(url.searchParams.get('ms') ?? '0');
+    if (!Number.isFinite(ms) || ms < 0) {
+      res.statusCode = 400;
+      res.end(JSON.stringify({ error: 'ms must be a number >= 0' }));
+      return;
+    }
+    spinDelayMs = ms;
+    say(`slot.spin replies now held ${String(ms)} ms`);
+    res.end(JSON.stringify({ delayMs: ms }));
     return;
   }
   if (url.pathname === '/__kill') {
@@ -99,6 +124,8 @@ wss.on('connection', (browser: InstanceType<typeof WebSocket>) => {
   const queue: string[] = [];
   /** Frame ids whose REPLY is to be swallowed. */
   const watched = new Set<number>();
+  /** Frame ids of `slot.spin` requests, so `/__delay` knows which replies to hold. */
+  const spins = new Set<number>();
   let dead = false;
   const conn = {
     kill(why: string): void {
@@ -122,6 +149,7 @@ wss.on('connection', (browser: InstanceType<typeof WebSocket>) => {
     const frame = parse(text);
     if (frame !== null) {
       say(`#${String(n)} → ${frame.type} #${String(frame.id)}${frame.round === null ? '' : ` [${frame.round.slice(0, 8)}]`}`);
+      if (frame.type === 'slot.spin') spins.add(frame.id);
       if (mode === 'dropSpinBefore' && frame.type === 'slot.spin') {
         mode = 'none';
         conn.kill('slot.spin never forwarded: the platform will never see it');
@@ -142,6 +170,14 @@ wss.on('connection', (browser: InstanceType<typeof WebSocket>) => {
       watched.delete(frame.id);
       say(`#${String(n)} ← ${frame.type} #${String(frame.id)} SWALLOWED — the platform answered; the browser will never hear it`);
       conn.kill(`${frame.type} reply swallowed`);
+      return;
+    }
+    if (frame !== null && spins.delete(frame.id) && spinDelayMs > 0) {
+      const held = spinDelayMs;
+      say(`#${String(n)} ← ${frame.type} #${String(frame.id)} HELD ${String(held)} ms`);
+      setTimeout(() => {
+        if (!dead) browser.send(text);
+      }, held);
       return;
     }
     if (!dead) browser.send(text);
