@@ -145,9 +145,9 @@ def save_pair(img2x, outdir, base, jpg=False):
 syms  = SY.all_symbols()
 uiA   = UI.build()
 scA   = SC.build()
-kitA, kitL = UI.build_kit()   # step 47: the platform's popup and button kit
+kitA, kit2A, kitL = UI.build_kit()   # step 47: the kit; step 51: kit 2's own atlas
 
-overridden = apply_overrides(syms, uiA, scA, kitA, kitL)
+overridden = apply_overrides(syms, uiA, scA, kitA, kit2A, kitL)
 if overridden:
     print('replaced with real art:', ', '.join(overridden))
 else:
@@ -167,6 +167,8 @@ shell_items['lobby.tile.placeholder'] = scA['lobby.tile.placeholder']
 shell_at = write_atlas('shell', shell_items, SHELL)
 # STEP 47: a SECOND shell atlas, so `shell` is not repacked (ui.py says why).
 kit_at = write_atlas('kit', kitA, SHELL)
+# STEP 51: kit 2's frames in a THIRD atlas, so `kit` keeps every frame where it was.
+kit2_at = write_atlas('kit2', kit2A, SHELL)
 
 files = {}
 files['lobby.bg']    = save_pair(scA['lobby.bg'],   SHELL, 'lobby-bg', jpg=True)
@@ -208,6 +210,7 @@ print('symbols atlas', sym_at)
 print('blur atlas   ', blur_at)
 print('shell atlas  ', shell_at)
 print('kit atlas    ', kit_at)
+print('kit2 atlas   ', kit2_at)
 for k, v in files.items(): print(' ', k, v)
 
 PREVIEW.mkdir(exist_ok=True)

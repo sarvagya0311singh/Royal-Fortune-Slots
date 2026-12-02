@@ -10,6 +10,10 @@
     "kit": {
       "json": "kit.json",
       "json@2x": "kit@2x.json"
+    },
+    "kit2": {
+      "json": "kit2.json",
+      "json@2x": "kit2@2x.json"
     }
   },
   "fonts": [
@@ -1014,6 +1018,458 @@
       "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.icon.success"
+    },
+    {
+      "id": "ui.icon.disconnected",
+      "w": 96,
+      "h": 88,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "ui.icon.disconnected"
+    },
+    {
+      "id": "ui.icon.coins.empty",
+      "w": 96,
+      "h": 88,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "ui.icon.coins.empty"
+    },
+    {
+      "id": "ui.icon.levelup",
+      "w": 96,
+      "h": 88,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "ui.icon.levelup"
+    },
+    {
+      "id": "ui.levelup.burst",
+      "w": 880,
+      "h": 630,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by the art chat's own Python (Pillow, NumPy), no image model, no third-party content; supplied by the owner 2026-12-02",
+      "path": "levelup-burst.png",
+      "note": "behind the level-up popup's plate, above the dark cover; rays reach past the plate"
+    },
+    {
+      "id": "topbar.balance.glow",
+      "w": 290,
+      "h": 92,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "topbar.balance.glow",
+      "note": "centred on the 250 x 52 balance pill; its centre is transparent"
+    },
+    {
+      "id": "ui.avatar.choice",
+      "w": 80,
+      "h": 80,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "ui.avatar.choice",
+      "note": "the chooser's ring around a 64 x 64 thumb; its centre is transparent"
+    },
+    {
+      "id": "ui.avatar.choice.hover",
+      "w": 80,
+      "h": 80,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "ui.avatar.choice.hover",
+      "note": "the hover state of ui.avatar.choice; same size"
+    },
+    {
+      "id": "ui.avatar.choice.selected",
+      "w": 80,
+      "h": 80,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "ui.avatar.choice.selected",
+      "note": "the selected state of ui.avatar.choice; same size"
+    },
+    {
+      "id": "profile.avatar.01",
+      "w": 136,
+      "h": 136,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "profile.avatar.01"
+    },
+    {
+      "id": "profile.avatar.02",
+      "w": 136,
+      "h": 136,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "profile.avatar.02"
+    },
+    {
+      "id": "profile.avatar.03",
+      "w": 136,
+      "h": 136,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "profile.avatar.03"
+    },
+    {
+      "id": "profile.avatar.04",
+      "w": 136,
+      "h": 136,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "profile.avatar.04"
+    },
+    {
+      "id": "profile.avatar.05",
+      "w": 136,
+      "h": 136,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "profile.avatar.05"
+    },
+    {
+      "id": "profile.avatar.06",
+      "w": 136,
+      "h": 136,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "profile.avatar.06"
+    },
+    {
+      "id": "profile.avatar.07",
+      "w": 136,
+      "h": 136,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "profile.avatar.07"
+    },
+    {
+      "id": "profile.avatar.08",
+      "w": 136,
+      "h": 136,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "profile.avatar.08"
+    },
+    {
+      "id": "profile.avatar.01.thumb",
+      "w": 64,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "profile.avatar.01.thumb"
+    },
+    {
+      "id": "profile.avatar.02.thumb",
+      "w": 64,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "profile.avatar.02.thumb"
+    },
+    {
+      "id": "profile.avatar.03.thumb",
+      "w": 64,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "profile.avatar.03.thumb"
+    },
+    {
+      "id": "profile.avatar.04.thumb",
+      "w": 64,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "profile.avatar.04.thumb"
+    },
+    {
+      "id": "profile.avatar.05.thumb",
+      "w": 64,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "profile.avatar.05.thumb"
+    },
+    {
+      "id": "profile.avatar.06.thumb",
+      "w": 64,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "profile.avatar.06.thumb"
+    },
+    {
+      "id": "profile.avatar.07.thumb",
+      "w": 64,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "profile.avatar.07.thumb"
+    },
+    {
+      "id": "profile.avatar.08.thumb",
+      "w": 64,
+      "h": 64,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "profile.avatar.08.thumb"
+    },
+    {
+      "id": "topbar.avatar.01",
+      "w": 56,
+      "h": 56,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "topbar.avatar.01"
+    },
+    {
+      "id": "topbar.avatar.02",
+      "w": 56,
+      "h": 56,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "topbar.avatar.02"
+    },
+    {
+      "id": "topbar.avatar.03",
+      "w": 56,
+      "h": 56,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "topbar.avatar.03"
+    },
+    {
+      "id": "topbar.avatar.04",
+      "w": 56,
+      "h": 56,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "topbar.avatar.04"
+    },
+    {
+      "id": "topbar.avatar.05",
+      "w": 56,
+      "h": 56,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "topbar.avatar.05"
+    },
+    {
+      "id": "topbar.avatar.06",
+      "w": 56,
+      "h": 56,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "topbar.avatar.06"
+    },
+    {
+      "id": "topbar.avatar.07",
+      "w": 56,
+      "h": 56,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "topbar.avatar.07"
+    },
+    {
+      "id": "topbar.avatar.08",
+      "w": 56,
+      "h": 56,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
+      "atlas": "kit2",
+      "frame": "topbar.avatar.08"
     }
   ]
 }

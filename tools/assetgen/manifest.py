@@ -94,7 +94,9 @@ SRC_FONT = ("Poppins by Indian Type Foundry, via Google Fonts. woff2 subset to t
 shell = dict(manifestVersion=1, scope="shell", basePath="assets/v1/",
   atlases={"shell":{"json":"shell.json","json@2x":"shell@2x.json"},
            # STEP 47: the platform's popup and button kit, its own sheet (ui.py says why).
-           "kit":{"json":"kit.json","json@2x":"kit@2x.json"}},
+           "kit":{"json":"kit.json","json@2x":"kit@2x.json"},
+           # STEP 51: kit 2's frames, a third sheet, so `kit` is not repacked.
+           "kit2":{"json":"kit2.json","json@2x":"kit2@2x.json"}},
   fonts=[
     dict(id="font.bold",         path="fonts/poppins-bold.woff2",   format="woff2",
          family="Poppins", weight=700, use="DOM — lobby and the DOM top bar",
@@ -143,16 +145,38 @@ KIT_NOTES = {
     'ui.field': "FIXED SIZE - a label and a value, both live text that shrinks to fit",
     'ui.button.small.primary': "for later popups; unused at step 47",
 }
+# STEP 51 — KIT 2's source and licence (its README: docs/art/kit2-README.md), and
+# the level-up burst's, which is NOT kit 2's file: the owner's 1760 x 1260 update,
+# drawn procedurally (kit 2's own 1120 x 800 burst hid behind modal.plate).
+KIT2_SRC = ("ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with "
+            "kit 1 as style references; processed by the art chat's own Python; supplied by the "
+            "owner 2026-12-02")
+BURST_SRC = ("drawn procedurally by the art chat's own Python (Pillow, NumPy), no image model, no "
+             "third-party content; supplied by the owner 2026-12-02")
+BURST_LIC = "original work of this project"
+KIT_NOTES.update({
+    'ui.levelup.burst': "behind the level-up popup's plate, above the dark cover; rays reach past the plate",
+    'topbar.balance.glow': "centred on the 250 x 52 balance pill; its centre is transparent",
+    'ui.avatar.choice': "the chooser's ring around a 64 x 64 thumb; its centre is transparent",
+})
+
+def source_of(base, where):
+    if base == 'ui.levelup.burst': return BURST_LIC, BURST_SRC
+    if where == 'kit2' or base in KIT_FILES and base not in ('profile.header', 'profile.card.left', 'profile.card.right', 'modal.plate'):
+        return KIT_LIC, KIT2_SRC
+    return KIT_LIC, KIT_SRC
+
 for base, (w, h, states, where) in KIT_SIZES.items():
+    lic, src = source_of(base, where)
     for st in states:
         id = base + st
         note = KIT_NOTES.get(base, "") if st == "" else f"the {st[1:]} state of {base}; same size"
-        if where == "kit":
-            shell["assets"].append(A(id, None, w, h, (0, 0), atlas="kit", frame=id, note=note,
-                                     licence=KIT_LIC, source=KIT_SRC))
+        if where != "file":
+            shell["assets"].append(A(id, None, w, h, (0, 0), atlas=where, frame=id, note=note,
+                                     licence=lic, source=src))
         else:
             shell["assets"].append(A(id, KIT_FILES[id], w, h, (0, 0), note=note,
-                                     licence=KIT_LIC, source=KIT_SRC))
+                                     licence=lic, source=src))
 
 json.dump(game,  open(f'{GAME}/../manifest.json','w'), indent=2)
 json.dump(shell, open(f'{SHELL}/../manifest.json','w'), indent=2)

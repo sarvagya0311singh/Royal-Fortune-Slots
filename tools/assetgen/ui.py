@@ -207,6 +207,7 @@ def build():
 
 BUTTON_STATES = ('', '.hover', '.pressed', '.disabled')
 FIELD_STATES  = ('', '.focus', '.error')
+CHOICE_STATES = ('', '.hover', '.selected')   # step 51: the avatar chooser's ring
 
 # id -> (@1x w, @1x h, states, where)  where: 'kit' (the kit atlas) | 'file' (loose)
 KIT_SIZES = {
@@ -226,11 +227,24 @@ KIT_SIZES = {
     'modal.plate':               (560, 400, ('',),          'file'),
     'ui.icon.warning':           ( 96,  88, ('',),          'kit'),
     'ui.icon.success':           ( 96,  88, ('',),          'kit'),
+    # STEP 51 — KIT 2: the platform's other popups, the credit glow and the
+    # avatars. A THIRD shell atlas, `kit2`, so `kit` is not repacked (its frames
+    # stay where step 48 put them); the burst is LOOSE (1760 x 1260 at @2x, seen
+    # only behind the level-up popup). Why, in docs/decisions.md (step 51).
+    'ui.icon.disconnected':      ( 96,  88, ('',),          'kit2'),
+    'ui.icon.coins.empty':       ( 96,  88, ('',),          'kit2'),
+    'ui.icon.levelup':           ( 96,  88, ('',),          'kit2'),
+    'ui.levelup.burst':          (880, 630, ('',),          'file'),
+    'topbar.balance.glow':       (290,  92, ('',),          'kit2'),
+    'ui.avatar.choice':          ( 80,  80, CHOICE_STATES,  'kit2'),
+    **{f'profile.avatar.0{n}':       (136, 136, ('',), 'kit2') for n in range(1, 9)},
+    **{f'profile.avatar.0{n}.thumb': ( 64,  64, ('',), 'kit2') for n in range(1, 9)},
+    **{f'topbar.avatar.0{n}':        ( 56,  56, ('',), 'kit2') for n in range(1, 9)},
 }
 
 def kit_base(id):
     """'ui.button.close.hover' -> 'ui.button.close': the id without its state suffix."""
-    for st in BUTTON_STATES[1:] + FIELD_STATES[1:]:
+    for st in BUTTON_STATES[1:] + FIELD_STATES[1:] + CHOICE_STATES[1:]:
         if id.endswith(st):
             return id[:-len(st)]
     return id
@@ -241,6 +255,7 @@ KIT_FILES = {
     'profile.card.left':  'profile-card-left.png',
     'profile.card.right': 'profile-card-right.png',
     'modal.plate':        'modal-plate.png',
+    'ui.levelup.burst':   'levelup-burst.png',   # step 51
 }
 
 # Each family's two gradient stops. The state changes them (below).
@@ -317,11 +332,11 @@ def kit_panel(w, h, r, top, bot, band=None):
 
 def build_kit():
     """-> (atlas items, loose files), both {id: @2x image}. Sizes come from KIT_SIZES."""
-    atlas, loose = {}, {}
+    atlases, loose = {'kit': {}, 'kit2': {}}, {}   # step 51: a second atlas, `kit2`
     def put(id, img):
         w, h, _, where = KIT_SIZES[kit_base(id)]
         assert img.size == (M(w), M(h)), (id, img.size)
-        (atlas if where == 'kit' else loose)[id] = img
+        (loose if where == 'file' else atlases[where])[id] = img
 
     # The header: a title band, rounded on top only (the panel body continues under it).
     hs = (M(800), M(72)); hm = rr_mask((hs[0], hs[1] + M(24)), M(20)).crop((0, 0, hs[0], hs[1]))
@@ -383,9 +398,94 @@ def build_kit():
     ImageDraw.Draw(suc).line([(M(28), M(46)), (M(42), M(60)), (M(68), M(30))], fill=(255, 255, 255, 255), width=M(8), joint='curve')
     put('ui.icon.success', suc)
 
+    build_kit2(put)
+
     expect = sum(len(v[2]) for v in KIT_SIZES.values())
-    assert len(atlas) + len(loose) == expect, (len(atlas) + len(loose), expect)
-    return atlas, loose
+    got = sum(len(d) for d in atlases.values()) + len(loose)
+    assert got == expect, (got, expect)
+    return atlases['kit'], atlases['kit2'], loose
+
+# STEP 51 — KIT 2's PLACEHOLDERS. What stands in when a replace/ file is missing:
+# each the exact size, each piece told apart by colour or shape, no words.
+AVATAR_HUES = [(51, 201, 255), (150, 90, 255), (255, 46, 196), (255, 154, 30),
+               (60, 110, 255), (40, 200, 160), (255, 205, 60), (255, 70, 120)]
+
+def kit2_avatar(px, hue):
+    """A circle filling its canvas (transparent outside it), the person glyph on top."""
+    size = (px, px); m = ell_mask(size)
+    a = Image.new("RGBA", size, (0, 0, 0, 0))
+    a.paste(lin(size, [(0.0, hue + (255,)), (1.0, tuple(c // 3 for c in hue) + (255,))]), (0, 0), m)
+    over(a, gold_fill(size, glyph_mask(size, "person", px / 2, px * 0.46, px * 0.30), True))
+    return a
+
+def kit2_ring(state):
+    """The chooser's ring: 160 x 160 at @2x, a band at radius 68-72 around a transparent 136 px hole."""
+    size = (M(80), M(80)); c = size[0] / 2
+    col = {'': P['purple_l'], '.hover': (190, 140, 255), '.selected': P['cyan']}[state]
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    band = Image.new("L", size, 0); d = ImageDraw.Draw(band)
+    d.ellipse([c - 72, c - 72, c + 72, c + 72], fill=255); d.ellipse([c - 68, c - 68, c + 68, c + 68], fill=0)
+    halo = band.filter(ImageFilter.GaussianBlur(4 if state != '.selected' else 6))
+    hole = Image.new("L", size, 0); ImageDraw.Draw(hole).ellipse([c - 68, c - 68, c + 68, c + 68], fill=255)
+    halo = ImageChops.subtract(halo, hole)
+    img.paste(Image.new("RGBA", size, col + (200,)), (0, 0), halo)
+    img.paste(Image.new("RGBA", size, col + (255,)), (0, 0), band)
+    return img
+
+def kit2_icon(kind):
+    size = (M(96), M(88)); w, h = size
+    img = Image.new("RGBA", size, (0, 0, 0, 0)); d = ImageDraw.Draw(img)
+    if kind == 'disconnected':      # two link halves, apart
+        d.rounded_rectangle([40, 70, 88, 106], 18, outline=P['cyan'] + (255,), width=10)
+        d.rounded_rectangle([104, 70, 152, 106], 18, outline=P['cyan'] + (255,), width=10)
+    elif kind == 'coins.empty':     # an empty purse outline over a short stack
+        d.ellipse([60, 40, 132, 112], outline=P['magenta'] + (255,), width=10)
+        for i in range(3): d.ellipse([70, 112 + i * 10, 122, 132 + i * 10], outline=P['cyan'] + (255,), width=6)
+    else:                           # 'levelup': a star badge with a double chevron
+        pts = []
+        for i in range(10):
+            ang = -math.pi / 2 + i * math.pi / 5; r = 70 if i % 2 == 0 else 32
+            pts.append((w / 2 + r * math.cos(ang), h / 2 + r * math.sin(ang)))
+        d.polygon(pts, fill=P['magenta'] + (255,))
+        for dy in (-12, 10): d.line([(w / 2 - 20, h / 2 + dy + 12), (w / 2, h / 2 + dy - 8), (w / 2 + 20, h / 2 + dy + 12)], fill=(255, 255, 255, 255), width=7)
+    return img
+
+def kit2_glow():
+    """290 x 92: a soft capsule ring whose 250 x 52 centre (the balance pill) is transparent."""
+    size = (M(290), M(92))
+    ring = Image.new("L", size, 0); d = ImageDraw.Draw(ring)
+    d.rounded_rectangle([28, 28, size[0] - 29, size[1] - 29], 64, fill=255)
+    ring = ring.filter(ImageFilter.GaussianBlur(10))
+    centre = Image.new("L", size, 0); ImageDraw.Draw(centre).rounded_rectangle([40, 40, size[0] - 41, size[1] - 41], 52, fill=255)
+    ring = ImageChops.subtract(ring, centre)
+    img = Image.new("RGBA", size, (0, 0, 0, 0)); img.paste(Image.new("RGBA", size, P['gold'] + (255,)), (0, 0), ring)
+    return img
+
+def kit2_burst():
+    """880 x 630: rays from the centre, transparent at the edges and in the middle."""
+    size = (M(880), M(630)); w, h = size
+    m = Image.new("L", size, 0); d = ImageDraw.Draw(m)
+    for i in range(24):
+        a0 = i * 2 * math.pi / 24; a1 = a0 + math.pi / 48
+        d.polygon([(w / 2, h / 2), (w / 2 + w * math.cos(a0), h / 2 + w * math.sin(a0)), (w / 2 + w * math.cos(a1), h / 2 + w * math.sin(a1))], fill=150)
+    keep = Image.new("L", size, 0); ImageDraw.Draw(keep).rectangle([30, 30, w - 31, h - 31], fill=255)
+    keep = keep.filter(ImageFilter.GaussianBlur(10))
+    hole = Image.new("L", size, 0); ImageDraw.Draw(hole).ellipse([w / 2 - w / 4, h / 2 - h / 4, w / 2 + w / 4, h / 2 + h / 4], fill=255)
+    m = ImageChops.subtract(ImageChops.multiply(m, keep), hole)
+    img = Image.new("RGBA", size, (0, 0, 0, 0)); img.paste(Image.new("RGBA", size, P['pink'] + (255,)), (0, 0), m)
+    return img
+
+def build_kit2(put):
+    for kind in ('disconnected', 'coins.empty', 'levelup'):
+        put(f'ui.icon.{kind}', kit2_icon(kind))
+    put('ui.levelup.burst', kit2_burst())
+    put('topbar.balance.glow', kit2_glow())
+    for st in CHOICE_STATES:
+        put('ui.avatar.choice' + st, kit2_ring(st))
+    for n, hue in enumerate(AVATAR_HUES, start=1):
+        put(f'profile.avatar.0{n}', kit2_avatar(M(136), hue))
+        put(f'profile.avatar.0{n}.thumb', kit2_avatar(M(64), hue))
+        put(f'topbar.avatar.0{n}', kit2_avatar(M(56), hue))
 
 if __name__ == "__main__":
     A = build()

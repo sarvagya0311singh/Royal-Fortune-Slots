@@ -168,6 +168,27 @@ labels cyan `#00E5FF`, values and titles white, a title glow magenta `#FF2EC4` (
 | `ui.icon.warning` | 96 × 88 | 192 × 176 | — | `kit` atlas | the DELETE ACCOUNT confirmation |
 | `ui.icon.success` | 96 × 88 | 192 × 176 | — | `kit` atlas | the "deleted" screen |
 
+### Shell (platform) — kit 2: the other popups, the credit glow, the avatars (step 51)
+
+The owner's FINAL art (`docs/art/kit2-README.md`), in a third shell atlas `kit2` (so `kit` keeps
+every frame where step 48 put it), and one loose file. Same rules as kit 1, below.
+
+| id | @1x | @2x | states | where | what it is |
+|---|---|---|---|---|---|
+| `ui.icon.disconnected` | 96 × 88 | 192 × 176 | — | `kit2` | CONNECTION LOST (step 52) |
+| `ui.icon.coins.empty` | 96 × 88 | 192 × 176 | — | `kit2` | OUT OF COINS (step 52) |
+| `ui.icon.levelup` | 96 × 88 | 192 × 176 | — | `kit2` | LEVEL UP (step 52) |
+| `ui.levelup.burst` | 880 × 630 | 1760 × 1260 | — | loose `levelup-burst.png` | behind the level-up plate, above the dark cover; alpha 0 at the edges and in the central ellipse; the rays reach past the plate |
+| `topbar.balance.glow` | 290 × 92 | 580 × 184 | — | `kit2` | centred on the 250 × 52 balance pill; its 250 × 52 capsule centre is transparent |
+| `ui.avatar.choice` | 80 × 80 | 160 × 160 | normal, `.hover`, `.selected` | `kit2` | the chooser's ring; a 68 px-radius hole at @2x, transparent |
+| `profile.avatar.01` … `08` | 136 × 136 | 272 × 272 | — | `kit2` | the chosen avatar in the profile ring; transparent outside the circle |
+| `profile.avatar.01.thumb` … `08.thumb` | 64 × 64 | 128 × 128 | — | `kit2` | the chooser's pictures |
+| `topbar.avatar.01` … `08` | 56 × 56 | 112 × 112 | — | `kit2` | the chosen avatar in the top bar's ring |
+
+Source: ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as
+style references, processed by the art chat's own Python (licence as kit 1's). The burst: drawn
+procedurally by the art chat's own Python, licence "original work of this project".
+
 **A state is its own file**, named by the id plus its suffix: `ui.button.wide.danger.hover.png`,
 `ui.field.error.png`. The id without a suffix is the normal state. A missing state file keeps that
 state's placeholder.
