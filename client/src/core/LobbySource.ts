@@ -23,7 +23,7 @@
 // this interface before either screen exists. The catalog question is still
 // lobby-only (the game screen never asks it); what moved to the kernel is the
 // transport it rides, which the socket shares with every slot question.
-import type { GamesListResponse, PlayerDeleteResponse, PlayerNameResponse, SessionOpenResponse } from '@rfs/contracts';
+import type { GamesListResponse, PlayerAvatarResponse, PlayerDeleteResponse, PlayerNameResponse, PlayerProfileResponse, SessionOpenResponse } from '@rfs/contracts';
 
 export interface LobbySource {
   /**
@@ -58,4 +58,18 @@ export interface LobbySource {
    * it is about the player, not a game.
    */
   deletePlayer(): Promise<PlayerDeleteResponse>;
+
+  /**
+   * STEP 53: `POST /player/avatar`, or the `player.avatar` frame — the session's
+   * player takes avatar 1..8. Resolves with the avatar AS STORED; rejects with
+   * the platform's refusal (400) for anything else. `setPlayerName`'s twin.
+   */
+  setPlayerAvatar(avatar: number): Promise<PlayerAvatarResponse>;
+
+  /**
+   * STEP 53: `GET /player`, or the `player` frame — the session's player as
+   * stored NOW (name, number, avatar). The profile panel asks on every open, so
+   * a choice made in another tab shows without a reload.
+   */
+  readPlayer(): Promise<PlayerProfileResponse>;
 }

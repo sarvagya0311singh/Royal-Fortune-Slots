@@ -268,6 +268,8 @@ const connection: ConnectionGate =
           // STEP 31: the player's name, the server's — the same player, so the same name.
           // STEP 47: and their public number, for the USER ID field.
           profile.setPlayer(opened.name, opened.playerNumber);
+          // STEP 53: and their avatar, the server's (null: the default picture).
+          model.avatar = opened.avatar;
           window.topBar.sessionId = opened.sessionId;
           overlay?.showNewSession(opened.balance);
           if (router.screen()?.holdsUnresolvedRound?.() === true) {
@@ -562,6 +564,9 @@ const profile: ProfilePanel = createProfilePanel(
   () => {
     deleteAccount.open();
   },
+  // STEP 53: the avatar — saved through the seam, and the player re-read on every open.
+  (avatar) => lobbySource.setPlayerAvatar(avatar),
+  () => lobbySource.readPlayer(),
 );
 
 // STEP 31: the connection half of the profile ring's enablement (§10.3's "plus
@@ -688,6 +693,8 @@ try {
   // STEP 31: the name the server holds for this player (chosen, or derived from the id).
   // STEP 47: and their public number (debt 130: now drawn, in USER ID).
   profile.setPlayer(opened.name, opened.playerNumber);
+  // STEP 53: the avatar the server holds (null: the default) — both bars and the profile draw it.
+  model.avatar = opened.avatar;
   window.topBar.sessionId = opened.sessionId;
 } catch (error) {
   // THE ONLY HANDLER THIS PROMISE NEEDS, still. The game screen awaits the same

@@ -53,6 +53,7 @@ import { bitmapFontFamily, frameTexture, pixiSprite } from '../pixiAssets';
 import type { TopBarIntents, TopBarView } from './TopBarView';
 import type { TopBarState } from './TopBarModel';
 import { readLevel } from './levelProgress';
+import { topBarAvatarId } from '../avatarArt';
 // THE `money` CHANNEL (logging pass): each rollup's target, kind and length.
 import { log } from '../../core/log';
 
@@ -160,6 +161,8 @@ export interface TopBarPixiView extends TopBarView {
     pillTint: number;
     /** Step 52: the credit glow's alpha now (0 at rest). */
     glowAlpha: number;
+    /** Step 53: the ring's picture, by manifest id. */
+    avatar: string;
     text: string;
     fontSize: number;
     width: number;
@@ -238,7 +241,25 @@ export async function createTopBarPixiView(
     intents.profile();
   });
   root.addChild(profile);
-  root.addChild(await pixiSprite(assets, 'topbar.avatar.default', topBar.avatar));
+  // STEP 53: kept as a handle; `render` swaps its picture for the model's avatar.
+  const avatar = await pixiSprite(assets, topBarAvatarId(null), topBar.avatar);
+  root.addChild(avatar);
+  let avatarId = topBarAvatarId(null);
+  /**
+   * Swap the ring's picture, CENTRED on `topBar.avatar` (the ring's centre)
+   * whatever the frame's own anchor: the manifest anchors the default at its
+   * centre but kit 2's eight at their corner.
+   */
+  const showAvatar = (id: string): void => {
+    avatarId = id;
+    const frame = assets.frameFor(id);
+    void frameTexture(frame).then((texture) => {
+      if (avatarId !== id || avatar.destroyed) return; // a later change won
+      avatar.texture = texture;
+      avatar.anchor.set(0.5, 0.5);
+      avatar.label = id;
+    });
+  };
 
   // --- balance: pill + coin + number -------------------------------------
   // The pill is kept as a handle as of step 21: the flashes modulate it.
@@ -379,6 +400,8 @@ export async function createTopBarPixiView(
 
   return {
     render(state: TopBarState): void {
+      // STEP 53: the chosen avatar (or the default), the moment the model changes.
+      if (topBarAvatarId(state.avatar) !== avatarId) showAvatar(topBarAvatarId(state.avatar));
       // THE BALANCE: a new number TO SHOW becomes the counter's target. Up is a
       // credit (500 ms, the glow), down is a debit (250 ms, the pop) — §9.6's
       // two rollups, told apart by direction alone.
@@ -513,6 +536,7 @@ export async function createTopBarPixiView(
         pillScale: pill.scale.x,
         pillTint: pill.tint,
         glowAlpha: glow.alpha, // step 52
+        avatar: avatar.label, // step 53: the picture in the ring, by id
         text: balanceText.text,
         fontSize: balanceText.style.fontSize,
         width: balanceText.width,

@@ -20,7 +20,7 @@
 // card, a field, a button). The outlines are drawn on the panel's full-stage
 // root, so every region here is moved onto the STAGE with `within`.
 import type { Assets } from '../core/assets';
-import { profileGroups, profilePanel, rectsClose, within } from '../core/layout';
+import { profileGroups, profilePanel, rectsClose, RESERVED_TABS, within } from '../core/layout';
 import type { Rect } from '../core/layout';
 import type { ReservedRegion } from '../core/layoutAudit';
 
@@ -41,9 +41,12 @@ const ART: Readonly<Record<string, string>> = {
   left: 'ui.button.small.secondary',
   right: 'ui.button.small.danger',
   single: 'ui.button.wide.primary',
+  // STEP 53: the chooser's eight rings and the thumbnail inside one.
+  ...Object.fromEntries(profilePanel.tabs.avatar.choices.map((_, i) => [`choice ${String(i + 1)}`, 'ui.avatar.choice'])),
+  choiceThumb: 'profile.avatar.01.thumb',
 };
 
-/** The nineteen regions, on the stage, in paint order. */
+/** The twenty-eight regions (step 53: the tabs and the chooser), on the stage, in paint order. */
 export function profileRegions(): ReservedRegion[] {
   const p = profilePanel;
   const body = p.body;
@@ -53,6 +56,7 @@ export function profileRegions(): ReservedRegion[] {
   const button = inBody(p.deleteButton);
   const header = inBody(p.header);
   const field = (r: Rect): Rect => within(left, r);
+  const tab = within(right, p.tabArea); // step 53
   return [
     { label: 'profile body', rect: body, artId: null },
     { label: 'header', rect: header, artId: ART.header ?? null },
@@ -66,11 +70,12 @@ export function profileRegions(): ReservedRegion[] {
     { label: 'LEVEL', rect: field(p.fields.level), artId: ART.level ?? null },
     { label: 'message', rect: inBody(p.message), artId: null },
     { label: 'right card', rect: right, artId: ART.rightCard ?? null },
-    { label: 'avatarChoices — RESERVED: a chooser', rect: within(right, p.reserved.avatarChoices), artId: null },
-    { label: 'stats — RESERVED', rect: within(right, p.reserved.stats), artId: null },
-    { label: 'achievements — RESERVED', rect: within(right, p.reserved.achievements), artId: null },
-    { label: 'settings — RESERVED', rect: within(right, p.reserved.settings), artId: null },
-    { label: 'history — RESERVED', rect: within(right, p.reserved.history), artId: null },
+    // STEP 53: the tab area, the chooser tab's title and eight choices, and the
+    // four RESERVED tabs (hidden; they share the area with the chooser).
+    { label: 'tab area', rect: tab, artId: null },
+    { label: 'CHOOSE AVATAR', rect: within(tab, p.tabs.avatar.title), artId: null },
+    ...p.tabs.avatar.choices.map((r, i) => ({ label: `choice ${String(i + 1)}`, rect: within(tab, r), artId: 'ui.avatar.choice' })),
+    ...RESERVED_TABS.map((t) => ({ label: `${t} — RESERVED TAB (hidden)`, rect: within(tab, p.tabs[t].content), artId: null })),
     { label: 'DELETE ACCOUNT', rect: button, artId: ART.deleteButton ?? null },
     { label: 'trash', rect: within(button, p.deleteIcon), artId: ART.deleteIcon ?? null },
   ];

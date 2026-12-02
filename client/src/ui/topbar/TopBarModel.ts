@@ -37,6 +37,7 @@
 // as the model receives them. toLocaleString, never formatCoins (step 21 counts it).
 import { log } from '../../core/log';
 import type { PlayerProgress } from '@rfs/contracts';
+import { isAvatar } from '@rfs/contracts';
 
 export type Route = 'lobby' | 'game';
 
@@ -59,6 +60,12 @@ export interface TopBarState {
   readonly homeEnabled: boolean;
   /** STEP 31: derived from the connection and the screen. Not stored. See `profileEnabled`. */
   readonly profileEnabled: boolean;
+  /**
+   * STEP 53: the avatar the SERVER says this player chose, 1..8, or `null` for the
+   * default picture. Both bars draw `topbar.avatar.0N` from it, the profile its
+   * large `profile.avatar.0N`, so the three can never disagree.
+   */
+  readonly avatar: number | null;
 }
 
 export type TopBarListener = (state: TopBarState) => void;
@@ -236,6 +243,33 @@ export class TopBarModel {
     this.#emit();
   }
 
+  /** STEP 53: `null` until the server says a player chose one — the default picture. */
+  #avatar: number | null = null;
+  #avatarWarned = false;
+
+  get avatar(): number | null {
+    return this.#avatar;
+  }
+  /**
+   * STEP 53: the server's avatar — the session's, a choice's answer, or the
+   * profile read's. `null` is the default picture. Anything else that is not
+   * 1..8 (a platform older than step 53 sends nothing at all) keeps the default
+   * and warns once, step 50's rule: never a broken picture on screen.
+   */
+  set avatar(value: number | null) {
+    let next: number | null = null;
+    if (isAvatar(value)) next = value;
+    else if (value !== null) {
+      if (!this.#avatarWarned) {
+        this.#avatarWarned = true;
+        log.warn(`[server] the player's avatar is missing or invalid (${JSON.stringify(value) ?? 'not sent'}) — the platform is older than this client. Showing the default picture. Deploy the platform before the client when a release changes the contract.`);
+      }
+    }
+    if (next === this.#avatar) return;
+    this.#avatar = next;
+    this.#emit();
+  }
+
   get route(): Route {
     return this.#route;
   }
@@ -303,6 +337,7 @@ export class TopBarModel {
       route: this.#route,
       homeEnabled: this.homeEnabled,
       profileEnabled: this.profileEnabled,
+      avatar: this.#avatar,
     };
   }
 

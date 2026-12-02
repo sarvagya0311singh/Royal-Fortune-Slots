@@ -646,8 +646,13 @@ interface LobbySource {                                   // the session and the
   catalog(): Promise<GamesListResponse>
   setPlayerName(name: string): Promise<PlayerNameResponse>             // step 31 · POST /player/name · frame player.name
   deletePlayer(): Promise<PlayerDeleteResponse>                        // step 47 · POST /player/delete · frame player.delete
+  setPlayerAvatar(avatar: number): Promise<PlayerAvatarResponse>       // step 53 · POST /player/avatar · frame player.avatar
+  readPlayer(): Promise<PlayerProfileResponse>                         // step 53 · GET /player · frame player
 }
 ```
+
+> **Step 53** added the ninth and tenth questions: `setPlayerAvatar` (the avatar chooser) and
+> `readPlayer` (the profile panel asks on every open, so a choice made in another tab shows there).
 
 > **Updated at step 49 (debt 132).** The block above showed two methods, `openSession` and
 > `catalog`, until step 49. Step 31 added `setPlayerName` (the seventh question the platform
@@ -1054,7 +1059,7 @@ needed no database; they are false today:
 >
 > | table | what it holds | added by |
 > |---|---|---|
-> | `players` | `id` — the SECRET key (a UUID, the only thing the browser sends; never shown, never logged whole: step 49) · `created_at` · `level`, `xp` (003) · `name` (004, NULL until chosen; a CHECK repeats the name rule) · **`number`** (006: an identity column, PUBLIC, 1, 2, 3 … in creation order, unique, never reused, never a key) · **`status`** ('active' \| 'deleted') and **`deleted_at`** (007: tied by ONE CHECK, `players_status_shape` — active ⇔ no time; a retired row keeps its name, number, rounds and ledger) | 002 |
+> | `players` | `id` — the SECRET key (a UUID, the only thing the browser sends; never shown, never logged whole: step 49) · `created_at` · `level`, `xp` (003) · `name` (004, NULL until chosen; a CHECK repeats the name rule) · **`number`** (006: an identity column, PUBLIC, 1, 2, 3 … in creation order, unique, never reused, never a key) · **`status`** ('active' \| 'deleted') and **`deleted_at`** (007: tied by ONE CHECK, `players_status_shape` — active ⇔ no time; a retired row keeps its name, number, rounds and ledger) · **`avatar`** (008: `smallint`, NULL = the default picture, else 1..8 by the CHECK `players_avatar_range`; a retired row keeps it) | 002 |
 > | `wallets` | one per player, the player's id as its own; `balance` checked against the ledger at commit | 001, re-keyed 002 |
 > | `sessions` | one per connection; `player_id`; `transport`; `released_at` (marked, never deleted); `instance_id` (005: the process that opened it) | 001, 002, 005 |
 > | `rounds`, `wallet_entries` | settled rounds and their debit/credit rows, append-only | 001, re-keyed 002 |
@@ -1515,6 +1520,15 @@ interface PlayerNameResponse { readonly schemaVersion: number; readonly name: st
 interface PlayerDeleteRequest  { readonly schemaVersion: number; }
 interface PlayerDeleteResponse { readonly schemaVersion: number; readonly deleted: true; readonly playerNumber: number; }
 
+// POST /player/avatar · frame player.avatar — step 53. 200 stored · 400 not a whole number 1..8 · 401
+const AVATAR_COUNT = 8;
+interface PlayerAvatarRequest  { readonly schemaVersion: number; readonly avatar: number; }
+interface PlayerAvatarResponse { readonly schemaVersion: number; readonly avatar: number; readonly playerNumber: number; }
+
+// GET /player · frame player — step 53. The session's player as stored now. 200 · 401
+interface PlayerProfileResponse { readonly schemaVersion: number; readonly name: string; readonly playerNumber: number; readonly avatar: number | null; }
+// and SessionOpenResponse gains `avatar: number | null` (null: the default picture) — step 53
+
 // Every 401 for a session with no open session — step 49
 const ACCOUNT_DELETED_REASON = 'account_deleted';
 interface SessionRefusalBody {
@@ -1876,6 +1890,7 @@ Begins only when the owner says part 1 is finished.
 | **50** | One dark cover behind every popup; never show "undefined" | One shared near-black cover (`ui/cover.ts`, `rgba(0, 0, 0, 0.80)`), defined once; `createCover` makes every overlay root, and a popup over an overlay draws its own; `pnpm covers` (in lint) and a DEV runtime audit enforce it. Server values in live text show "—" and warn once when missing (`core/serverText.ts`); deploy the platform before the client. | Every overlay at the new darkness over the lobby and the game; the delete popup over the profile; 0.70 / 0.80 / 0.88 for the owner; the cover blocks a real press; the check fails on a throwaway overlay and passes without it; a platform without `playerNumber` shows "—" |
 | **51** | Kit 2's art into the pipeline | Kit 2's 32 shell ids (the other popups' icons, the level-up burst, the credit glow, the avatar chooser's ring and the eight avatars at three sizes) in the generator with placeholders; a third shell atlas `kit2` and a loose burst; the owner's files through `replace/`; source and licence in `manifest.py`. No feature code. | A control run reproduces the previous pack; only the new ids change; zero resize warnings; every id at its exact size; each frame equals its source, downscaled independently; golden unchanged |
 | **52** | The platform's popups on the kit | CONNECTION LOST and OUT OF COINS rebuilt on `Modal.ts` with kit 2's icons; LEVEL UP (`ui/LevelUpPopup.ts`) on the `levelUp` event with the burst behind the plate, at the next moment a popup may open (never over a round or during autoplay), several levels as one popup, a line for any bet rung opened; the credit glow art in both top bars (the tint removed), still under reduced motion. | Each popup over the lobby and the game beside its mock; one level, several levels, a rung, during autoplay; the burst's rays; the glow in both views and under reduced motion; every popup on the cover; golden unchanged |
+| **53** | The avatar chooser | Migration 008 (`players.avatar`, 1–8 or NULL for the default, one CHECK); two new `LobbySource` questions on both transports — set avatar (`POST /player/avatar`, `player.avatar`) and the profile read (`GET /player`, `player`, asked on every profile open); `session.open` carries the avatar. The right card's TABS: the chooser (CHOOSE AVATAR, eight `ui.avatar.choice` rings in rows of 3, 3, 2, normal / hover / selected), and stats, achievements, settings and history reserved; the audit checks each tab within the tab. The chosen avatar in the profile ring (136) and both top bars (56). | Each avatar chosen, agreeing in the model, the profile, the chooser, both bars and the row; survives a reload, a platform restart and, in Compose, a database restart; a second tab shows it on its next profile open; 0, 9 and "x" refused by the server and by the CHECK in direct SQL; 008 on an empty database and on one with data; NOT SAVED with the platform down; screenshots beside the mock; golden unchanged |
 
 <a name="row34-note"></a>
 > **Row 34 was added by step 34** (2026-11-22), from the owner's brief, after the deployment rulings

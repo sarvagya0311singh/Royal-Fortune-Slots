@@ -126,6 +126,13 @@ export interface SessionOpenResponse {
    * game's config.
    */
   readonly progress: PlayerProgress;
+  /**
+   * STEP 53. The avatar the player chose — 1 to `AVATAR_COUNT` — or `null` for
+   * the default picture, which every new guest starts with. The server's, like
+   * the name; a platform older than step 53 sends nothing, which the client
+   * treats as the default.
+   */
+  readonly avatar: number | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -864,6 +871,10 @@ export interface SocketRequestPayloads {
   readonly 'player.name': PlayerNameRequest;
   /** `POST /player/delete` (step 47). The session's PLAYER is retired, or the request is refused 409. */
   readonly 'player.delete': PlayerDeleteRequest;
+  /** `POST /player/avatar` (step 53). The session's PLAYER takes this avatar, or the request is refused 400. */
+  readonly 'player.avatar': PlayerAvatarRequest;
+  /** `GET /player` (step 53). The session's player as stored now. */
+  readonly player: Readonly<Record<string, never>>;
 }
 
 export type SocketRequestType = keyof SocketRequestPayloads;
@@ -1037,6 +1048,64 @@ export interface PlayerDeleteResponse {
   readonly deleted: true;
   /** The retired player's public number — never handed out again. */
   readonly playerNumber: number;
+}
+
+// ---------------------------------------------------------------------------
+// THE AVATAR — `POST /player/avatar` · frame `player.avatar`, and THE PROFILE —
+// `GET /player` · frame `player` (step 53)
+// ---------------------------------------------------------------------------
+//
+// ```ts
+// → { schemaVersion: 1, avatar: 3 }                                   POST /player/avatar
+// ← { schemaVersion: 1, avatar: 3, playerNumber: 1024 }               200 — stored
+// ← { error, hint }                                                   400 — not 1..8, nothing stored
+//
+// GET /player
+// ← { schemaVersion: 1, name: "Tiger", playerNumber: 1024, avatar: 3 } 200 — the player as stored now
+// ```
+//
+// **A CHOICE, NOT A PICTURE.** The player picks one of `AVATAR_COUNT` pictures
+// the platform ships; what is stored is its NUMBER (1..8), never an image or a
+// path. `null` is "never chosen": the default picture. The same rule is applied
+// in three places, as the name's is: the client predicts (`isAvatar`), the
+// platform enforces (`player/avatar.ts`), and the database refuses anything
+// else a third time (`008_avatars.sql`'s CHECK).
+//
+// **WHY A PROFILE READ** (step 53, decided without the owner): the profile panel
+// showed what the session opened with, so a choice made in ANOTHER tab never
+// reached this one until a reload. The panel now asks `GET /player` each time it
+// opens — one read, no money, no push — and shows the answer.
+
+/** How many avatars a player can choose from. Pictures `01` … `08` (the shell's `profile.avatar.0N`). */
+export const AVATAR_COUNT = 8;
+
+/** True for an avatar a player may choose: a whole number from 1 to `AVATAR_COUNT`. */
+export function isAvatar(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= AVATAR_COUNT;
+}
+
+/** `POST /player/avatar`'s body · the `player.avatar` frame's payload. */
+export interface PlayerAvatarRequest {
+  readonly schemaVersion: number;
+  /** 1 to `AVATAR_COUNT`. Anything else is refused 400. */
+  readonly avatar: number;
+}
+
+/** The avatar as stored. The client shows THIS, not what it sent. */
+export interface PlayerAvatarResponse {
+  readonly schemaVersion: number;
+  readonly avatar: number;
+  readonly playerNumber: number;
+}
+
+/** `GET /player` · frame `player`: the session's player as stored NOW. */
+export interface PlayerProfileResponse {
+  readonly schemaVersion: number;
+  /** As in `SessionOpenResponse.name`: the chosen name, or the derived `GUEST1024`. */
+  readonly name: string;
+  readonly playerNumber: number;
+  /** As in `SessionOpenResponse.avatar`. */
+  readonly avatar: number | null;
 }
 
 /**

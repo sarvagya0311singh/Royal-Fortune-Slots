@@ -62,6 +62,8 @@ import { SOCKET_PATH } from '@rfs/contracts';
 import {
   answerBalance,
   answerPlayerName,
+  answerPlayerAvatar, // step 53
+  answerPlayerProfile, // step 53
   answerPlayerDelete,
   answerGames,
   answerRound,
@@ -359,6 +361,39 @@ const server = createServer((request, response) => {
       void answerPlayerName(storage, sessionId, body).then((answer) => {
         sendJson(response, answer.status, answer.body);
       });
+    });
+    return;
+  }
+
+  // THE AVATAR — `POST /player/avatar` (step 53). The name route's shape, line
+  // for line: the body read first, `player/avatar.ts` deciding through
+  // `answers.ts`, the same answer the socket's `player.avatar` gets.
+  if (request.method === 'POST' && path === '/player/avatar') {
+    const sessionId = sessionOf(request);
+    void readBody(request).then((text) => {
+      if (text === null) {
+        sendJson(response, 413, { error: `request body exceeded ${String(MAX_BODY_BYTES)} bytes, or the connection failed`, hint: 'An avatar request is { "schemaVersion": 1, "avatar": 3 }.' });
+        return;
+      }
+      let body: unknown;
+      try {
+        body = text === '' ? undefined : JSON.parse(text);
+      } catch (error) {
+        sendJson(response, 400, { error: 'the request body is not valid JSON', hint: String(error) });
+        return;
+      }
+      void answerPlayerAvatar(storage, sessionId, body).then((answer) => {
+        sendJson(response, answer.status, answer.body);
+      });
+    });
+    return;
+  }
+
+  // THE PROFILE — `GET /player` (step 53): the session's player as stored now.
+  // The balance route's shape: a GET with the session header, no body.
+  if (request.method === 'GET' && path === '/player') {
+    void answerPlayerProfile(storage, sessionOf(request)).then((answer) => {
+      sendJson(response, answer.status, answer.body);
     });
     return;
   }

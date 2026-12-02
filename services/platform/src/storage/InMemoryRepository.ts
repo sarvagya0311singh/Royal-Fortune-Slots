@@ -113,7 +113,7 @@ class InMemoryPlayerRepository implements PlayerRepository {
 
   /** The player, its wallet and (step 30) its level 1 in one synchronous turn. */
   create(opening: Coins): Promise<Player> {
-    const player: Player = { id: crypto.randomUUID(), number: ++this.#lastNumber, createdAt: Date.now(), name: null };
+    const player: Player = { id: crypto.randomUUID(), number: ++this.#lastNumber, createdAt: Date.now(), name: null, avatar: null };
     this.#players.set(player.id, player);
     this.#balances.set(player.id, opening);
     this.#standings.set(player.id, NEW_PLAYER);
@@ -134,6 +134,14 @@ class InMemoryPlayerRepository implements PlayerRepository {
     const player = this.#players.get(id);
     if (player === undefined) return Promise.resolve(false);
     this.#players.set(id, { ...player, name });
+    return Promise.resolve(true);
+  }
+
+  /** Step 53. The caller checked it (`isAvatar`); no database here to check it again. */
+  setAvatar(id: string, avatar: number): Promise<boolean> {
+    const player = this.#players.get(id);
+    if (player === undefined) return Promise.resolve(false);
+    this.#players.set(id, { ...player, avatar });
     return Promise.resolve(true);
   }
 }

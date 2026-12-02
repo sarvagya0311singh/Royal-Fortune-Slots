@@ -4,11 +4,19 @@
 // Today: pressing the top bar's avatar ring — in the lobby or in any game —
 // opens a panel over the stage: a title band (PROFILE and a close X); a left
 // card with the avatar in a large ring and three fields — USERNAME (editable),
-// USER ID (the public player number, step 46) and LEVEL; a right card holding
-// step 31's five RESERVED regions, empty; and DELETE ACCOUNT, which opens the
-// popup (`DeleteAccountPopup.ts`, wired by `main.ts`). Later: the reserved
-// regions fill; EMAIL replaces LEVEL as the third field once sign-in exists; the
-// owner's final art arrives through `tools/assetgen/replace/` with no change here.
+// USER ID (the public player number, step 46) and LEVEL; a right card whose TABS
+// are, since step 53, the AVATAR CHOOSER (shown, `AvatarChooser.ts`) and four
+// reserved for later (stats, achievements, settings, history: built, empty,
+// hidden); and DELETE ACCOUNT, which opens the popup (`DeleteAccountPopup.ts`,
+// wired by `main.ts`). Later: the reserved tabs fill, and a tab strip arrives
+// with its art; EMAIL replaces LEVEL as the third field once sign-in exists.
+//
+// STEP 53 — THE AVATAR. The large picture is the MODEL's avatar (the server's:
+// the session's, a choice's answer, or the profile read's), the same number the
+// top bars draw, so the three cannot disagree. Pressing a choice saves it at
+// once; the message line says SAVING… then AVATAR SAVED or NOT SAVED (the name's
+// handling). Each OPEN asks the platform for the player as stored now
+// (`readPlayer`), so a name or avatar chosen in another tab shows here.
 //
 // PLATFORM UI, NOT SLOT UI (the owner's ruling). Every picture is a SHELL
 // asset by a generic id (`profile.*`, `ui.*`); nothing here names a game or
@@ -26,14 +34,17 @@
 //
 // DOM, built once by `main.ts`, page lifetime, at `LAYER.profile` (997): under
 // the out-of-coins pop-up, the DELETE ACCOUNT popup and the connection overlay.
-import type { PlayerNameResponse } from '@rfs/contracts';
+import type { PlayerAvatarResponse, PlayerNameResponse, PlayerProfileResponse } from '@rfs/contracts';
 import { checkPlayerName, codePointName, GUEST_NAME_PREFIX, PLAYER_NAME_MAX } from '@rfs/contracts';
 
 import type { Assets } from '../core/assets';
-import { profilePanel } from '../core/layout';
+import { profilePanel, RESERVED_TABS } from '../core/layout';
 import type { Rect } from '../core/layout';
 import { log } from '../core/log';
 import { countOrDash, textOrDash } from '../core/serverText';
+import { profileAvatarId } from './avatarArt';
+import { createAvatarChooser } from './AvatarChooser';
+import type { AvatarChooser } from './AvatarChooser';
 import { createButton } from './Button';
 import type { KitButton } from './Button';
 import { installPanelOutlines } from './debugOutline';
@@ -65,6 +76,8 @@ export const PROFILE_COPY = {
     server: 'NOT SAVED · THE SERVER REFUSED IT',
     failed: 'NOT SAVED · TRY AGAIN',
   },
+  // STEP 53: the avatar's messages, on the same line as the name's.
+  avatarSaved: 'AVATAR SAVED',
 } as const;
 
 type FieldState = 'normal' | 'focus' | 'error';
@@ -76,6 +89,8 @@ export interface ProfilePanel {
   setPlayer(name: string, playerNumber: number): void;
   /** The panel's buttons, for the debug handle (states on screen). */
   buttons(): { readonly close: KitButton; readonly deleteAccount: KitButton };
+  /** STEP 53: the chooser's eight buttons, for a real press in the tests. */
+  choices(): readonly HTMLButtonElement[];
   /** What is on screen — the tests print it. */
   read(): {
     readonly shown: boolean;
@@ -86,6 +101,10 @@ export interface ProfilePanel {
     readonly level: string;
     readonly message: string;
     readonly avatar: string;
+    /** STEP 53: the chooser's selected avatar and each choice's state. */
+    readonly chooser: ReturnType<AvatarChooser['read']>;
+    /** STEP 53: the right card's tabs, and which one shows. */
+    readonly tabs: readonly { readonly name: string; readonly shown: boolean; readonly reserved: boolean }[];
     readonly reserved: readonly string[];
     readonly opens: number;
   };
@@ -112,6 +131,8 @@ function put(parent: HTMLElement, el: HTMLElement, rect: Rect, sized: boolean): 
 /**
  * @param rename the seam's `setPlayerName`, handed in so this file names no transport.
  * @param deleteAccount what DELETE ACCOUNT does — `main.ts` opens the popup.
+ * @param setAvatar STEP 53: the seam's `setPlayerAvatar`.
+ * @param readPlayer STEP 53: the seam's `readPlayer`, asked on every open.
  */
 export function createProfilePanel(
   mount: HTMLElement,
@@ -119,6 +140,8 @@ export function createProfilePanel(
   model: TopBarModel,
   rename: (name: string) => Promise<PlayerNameResponse>,
   deleteAccount: () => void,
+  setAvatar: (avatar: number) => Promise<PlayerAvatarResponse>,
+  readPlayer: () => Promise<PlayerProfileResponse>,
 ): ProfilePanel {
   // Every group still closes with the ART's sizes — checked before anything is
   // built. Throws (house style). The declared sizes are checked at load.
@@ -140,11 +163,14 @@ export function createProfilePanel(
   // --- the left card: the avatar in its ring, three fields, the message --------
   const left = put(body, document.createElement('div'), p.leftCard, true);
   applyBackground(left, assets, 'profile.card.left');
-  const AVATAR_ID = 'profile.avatar.default';
+  // STEP 53: the MODEL's avatar (`showAvatar` below), the default until the server says.
   const avatar = put(left, document.createElement('div'), p.avatar, false);
-  applySprite(avatar, assets, AVATAR_ID);
   avatar.dataset.region = 'avatar';
-  avatar.dataset.art = AVATAR_ID;
+  const paintAvatar = (id: string): void => {
+    applySprite(avatar, assets, id);
+    avatar.dataset.art = id;
+  };
+  paintAvatar(profileAvatarId(null));
   // The ring is drawn OVER the avatar: its centre is transparent.
   const ring = put(left, document.createElement('div'), p.ring, false);
   applySprite(ring, assets, 'profile.avatar.ring');
@@ -189,14 +215,25 @@ export function createProfilePanel(
     input.style.fontSize = `${String(fitLine(input.value, p.fieldValue.width, p.type.value, TEXT.value))}px`;
   };
 
-  // --- the right card: step 31's five reserved regions, BUILT and EMPTY ----------
+  // --- the right card: STEP 53's TABS — the chooser shown, four reserved ----------
   const right = put(body, document.createElement('div'), p.rightCard, true);
   applyBackground(right, assets, 'profile.card.right');
+  const tabArea = put(right, document.createElement('div'), p.tabArea, true);
+  const tabs: { name: string; el: HTMLElement; reserved: boolean }[] = [];
+  const avatarTab = put(tabArea, document.createElement('div'), { x: 0, y: 0, width: p.tabArea.width, height: p.tabArea.height }, true);
+  avatarTab.dataset.tab = 'avatar';
+  tabs.push({ name: 'avatar', el: avatarTab, reserved: false });
+  // HELD OPEN FOR LATER: one hidden element per reserved tab, its `content`
+  // region inside it, empty — what a feature mounts into (step 31's promise).
   const reserved: string[] = [];
-  for (const [name, rect] of Object.entries(p.reserved)) {
-    const el = put(right, document.createElement('div'), rect, true);
-    el.dataset.region = name;
-    el.dataset.reserved = 'true';
+  for (const name of RESERVED_TABS) {
+    const el = put(tabArea, document.createElement('div'), { x: 0, y: 0, width: p.tabArea.width, height: p.tabArea.height }, true);
+    el.dataset.tab = name;
+    el.style.display = 'none';
+    const content = put(el, document.createElement('div'), p.tabs[name].content, true);
+    content.dataset.region = name;
+    content.dataset.reserved = 'true';
+    tabs.push({ name, el, reserved: true });
     reserved.push(name);
   }
 
@@ -209,6 +246,34 @@ export function createProfilePanel(
   });
 
   installPanelOutlines(panel.root, profileRegions(), [assets]);
+
+  // STEP 53: THE CHOOSER. A press saves at once; the server's answer is what shows.
+  let avatarSaving = 0;
+  const chooser = createAvatarChooser(avatarTab, assets, (chosen) => {
+    const mine = ++avatarSaving;
+    message.write(PROFILE_COPY.saving);
+    if (import.meta.env.DEV) log.input(() => `[profile] avatar ${String(chosen)} pressed · saving`);
+    setAvatar(chosen).then(
+      (answer) => {
+        if (mine !== avatarSaving) return; // a later press owns the line now
+        model.avatar = answer.avatar; // THE SERVER's avatar: both bars and this panel redraw from the model
+        message.write(PROFILE_COPY.avatarSaved);
+        if (import.meta.env.DEV) log.input(() => `[profile] avatar stored by the server: ${String(answer.avatar)}`);
+      },
+      (error: unknown) => {
+        if (mine !== avatarSaving) return;
+        const text = error instanceof Error ? error.message : String(error);
+        log.warn(`[profile] the avatar was not stored: ${text}`);
+        message.write(/ 400\b|HTTP 400|status 400/.test(text) ? PROFILE_COPY.refused.server : PROFILE_COPY.refused.failed);
+        chooser.select(model.avatar); // the selection stays the server's
+      },
+    );
+  });
+  const showAvatar = (): void => {
+    const id = profileAvatarId(model.avatar);
+    if (avatar.dataset.art !== id) paintAvatar(id);
+    chooser.select(model.avatar);
+  };
 
   let name = '';
   let opens = 0;
@@ -225,8 +290,13 @@ export function createProfilePanel(
   };
   // THE LEVEL FOLLOWS THE MODEL, always — a level-up while the panel is open
   // moves the line with no reload.
-  const unsubscribe = model.subscribe(showLevel);
+  // STEP 53: and so does the avatar.
+  const unsubscribe = model.subscribe(() => {
+    showLevel();
+    showAvatar();
+  });
   showLevel();
+  showAvatar();
 
   const putName = (value: string): void => {
     input.value = value;
@@ -304,7 +374,24 @@ export function createProfilePanel(
       setField('normal');
       message.write(PROFILE_COPY.hint);
       showLevel();
+      showAvatar();
       panel.show();
+      // STEP 53: ask for the player as stored NOW — another tab may have chosen a
+      // name or an avatar since this page opened. Applied only if nothing is being
+      // saved or typed here meanwhile (this tab's own action is newer).
+      const asked = { name: saving, avatar: avatarSaving };
+      readPlayer().then(
+        (answer) => {
+          if (!panel.shown) return;
+          if (asked.avatar === avatarSaving) model.avatar = answer.avatar;
+          if (asked.name === saving && document.activeElement !== input) api.setPlayer(answer.name, answer.playerNumber);
+          if (import.meta.env.DEV) log.input(() => `[profile] read on open · name ${JSON.stringify(answer.name)} · avatar ${String(answer.avatar)}`);
+        },
+        (error: unknown) => {
+          // The panel keeps what it showed; nothing here is the money path.
+          log.warn(`[profile] could not read the player on open: ${error instanceof Error ? error.message : String(error)}`);
+        },
+      );
     },
     close(): void {
       if (!panel.shown) return;
@@ -320,6 +407,7 @@ export function createProfilePanel(
       userId.value.write(countOrDash(playerNumber, 'the player number (playerNumber)'));
     },
     buttons: () => ({ close: closeButton, deleteAccount: deleteButton }),
+    choices: () => chooser.elements(),
     read() {
       return {
         shown: panel.shown,
@@ -330,6 +418,8 @@ export function createProfilePanel(
         level: level.value.text,
         message: message.text,
         avatar: avatar.dataset.art ?? '',
+        chooser: chooser.read(),
+        tabs: tabs.map((t) => ({ name: t.name, shown: t.el.style.display !== 'none', reserved: t.reserved })),
         reserved,
         opens,
       };

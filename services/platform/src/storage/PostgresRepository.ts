@@ -229,25 +229,32 @@ class PostgresPlayerRepository implements PlayerRepository {
       if (assigned === undefined) throw new Error('storage: INSERT … RETURNING number returned no row');
       return assigned;
     });
-    return { id, number, createdAt, name: null };
+    return { id, number, createdAt, name: null, avatar: null };
   }
 
   async find(id: string): Promise<Player | undefined> {
     if (!UUID.test(id)) return undefined;
     // STEP 47: ACTIVE players only. A retired player's secret key is answered
     // exactly as an unknown one, so the browser that kept it gets a new guest.
-    const { rows } = await this.#s.pool.query<{ id: string; number: number; created_at: number; name: string | null }>(
-      "SELECT id, number, created_at, name FROM players WHERE id = $1 AND status = 'active'",
+    const { rows } = await this.#s.pool.query<{ id: string; number: number; created_at: number; name: string | null; avatar: number | null }>(
+      "SELECT id, number, created_at, name, avatar FROM players WHERE id = $1 AND status = 'active'", // step 53: avatar
       [id],
     );
     const row = rows[0];
-    return row === undefined ? undefined : { id: row.id, number: row.number, createdAt: row.created_at, name: row.name };
+    return row === undefined ? undefined : { id: row.id, number: row.number, createdAt: row.created_at, name: row.name, avatar: row.avatar };
   }
 
   /** Step 31. `players_name_shape` refuses what `checkPlayerName` should already have refused. */
   async rename(id: string, name: string): Promise<boolean> {
     if (!UUID.test(id)) return false;
     const { rowCount } = await this.#s.pool.query('UPDATE players SET name = $2 WHERE id = $1', [id, name]);
+    return (rowCount ?? 0) > 0;
+  }
+
+  /** Step 53. `players_avatar_range` refuses what `isAvatar` should already have refused. */
+  async setAvatar(id: string, avatar: number): Promise<boolean> {
+    if (!UUID.test(id)) return false;
+    const { rowCount } = await this.#s.pool.query('UPDATE players SET avatar = $2 WHERE id = $1', [id, avatar]);
     return (rowCount ?? 0) > 0;
   }
 

@@ -989,7 +989,8 @@ export const game = {
  *     avatar      136 × 136 at (132, 32)     centred in the ring: 116 + (168 − 136) / 2
  *     fields      360 × 56 at x 20, y 200 / 264 / 328 — USERNAME · USER ID · LEVEL
  *     message     360 × 20 at (20, 384)      the band under the last field (below)
- *   right card   304 × 404 at (456, 96)      `profile.card.right`; the five RESERVED regions
+ *   right card   304 × 404 at (456, 96)      `profile.card.right`; STEP 53: its TABS — the avatar
+ *                                            chooser, shown, and four reserved for later (below)
  *   DELETE ACCOUNT 320 × 64 at (240, 520)    `ui.button.wide.danger`, centred: (800 − 320) / 2
  *
  * WHERE THE NAME'S MESSAGE GOES (NAME SAVED / NOT SAVED …), the brief left to
@@ -1004,8 +1005,20 @@ const PROFILE_BODY: Rect = { x: (stage.width - 800) / 2, y: (stage.height - 600)
 /** The left card's three fields, top to bottom (card-relative). */
 const PROFILE_FIELD = (i: number): Rect => ({ x: 20, y: 200 + i * 64, width: 360, height: 56 });
 
-/** The right card's five reserved rows (card-relative): 16 px inset, 68 tall, 8 apart. */
-const PROFILE_ROW = (i: number): Rect => ({ x: 16, y: 16 + i * (68 + 8), width: 272, height: 68 });
+/**
+ * STEP 53: the right card's TAB AREA (card-relative) — the card less a 16 px
+ * inset, where every tab draws. One tab shows at a time, so tabs share it; each
+ * tab's own regions are TAB-relative and must close inside it.
+ */
+const PROFILE_TAB: Rect = { x: 16, y: 16, width: 272, height: 372 };
+
+/**
+ * STEP 53: one avatar CHOICE (tab-relative), 80 × 80 (`ui.avatar.choice`). The
+ * mock's rows of 3, 3, 2, each row centred in the 272 px tab: three 80 px rings
+ * 10 px apart are 260 wide → x 6, 96, 186; two are 170 → x 51, 141. Rows 95 apart
+ * from y 48, as the mock measures (@2x centres y 400, 590, 780 → card 104, 199, 294).
+ */
+const AVATAR_CHOICE = (x: number, y: number): Rect => ({ x, y, width: 80, height: 80 });
 
 export const profilePanel = {
   /** The panel's body, on the STAGE. The only stage coordinate in the panel. */
@@ -1053,23 +1066,41 @@ export const profilePanel = {
   /** The type sizes the panel's lines START at; `fitText` only ever shrinks them (§1.5). */
   type: { title: 30, label: 9, value: 15, message: 14, button: 20 },
   /**
-   * HELD OPEN FOR WHAT COMES LATER — step 31's five, moved into the right card
-   * at step 47 (right-card-relative). None is drawn and none has art; each is
-   * an empty element a feature mounts into.
+   * STEP 53 — THE RIGHT CARD's TABS (right-card-relative `tabArea`; every other
+   * rectangle here TAB-relative). Step 31's five reserved regions were rows of
+   * one card; the chooser needs the whole card, so each became a TAB with the
+   * whole area: `avatar` is built and shown; the other four are RESERVED for
+   * later — built, empty, hidden — each with one `content` region. No tab strip
+   * is drawn: one tab exists to show, and a strip is art nobody has drawn yet.
    */
-  reserved: {
-    /** Where a chooser's other pictures go. One avatar exists, so no chooser is built (debt 95). */
-    avatarChoices: PROFILE_ROW(0),
-    /** Lifetime numbers: spins, biggest win, time played. */
-    stats: PROFILE_ROW(1),
-    /** Badges and milestones. */
-    achievements: PROFILE_ROW(2),
-    /** The player's own settings: sound, turbo by default, notifications. */
-    settings: PROFILE_ROW(3),
-    /** Recent rounds — the player's own ledger, readable. */
-    history: PROFILE_ROW(4),
+  tabArea: PROFILE_TAB,
+  tabs: {
+    /** THE AVATAR CHOOSER: CHOOSE AVATAR (live, RFS Display) and eight choices, rows of 3, 3, 2. */
+    avatar: {
+      title: { x: 0, y: 4, width: 272, height: 36 },
+      choices: [
+        AVATAR_CHOICE(6, 48), AVATAR_CHOICE(96, 48), AVATAR_CHOICE(186, 48),
+        AVATAR_CHOICE(6, 143), AVATAR_CHOICE(96, 143), AVATAR_CHOICE(186, 143),
+        AVATAR_CHOICE(51, 238), AVATAR_CHOICE(141, 238),
+      ],
+    },
+    /** RESERVED · lifetime numbers: spins, biggest win, time played. */
+    stats: { content: { x: 0, y: 0, width: 272, height: 372 } },
+    /** RESERVED · badges and milestones. */
+    achievements: { content: { x: 0, y: 0, width: 272, height: 372 } },
+    /** RESERVED · the player's own settings: sound, turbo by default, notifications. */
+    settings: { content: { x: 0, y: 0, width: 272, height: 372 } },
+    /** RESERVED · recent rounds — the player's own ledger, readable. */
+    history: { content: { x: 0, y: 0, width: 272, height: 372 } },
   },
+  /** CHOICE-relative: the 64 × 64 thumbnail centred in the 80 × 80 ring: (80 − 64) / 2 = 8. Drawn UNDER the ring (its hole is clear). */
+  choiceThumb: { x: 8, y: 8, width: 64, height: 64 },
+  /** The chooser's title size (RFS Display); `fitText` only shrinks it. */
+  chooserType: { title: 22 },
 } as const;
+
+/** STEP 53: the reserved tabs' names, in order — `ProfilePanel.ts` builds one hidden element each. */
+export const RESERVED_TABS = ['stats', 'achievements', 'settings', 'history'] as const;
 
 /**
  * THE POPUP — step 47's DELETE ACCOUNT confirmation and its "deleted" screen,
@@ -1171,7 +1202,16 @@ export function profileGroups(): readonly { readonly name: string; readonly box:
     },
     { name: 'ring', box: p.ring, rects: [['avatar', p.avatar]] },
     { name: 'field', box: atZero(p.fields.username), rects: [['fieldLabel', p.fieldLabel], ['fieldValue', p.fieldValue]] },
-    { name: 'rightCard', box: atZero(p.rightCard), rects: Object.entries(p.reserved) },
+    // STEP 53: the card holds the tab area; EACH TAB's regions close inside the tab
+    // (they share the area, so one group per tab — never all tabs in one group).
+    { name: 'rightCard', box: atZero(p.rightCard), rects: [['tabArea', p.tabArea]] },
+    {
+      name: 'tab avatar',
+      box: atZero(p.tabArea),
+      rects: [['chooserTitle', p.tabs.avatar.title], ...p.tabs.avatar.choices.map((r, i) => [`choice ${String(i + 1)}`, r] as const)],
+    },
+    ...RESERVED_TABS.map((t) => ({ name: `tab ${t}`, box: atZero(p.tabArea), rects: [[`${t} content`, p.tabs[t].content]] as const })),
+    { name: 'choice', box: atZero(p.tabs.avatar.choices[0]), rects: [['choiceThumb', p.choiceThumb]] },
     { name: 'deleteButton', box: atZero(p.deleteButton), rects: [['deleteIcon', p.deleteIcon], ['deleteLabel', p.deleteLabel]] },
     {
       name: 'popup',

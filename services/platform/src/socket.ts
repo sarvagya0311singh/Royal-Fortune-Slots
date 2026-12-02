@@ -40,6 +40,8 @@ import type { Answer } from './answers.js';
 import {
   answerBalance,
   answerPlayerName,
+  answerPlayerAvatar, // step 53
+  answerPlayerProfile, // step 53
   answerPlayerDelete,
   answerGames,
   answerRound,
@@ -419,6 +421,12 @@ class Connection {
       case 'player.name':
         // STEP 31: the payload is the `PlayerNameRequest`, as the HTTP route's body is.
         return answerPlayerName(storage, this.session, payload);
+      case 'player.avatar':
+        // STEP 53: the payload is the `PlayerAvatarRequest`, as the HTTP route's body is.
+        return answerPlayerAvatar(storage, this.session, payload);
+      case 'player':
+        // STEP 53: `GET /player`'s twin — the session's player as stored now.
+        return answerPlayerProfile(storage, this.session);
       case 'player.delete': {
         // STEP 47: DELETE ACCOUNT. On success every session of the player has
         // ended; each OTHER connection holding one is closed with

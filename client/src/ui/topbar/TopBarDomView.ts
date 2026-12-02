@@ -29,6 +29,7 @@ import { fitText, formatCoins } from '../../core/money';
 import { timing } from '../../core/timing';
 import type { Assets } from '../../core/assets';
 import { applySprite } from '../domAssets';
+import { topBarAvatarId } from '../avatarArt';
 import type { TopBarIntents, TopBarView } from './TopBarView';
 import type { TopBarState } from './TopBarModel';
 import { readLevel } from './levelProgress';
@@ -139,6 +140,9 @@ export class TopBarDomView implements TopBarView {
   /** STEP 31: the profile ring, enabled from the model like `#home`. */
   readonly #profile: HTMLButtonElement;
   readonly #balanceText: HTMLDivElement;
+  /** STEP 53: the picture in the ring — the model's avatar, swapped when it changes. */
+  readonly #avatar: HTMLDivElement;
+  readonly #assets: Assets;
   /** STEP 52 (debt 40): the credit glow, and what the pill showed last (a credit is a rise). */
   readonly #glow: HTMLElement;
   #shownBalance: number | null = null;
@@ -204,9 +208,10 @@ export class TopBarDomView implements TopBarView {
       intents.profile();
     });
     root.appendChild(this.#profile);
-    const avatar = sprite(assets, 'topbar.avatar.default', topBar.avatar);
-    avatar.style.pointerEvents = 'none'; // the ring is the button
-    root.appendChild(avatar);
+    this.#assets = assets;
+    this.#avatar = sprite(assets, topBarAvatarId(null), topBar.avatar);
+    this.#avatar.style.pointerEvents = 'none'; // the ring is the button
+    root.appendChild(this.#avatar);
 
     // --- balance: pill + coin + number -----------------------------------
     root.appendChild(sprite(assets, 'topbar.balancePill', topBar.balancePill));
@@ -292,6 +297,17 @@ export class TopBarDomView implements TopBarView {
    */
   render(state: TopBarState): void {
     this.#last = state;
+    // STEP 53: the chosen avatar (or the default), CENTRED on `topBar.avatar` —
+    // the ring's centre. Not `place`: the manifest anchors the default at its
+    // centre but kit 2's eight at their corner, and anchoring a chosen one there
+    // put its corner on the ring's centre (measured: half a picture off).
+    const avatarId = topBarAvatarId(state.avatar);
+    if (this.#avatar.dataset.assetId !== avatarId) {
+      applySprite(this.#avatar, this.#assets, avatarId);
+      const { width, height } = this.#assets.frameFor(avatarId);
+      this.#avatar.style.left = `${String(topBar.avatar.x - width / 2)}px`;
+      this.#avatar.style.top = `${String(topBar.avatar.y - height / 2)}px`;
+    }
     // STEP 21 — THE PILL NEVER GROWS; THE TYPE SHRINKS (§9.5). The same kernel
     // `fitText` the Pixi bar uses, fed this renderer's own ruler. Called
     // directly rather than through a cached fitter: the lobby bar renders only

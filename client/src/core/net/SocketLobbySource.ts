@@ -10,6 +10,9 @@
 // — the catalog, a config, a spin — is that session's without naming it.
 import type {
   GamesListResponse,
+  PlayerAvatarRequest,
+  PlayerAvatarResponse,
+  PlayerProfileResponse,
   PlayerDeleteRequest,
   PlayerDeleteResponse,
   PlayerNameRequest,
@@ -49,6 +52,21 @@ export class SocketLobbySource implements LobbySource {
     const ask: PlayerNameRequest = { schemaVersion: SCHEMA_VERSION, name };
     const body = (await this.#socket.request('player.name', ask)) as PlayerNameResponse;
     assertSchemaVersion('player.name', body.schemaVersion, SCHEMA_VERSION);
+    return body;
+  }
+
+  /** STEP 53: the avatar, on the session bound to this connection. */
+  async setPlayerAvatar(avatar: number): Promise<PlayerAvatarResponse> {
+    const ask: PlayerAvatarRequest = { schemaVersion: SCHEMA_VERSION, avatar };
+    const body = (await this.#socket.request('player.avatar', ask)) as PlayerAvatarResponse;
+    assertSchemaVersion('player.avatar', body.schemaVersion, SCHEMA_VERSION);
+    return body;
+  }
+
+  /** STEP 53: the player as stored now. */
+  async readPlayer(): Promise<PlayerProfileResponse> {
+    const body = (await this.#socket.request('player', {})) as PlayerProfileResponse;
+    assertSchemaVersion('player', body.schemaVersion, SCHEMA_VERSION);
     return body;
   }
 

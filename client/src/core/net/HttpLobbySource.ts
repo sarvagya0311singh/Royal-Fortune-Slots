@@ -13,6 +13,9 @@
 // through whichever `LobbySource` it is handed.
 import type {
   GamesListResponse,
+  PlayerAvatarRequest,
+  PlayerAvatarResponse,
+  PlayerProfileResponse,
   PlayerDeleteRequest,
   PlayerDeleteResponse,
   PlayerNameRequest,
@@ -62,6 +65,23 @@ export class HttpLobbySource implements LobbySource {
     const ask: PlayerNameRequest = { schemaVersion: SCHEMA_VERSION, name };
     const body = await requestJson<PlayerNameResponse>('/player/name', 'POST', { 'x-session-id': this.#sessionId }, ask);
     assertSchemaVersion('/player/name', body.schemaVersion, SCHEMA_VERSION);
+    return body;
+  }
+
+  /** STEP 53: the avatar, on the session this page opened — `setPlayerName`'s shape. */
+  async setPlayerAvatar(avatar: number): Promise<PlayerAvatarResponse> {
+    if (this.#sessionId === null) throw new Error('setPlayerAvatar: no session has been opened on this page yet.');
+    const ask: PlayerAvatarRequest = { schemaVersion: SCHEMA_VERSION, avatar };
+    const body = await requestJson<PlayerAvatarResponse>('/player/avatar', 'POST', { 'x-session-id': this.#sessionId }, ask);
+    assertSchemaVersion('/player/avatar', body.schemaVersion, SCHEMA_VERSION);
+    return body;
+  }
+
+  /** STEP 53: the player as stored now. */
+  async readPlayer(): Promise<PlayerProfileResponse> {
+    if (this.#sessionId === null) throw new Error('readPlayer: no session has been opened on this page yet.');
+    const body = await requestJson<PlayerProfileResponse>('/player', 'GET', { 'x-session-id': this.#sessionId });
+    assertSchemaVersion('/player', body.schemaVersion, SCHEMA_VERSION);
     return body;
   }
 

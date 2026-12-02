@@ -73,6 +73,12 @@ export interface Player {
    * `checkPlayerName` when it was stored; the database checks it again.
    */
   readonly name: string | null;
+  /**
+   * STEP 53. The avatar the player chose, 1 to 8 (`AVATAR_COUNT`), or `null`
+   * for the default picture. Already checked by `isAvatar` when it was stored;
+   * the database checks it again (`008_avatars.sql`).
+   */
+  readonly avatar: number | null;
 }
 
 /**
@@ -105,6 +111,11 @@ export interface PlayerRepository {
    * `false` when no such player exists. Not unique: two players may share one.
    */
   rename(id: string, name: string): Promise<boolean>;
+  /**
+   * STEP 53. Store an avatar the caller has ALREADY checked (`isAvatar`).
+   * `false` when no such player exists. `rename`'s twin.
+   */
+  setAvatar(id: string, avatar: number): Promise<boolean>;
   /**
    * STEP 47 — DELETE ACCOUNT. RETIRE the player, as ONE act: lock the player
    * row, refuse if a round of theirs is still being settled, otherwise mark the

@@ -33,6 +33,7 @@ import { createLogger } from '@rfs/server-log';
 import { CATALOG } from './catalog/games.js';
 import { STARTING_BANKROLL } from './config.js';
 import { progressFor } from './levels.js';
+import { readProfile, updateAvatar } from './player/avatar.js'; // step 53
 import { defaultPlayerName, updateName } from './player/name.js';
 import { retirePlayer } from './player/retire.js';
 import { proxySlotConfig } from './slot/configProxy.js';
@@ -116,6 +117,8 @@ export async function answerSessionOpen(storage: Storage, transport: Transport, 
       // STEP 31: the chosen name, or a derived one until there is one —
       // `GUEST` and the player number since step 46.
       name: player.name ?? defaultPlayerName(player.number),
+      // STEP 53: the chosen avatar, or null — the default picture.
+      avatar: player.avatar,
     };
     return { status: 200, body: answer };
   } catch (error) {
@@ -208,6 +211,26 @@ export async function answerPlayerName(storage: Storage, sessionId: string | nul
   } catch (error) {
     log.error('[platform] /player/name failed:', describeError(error)); // step 49: scrubbed (debt 129)
     return { status: 500, body: { error: 'could not store that name' } };
+  }
+}
+
+/** `POST /player/avatar` · frame `player.avatar`. Step 53: the player chooses an avatar. */
+export async function answerPlayerAvatar(storage: Storage, sessionId: string | null, body: unknown): Promise<Answer> {
+  try {
+    return await updateAvatar({ sessionId, body }, storage);
+  } catch (error) {
+    log.error('[platform] /player/avatar failed:', describeError(error));
+    return { status: 500, body: { error: 'could not store that avatar' } };
+  }
+}
+
+/** `GET /player` · frame `player`. Step 53: the session's player as stored now (the profile panel asks on open). */
+export async function answerPlayerProfile(storage: Storage, sessionId: string | null): Promise<Answer> {
+  try {
+    return await readProfile(sessionId, storage);
+  } catch (error) {
+    log.error('[platform] /player failed:', describeError(error));
+    return { status: 500, body: { error: 'could not read that player' } };
   }
 }
 
