@@ -26,6 +26,7 @@
 // are type, not art.
 import { topBar } from '../../core/layout';
 import { fitText, formatCoins } from '../../core/money';
+import { timing } from '../../core/timing';
 import type { Assets } from '../../core/assets';
 import { applySprite } from '../domAssets';
 import type { TopBarIntents, TopBarView } from './TopBarView';
@@ -138,6 +139,34 @@ export class TopBarDomView implements TopBarView {
   /** STEP 31: the profile ring, enabled from the model like `#home`. */
   readonly #profile: HTMLButtonElement;
   readonly #balanceText: HTMLDivElement;
+  /** STEP 52 (debt 40): the credit glow, and what the pill showed last (a credit is a rise). */
+  readonly #glow: HTMLElement;
+  #shownBalance: number | null = null;
+  #shownPredicted = false;
+  #glowAnimation: Animation | null = null;
+  #glowTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * Fade the glow in and out ONCE over `timing.flash.credit` (a restart, never a
+   * queue, like the Pixi bar's flash); under `prefers-reduced-motion: reduce`,
+   * show it still for `timing.creditGlowStill`, then hide it. CSS opacity on the
+   * art; nothing is drawn.
+   */
+  #flashGlow(): void {
+    this.#glowAnimation?.cancel();
+    if (this.#glowTimer !== null) clearTimeout(this.#glowTimer);
+    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      this.#glow.style.opacity = '1';
+      this.#glowTimer = setTimeout(() => {
+        this.#glow.style.opacity = '0';
+        this.#glowTimer = null;
+      }, timing.creditGlowStill);
+      return;
+    }
+    this.#glow.style.opacity = '0';
+    this.#glowAnimation = this.#glow.animate([{ opacity: 0 }, { opacity: 1 }, { opacity: 0 }], { duration: timing.flash.credit, easing: 'ease-in-out' });
+  }
   readonly #badgeText: HTMLDivElement;
   readonly #fillClip: HTMLDivElement;
   readonly #caption: HTMLDivElement;
@@ -181,6 +210,13 @@ export class TopBarDomView implements TopBarView {
 
     // --- balance: pill + coin + number -----------------------------------
     root.appendChild(sprite(assets, 'topbar.balancePill', topBar.balancePill));
+    // STEP 52 (debt 40): the credit glow, over the pill (its centre is clear),
+    // invisible at rest; `render` fades it in and out once on a credit.
+    this.#glow = sprite(assets, 'topbar.balance.glow', topBar.balanceGlow);
+    this.#glow.style.opacity = '0';
+    this.#glow.style.pointerEvents = 'none';
+    this.#glow.dataset.part = 'balance-glow';
+    root.appendChild(this.#glow);
     root.appendChild(sprite(assets, 'topbar.coin', topBar.coin));
     this.#balanceText = label(topBar.balanceText, BALANCE_SIZE, BALANCE_WEIGHT, INK_BALANCE);
     root.appendChild(this.#balanceText);
@@ -260,6 +296,15 @@ export class TopBarDomView implements TopBarView {
     // `fitText` the Pixi bar uses, fed this renderer's own ruler. Called
     // directly rather than through a cached fitter: the lobby bar renders only
     // when the model changes, never from a ticker, so there is nothing to cache.
+    // STEP 52 (debt 40): A CREDIT GLOWS — the same rule as the Pixi bar's: the
+    // balance went UP, and not because a prediction was withdrawn (step 23's
+    // debt 44: a guess corrected upward is not money won). The first render is
+    // not a credit.
+    if (this.#shownBalance !== null && state.balance > this.#shownBalance && !(this.#shownPredicted && !state.predicted)) {
+      this.#flashGlow();
+    }
+    this.#shownBalance = state.balance;
+    this.#shownPredicted = state.predicted;
     const text = formatCoins(state.balance);
     this.#balanceText.textContent = text;
     const size = fitText(text, topBar.balanceText.maxWidth, BALANCE_SIZE, measureDom);
@@ -310,6 +355,8 @@ export class TopBarDomView implements TopBarView {
   }
 
   destroy(): void {
+    this.#glowAnimation?.cancel();
+    if (this.#glowTimer !== null) clearTimeout(this.#glowTimer); // step 52
     this.#root.remove();
   }
 }

@@ -128,6 +128,15 @@ export const timing = {
   flash: { credit: 500, debit: 250 },
 
   /**
+   * STEP 52 (debt 40): with `prefers-reduced-motion: reduce`, the credit's glow
+   * (`topbar.balance.glow`) does not fade: it is shown STILL, at full strength,
+   * for this long, then hidden. Otherwise it fades in and out once over
+   * `flash.credit`, the credit's own duration (§9.6: the glow lasts as long as
+   * the number moves). Both top bar views read these two numbers.
+   */
+  creditGlowStill: 600,
+
+  /**
    * No answer by here → `REQUEST_FAILED` → `ERROR`. Read by `GameScreen` since
    * step 23 (step 16 deliberately left it unread: a timeout that fires into a
    * client with nowhere to go is worse than none, and step 23 built the where).

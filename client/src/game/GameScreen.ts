@@ -803,6 +803,15 @@ export class GameScreen implements Screen {
    * `applyEnablement` that lights every other control (§10.3's function).
    */
   readonly #onProfileAllowed: (allowed: boolean) => void;
+  /**
+   * STEP 52 (debt 92): where a round's `levelUp` goes — the platform's LEVEL UP
+   * popup (`ui/LevelUpPopup.ts`, built by `main.ts`), which waits for a moment a
+   * popup may open. Handed the level-up and the bets (coins) it opened, read off
+   * the config's own gate; this screen still decides nothing about XP.
+   */
+  readonly #onLevelUp: (up: { from: number; to: number; unlockedBets: readonly number[] }) => void;
+  /** STEP 52: the ladder and its gate, from the config, for "which bets did that level open". */
+  #gate: { readonly ladder: readonly number[]; readonly minPlayerLevels: readonly number[] } | null = null;
 
   /**
    * Where the press's PREDICTION goes. §7.5, step 22, and one line in `main.ts`
@@ -841,6 +850,7 @@ export class GameScreen implements Screen {
     onServerProgress: (progress: PlayerProgress) => void,
     playerLevel: () => number,
     onProfileAllowed: (allowed: boolean) => void,
+    onLevelUp: (up: { from: number; to: number; unlockedBets: readonly number[] }) => void = () => {},
   ) {
     this.#gameId = gameId;
     this.#shell = shell;
@@ -855,6 +865,7 @@ export class GameScreen implements Screen {
     this.#onServerProgress = onServerProgress;
     this.#playerLevel = playerLevel;
     this.#onProfileAllowed = onProfileAllowed;
+    this.#onLevelUp = onLevelUp;
   }
 
   /**
@@ -1098,6 +1109,7 @@ export class GameScreen implements Screen {
       // the moment of asking, so a level-up mid-visit opens the next rung on
       // the next enablement without anything being re-fetched.
       const gates = config.minPlayerLevels;
+      this.#gate = { ladder, minPlayerLevels: gates }; // step 52: for the level-up popup's second line
       const open = (rung: number): boolean => (gates[rung] ?? Number.POSITIVE_INFINITY) <= this.#playerLevel();
       // THE TRAP (step 30): `defaultLevel` is 2, and a gate above level 1 on it
       // would open every new player's game on a bet they cannot place. The
@@ -2148,6 +2160,14 @@ export class GameScreen implements Screen {
         // STEP 30: the kernel's second event. Printed with the numbers it
         // arrived with; the banner, sound and badge animation hang here later.
         for (const up of wins.levelUps) {
+          // STEP 52: the popup — with every rung this level-up opened, by the
+          // config's gate: opens above the old level, at or below the new one.
+          const gate = this.#gate;
+          const unlockedBets = gate === null ? [] : gate.ladder.filter((_, i) => {
+            const at = gate.minPlayerLevels[i] ?? Number.POSITIVE_INFINITY;
+            return at > up.from && at <= up.to;
+          });
+          this.#onLevelUp({ from: up.from, to: up.to, unlockedBets });
           if (import.meta.env.DEV) log.level(() => `[${rid(resolving?.clientRoundId)}] LEVEL UP ${String(up.from)} → ${String(up.to)} (the event) · now level ${String(result.progress.level)}, xp ${result.progress.xp.toLocaleString('en-US')} / ${result.progress.xpToNext === null ? 'MAX' : result.progress.xpToNext.toLocaleString('en-US')} (the three numbers) · xpGained ${result.xpGained.toLocaleString('en-US')}`);
         }
         if (import.meta.env.DEV) log.spin(() => `[${rid(resolving?.clientRoundId)}] resolved · ${wins.lineWins.length === 0 ? 'a loss' : `win ${wins.totalWin.toLocaleString('en-US')} over ${String(wins.lineWins.length)} lines`} · balanceAfterBet ${result.balanceAfterBet.toLocaleString('en-US')} → balance ${result.balance.toLocaleString('en-US')}`);

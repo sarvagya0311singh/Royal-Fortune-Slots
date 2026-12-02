@@ -32,10 +32,10 @@
 // (z-index 999 under its 1000): a connection that drops while this is up must
 // be the thing the player sees.
 import type { Assets } from '../core/assets';
-import { outOfCoinsPopup } from '../core/layout';
 import { log } from '../core/log';
 import { formatCoins } from '../core/money';
-import { createPanel, LAYER } from './Panel';
+import { createModal } from './Modal';
+import { LAYER } from './Panel';
 
 /** Under the connection overlay and the step 47 popup, over the profile panel. */
 const Z_INDEX = LAYER.outOfCoins; // step 47: 999 → 998, under the new popup layer (Panel.ts)
@@ -43,65 +43,52 @@ const Z_INDEX = LAYER.outOfCoins; // step 47: 999 → 998, under the new popup l
 /** The copy, in one place, so the doc and the tests can quote it. */
 export const OUT_OF_COINS_COPY = {
   message: (balance: string, bet: string) => `OUT OF COINS · BALANCE ${balance} · BET ${bet}`,
-  shop: 'SHOP · COMING SOON',
-  lobby: 'BACK TO LOBBY',
+  // STEP 52 (debt 84, the art half): on the kit — the title, then the same balance
+  // and bet, then OK. The SHOP and BACK TO LOBBY boxes are gone: the brief's popup
+  // has one small primary OK, and the shop stays LATER (step 29's ruling: coins
+  // will come from purchases, not built). The way back to the lobby is the top
+  // bar's home button, as on every game screen.
+  title: 'OUT OF COINS',
+  line: (balance: string, bet: string) => `BALANCE ${balance} · BET ${bet}`,
+  ok: 'OK',
 } as const;
 
 export interface OutOfCoinsPopup {
-  /** Put it up, with the two server numbers that decided it. */
   show(balance: number, bet: number): void;
-  /** Take it down if it is up (the game screen's teardown calls this). */
   hide(): void;
-  /** What is on screen — the tests print it. */
-  read(): { readonly shown: boolean; readonly message: string; readonly shop: string; readonly lobby: string; readonly shopPresses: number };
+  read(): { readonly shown: boolean; readonly message: string; readonly title: string; readonly line: string; readonly button: string };
   destroy(): void;
 }
 
-/**
- * @param backToLobby what BACK TO LOBBY does. `main.ts` hands in the router's
- *   navigation, so neither this file nor the game screen can name a route.
- */
-export function createOutOfCoinsPopup(mount: HTMLElement, assets: Assets, backToLobby: () => void): OutOfCoinsPopup {
-  // THE SCRIM BLOCKS: no press reaches the spin button underneath while it is up.
-  const panel = createPanel(mount, assets, { name: 'out-of-coins', zIndex: Z_INDEX, textInset: outOfCoinsPopup.textInset });
-  const message = panel.box('div', outOfCoinsPopup.message, '');
-  const shop = panel.box('button', outOfCoinsPopup.shop, OUT_OF_COINS_COPY.shop);
-  const lobby = panel.box('button', outOfCoinsPopup.lobby, OUT_OF_COINS_COPY.lobby);
-
-  let shopPresses = 0;
+export function createOutOfCoinsPopup(mount: HTMLElement, assets: Assets): OutOfCoinsPopup {
+  const popup = createModal(mount, assets, { name: 'out-of-coins', zIndex: Z_INDEX });
+  let message = '';
 
   const hide = (): void => {
-    panel.hide();
+    popup.hide();
   };
-
-  shop.el.addEventListener('click', () => {
-    shopPresses += 1;
-    // INERT, ON PURPOSE (owner's ruling): drawn and logging, like the `i`
-    // button was before its screen existed.
-    log.warn(`[roc] SHOP pressed (${String(shopPresses)}) — there is no shop yet; coins will come from purchases (step 29's ruling, built later).`);
-  });
-  lobby.el.addEventListener('click', () => {
-    hide();
-    backToLobby();
-  });
 
   return {
     show(balance: number, bet: number): void {
-      panel.write(message, OUT_OF_COINS_COPY.message(formatCoins(balance), formatCoins(bet)));
-      panel.show();
+      const b = formatCoins(balance);
+      const c = formatCoins(bet);
+      message = OUT_OF_COINS_COPY.message(b, c);
+      if (import.meta.env.DEV) log.input(() => `[roc] ${message}`);
+      popup.show({
+        title: OUT_OF_COINS_COPY.title,
+        icon: 'ui.icon.coins.empty',
+        message: '',
+        lines: [OUT_OF_COINS_COPY.line(b, c)],
+        actions: [{ art: 'ui.button.small.primary', label: OUT_OF_COINS_COPY.ok, press: hide }],
+      });
     },
     hide,
     read() {
-      return {
-        shown: panel.shown,
-        message: message.text.textContent ?? '',
-        shop: shop.text.textContent ?? '',
-        lobby: lobby.text.textContent ?? '',
-        shopPresses,
-      };
+      const r = popup.read();
+      return { shown: r.shown, message, title: r.title, line: r.lines[0] ?? '', button: r.buttons[0]?.label ?? '' };
     },
     destroy(): void {
-      panel.destroy();
+      popup.destroy();
     },
   };
 }

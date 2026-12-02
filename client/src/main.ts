@@ -85,6 +85,8 @@ import type { SessionOpenResponse } from '@rfs/contracts';
 import { CLOSE_ACCOUNT_DELETED } from '@rfs/contracts';
 import { onAccountDeleted, reportAccountDeleted, accountDeletedReports } from './core/net/accountDeleted';
 import { createAccountDeletedNotice } from './ui/AccountDeletedNotice';
+import { createLevelUpPopup } from './ui/LevelUpPopup';
+import type { LevelUpPopup } from './ui/LevelUpPopup';
 import { watchCovers } from './ui/cover';
 import type { AccountDeletedNotice } from './ui/AccountDeletedNotice';
 import { alwaysReady, createConnection, detachedConnectionMachine } from './core/net/connection';
@@ -346,6 +348,8 @@ if (import.meta.env.DEV) {
     deleteAccount: () => deleteAccount.read(),
     // STEP 49: the other-tab notice, and how often the fact was heard.
     accountDeleted: () => ({ ...accountDeletedNotice.read(), reports: accountDeletedReports() }),
+    // STEP 52: the level-up popup, and what it is waiting to show.
+    levelUp: () => levelUp.read(),
     kitButtons: () => ({ ...profile.buttons(), popup: deleteAccount.buttons() }),
   };
 }
@@ -455,6 +459,10 @@ const resolve: ResolveScreen = (path, navigate) => {
     (allowed) => {
       model.screenAllowsProfile = allowed;
     },
+    // STEP 52 (debt 92): a round's level-up, to the popup that waits for its moment.
+    (up) => {
+      levelUp.queue(up);
+    },
   );
 };
 
@@ -489,9 +497,17 @@ const overlay: ConnectionOverlay | null = socket === null ? null : createConnect
 // session no longer refills the bankroll. Built once, both columns, under the
 // connection overlay. BACK TO LOBBY is the router's, so the game screen still
 // cannot name a route (it is not handed `navigate`, step 06's decision).
-const outOfCoins: OutOfCoinsPopup = createOutOfCoinsPopup(mount, assets, () => {
-  router.navigate(LOBBY_PATH);
+// STEP 52: on the kit, with one OK (no BACK TO LOBBY box: the home button is the way back).
+const outOfCoins: OutOfCoinsPopup = createOutOfCoinsPopup(mount, assets);
+
+// STEP 52 (debt 92): LEVEL UP — shown at the next moment a popup may open, which
+// is the profile ring's own fact (`model.profileEnabled`: the connection READY,
+// the screen at rest, autoplay off), re-read on every change of the bar's model.
+const levelUp: LevelUpPopup = createLevelUpPopup(mount, assets);
+model.subscribe(() => {
+  levelUp.release(model.profileEnabled);
 });
+levelUp.release(model.profileEnabled);
 
 // STEP 31: THE PROFILE PANEL — the owner's pop-up with the level, a name and the
 // avatar, and room left for more. Built once, page lifetime, both columns, under
@@ -620,6 +636,7 @@ declare global {
       readonly profileNodes: () => number;
       readonly deleteAccount: () => ReturnType<DeleteAccountPopup['read']>;
       readonly accountDeleted: () => ReturnType<AccountDeletedNotice['read']> & { readonly reports: number };
+      readonly levelUp: () => ReturnType<LevelUpPopup['read']>;
       readonly kitButtons: () => { readonly close: KitButton; readonly deleteAccount: KitButton; readonly popup: readonly KitButton[] };
     };
   }

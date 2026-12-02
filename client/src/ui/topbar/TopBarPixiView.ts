@@ -110,14 +110,20 @@ const BALANCE_SIZE = 20;
  * and are named here rather than in `timing` because `timing` holds durations.
  */
 const POP_PEAK_SCALE = 1.06;
-const GLOW_TINT = 0xffd24a;
 const REST_TINT = 0xffffff;
 
-/** One channel-wise blend of two 0xRRGGBB colours, `k` in 0..1. No allocation. */
-function mixTint(from: number, to: number, k: number): number {
-  const ch = (shift: number): number =>
-    Math.round(((from >> shift) & 0xff) + ((((to >> shift) & 0xff) - ((from >> shift) & 0xff)) * k));
-  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+/**
+ * STEP 52 (debt 40): THE CREDIT IS NOW THE ART. `topbar.balance.glow` (kit 2,
+ * 290 x 92, centred on the pill, its centre transparent) fades IN and OUT once
+ * over the credit's flash (`timing.flash.credit`), on the same sine hump. WHAT
+ * WAS REMOVED: `GLOW_TINT` (0xffd24a), the `mixTint` blend, and the line in
+ * `advance` that tinted the PILL toward gold — the pill is no longer tinted at
+ * all; `REST_TINT` stays only to reset it. The debit's pop is unchanged. With
+ * `prefers-reduced-motion: reduce`, the glow is shown STILL, at full strength,
+ * for `timing.creditGlowStill`, then hidden — no fade.
+ */
+function reducedMotion(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 /**
@@ -152,6 +158,8 @@ export interface TopBarPixiView extends TopBarView {
     flash: { kind: 'credit' | 'debit'; elapsedMs: number; durationMs: number } | null;
     pillScale: number;
     pillTint: number;
+    /** Step 52: the credit glow's alpha now (0 at rest). */
+    glowAlpha: number;
     text: string;
     fontSize: number;
     width: number;
@@ -236,6 +244,10 @@ export async function createTopBarPixiView(
   // The pill is kept as a handle as of step 21: the flashes modulate it.
   const pill = await pixiSprite(assets, 'topbar.balancePill', topBar.balancePill);
   root.addChild(pill);
+  // STEP 52 (debt 40): the credit glow, over the pill (its centre is clear), at rest invisible.
+  const glow = await pixiSprite(assets, 'topbar.balance.glow', topBar.balanceGlow);
+  glow.alpha = 0;
+  root.addChild(glow);
   root.addChild(await pixiSprite(assets, 'topbar.coin', topBar.coin));
   const balanceText = label(bold, topBar.balanceText, BALANCE_SIZE, INK_BALANCE);
   balanceText.label = 'topbar.balanceText';
@@ -343,11 +355,12 @@ export async function createTopBarPixiView(
   let lastPredicted = false;
 
   /** The flash in progress, or null. ONE slot: a new flash REPLACES it. */
-  let flash: { kind: 'credit' | 'debit'; elapsed: number; duration: number } | null = null;
+  let flash: { kind: 'credit' | 'debit'; elapsed: number; duration: number; still?: boolean } | null = null;
 
   const restPill = (): void => {
     pill.scale.set(1, 1);
     pill.tint = REST_TINT;
+    glow.alpha = 0; // step 52
   };
 
   /**
@@ -359,7 +372,9 @@ export async function createTopBarPixiView(
    */
   const startFlash = (kind: 'credit' | 'debit'): void => {
     restPill();
-    flash = { kind, elapsed: 0, duration: timing.flash[kind] };
+    // STEP 52: a credit under reduced motion holds the glow still for its own time.
+    const still = kind === 'credit' && reducedMotion();
+    flash = { kind, elapsed: 0, duration: still ? timing.creditGlowStill : timing.flash[kind], still };
   };
 
   return {
@@ -474,7 +489,7 @@ export async function createTopBarPixiView(
       // One smooth hump, 0 → 1 → 0 across the flash.
       const k = Math.sin((Math.PI * flash.elapsed) / flash.duration);
       if (flash.kind === 'debit') pill.scale.set(1 + (POP_PEAK_SCALE - 1) * k);
-      else pill.tint = mixTint(REST_TINT, GLOW_TINT, k);
+      else glow.alpha = flash.still === true ? 1 : k; // step 52: the glow art, not a tint
     },
 
     level() {
@@ -497,6 +512,7 @@ export async function createTopBarPixiView(
         flash: flash === null ? null : { kind: flash.kind, elapsedMs: flash.elapsed, durationMs: flash.duration },
         pillScale: pill.scale.x,
         pillTint: pill.tint,
+        glowAlpha: glow.alpha, // step 52
         text: balanceText.text,
         fontSize: balanceText.style.fontSize,
         width: balanceText.width,

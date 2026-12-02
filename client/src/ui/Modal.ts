@@ -45,7 +45,18 @@ export interface ModalView {
   readonly title: string;
   /** An icon id (`ui.icon.warning`, `ui.icon.success`) or none. */
   readonly icon: string | null;
+  /** One line of message — or, STEP 52, `lines` instead. */
   readonly message: string;
+  /** STEP 52: up to TWO lines in the message's place (the connection overlay, out of coins). */
+  readonly lines?: readonly string[];
+  /**
+   * STEP 52: a LARGE value under the icon (level up's new level), in Orbitron.
+   * With it, `lines` move to the level-up rows (`modal.levelUp`).
+   */
+  readonly big?: string;
+  /** STEP 52: draw `ui.levelup.burst` behind the plate, above the cover (level up). */
+  readonly burst?: boolean;
+  /** One wide or small button (by its art), or a small pair. */
   readonly actions: readonly [ModalAction] | readonly [ModalAction, ModalAction];
   /**
    * STEP 48: a DANGER popup's title glows red-magenta (#FF2E6A), any other's
@@ -69,6 +80,9 @@ export interface Modal {
     readonly title: string;
     readonly icon: string | null;
     readonly message: string;
+    readonly lines: readonly string[];
+    readonly big: string;
+    readonly burst: boolean;
     readonly buttons: readonly { readonly label: string; readonly art: string; readonly state: string }[];
   };
   nodeCount(): number;
@@ -86,11 +100,31 @@ export function modalRegions(): ReservedRegion[] {
     { label: 'popup NO (left)', rect: at(modal.left), artId: 'ui.button.small.secondary' },
     { label: 'popup YES (right)', rect: at(modal.right), artId: 'ui.button.small.danger' },
     { label: 'popup one button', rect: at(modal.single), artId: 'ui.button.wide.primary' },
+    // STEP 52: the small single OK, and the level-up burst (on the stage, behind the plate).
+    { label: 'popup one SMALL button', rect: at(modal.singleSmall), artId: 'ui.button.small.primary' },
+    { label: 'level-up burst', rect: modal.burst, artId: 'ui.levelup.burst' },
   ];
 }
 
 export function createModal(mount: HTMLElement, assets: Assets, options: { readonly name: string; readonly zIndex: number }): Modal {
   const root = createCover(mount, options.name, options.zIndex); // step 50: the shared cover
+
+  // STEP 52: the level-up burst — a child of the cover, BEFORE the plate, so it
+  // is drawn above the darkening (not dimmed) and behind the plate (its rays
+  // around it). Hidden unless a view asks for it.
+  const burst = document.createElement('div');
+  applyBackground(burst, assets, 'ui.levelup.burst');
+  Object.assign(burst.style, {
+    position: 'absolute',
+    left: `${String(modal.burst.x)}px`,
+    top: `${String(modal.burst.y)}px`,
+    width: `${String(modal.burst.width)}px`,
+    height: `${String(modal.burst.height)}px`,
+    display: 'none',
+    pointerEvents: 'none',
+  } satisfies Partial<CSSStyleDeclaration>);
+  burst.dataset.part = 'burst';
+  root.append(burst);
 
   const plate = document.createElement('div');
   applyBackground(plate, assets, 'modal.plate');
@@ -112,6 +146,10 @@ export function createModal(mount: HTMLElement, assets: Assets, options: { reado
   } satisfies Partial<CSSStyleDeclaration>);
   plate.append(icon);
   const message = createLine(plate, modal.message, modal.type.message, 'center', '', TEXT.message);
+  // STEP 52: the two-line rows, and level up's big value and its two rows.
+  const lines = modal.lines.map((r) => createLine(plate, r, modal.type.line, 'center', '', TEXT.message));
+  const big = createLine(plate, modal.levelUp.big, modal.type.big, 'center', '', TEXT.button);
+  const upLines = [modal.levelUp.line1, modal.levelUp.line2].map((r) => createLine(plate, r, modal.type.line, 'center', '', TEXT.message));
 
   installPanelOutlines(root, modalRegions(), [assets], 'popup');
 
@@ -132,7 +170,18 @@ export function createModal(mount: HTMLElement, assets: Assets, options: { reado
     show(view: ModalView): void {
       title.restyle(view.danger === true ? TEXT.dangerTitle : TEXT.title);
       title.write(view.title);
-      message.write(view.message);
+      // STEP 52: one message, OR two lines, OR (level up) a big value and its lines.
+      const rows = view.lines ?? [];
+      const levelUp = view.big !== undefined;
+      message.write(rows.length === 0 && !levelUp ? view.message : '');
+      lines.forEach((line, i) => {
+        line.write(!levelUp ? (rows[i] ?? '') : '');
+      });
+      big.write(view.big ?? '');
+      upLines.forEach((line, i) => {
+        line.write(levelUp ? (rows[i] ?? '') : '');
+      });
+      burst.style.display = view.burst === true ? 'block' : 'none';
       iconId = view.icon;
       if (view.icon === null) {
         icon.style.display = 'none';
@@ -141,9 +190,10 @@ export function createModal(mount: HTMLElement, assets: Assets, options: { reado
         icon.style.display = 'block';
       }
       for (const button of shown) button.destroy();
+      // One button sits WIDE or SMALL by its art (step 52: a small primary OK).
       shown =
         view.actions.length === 1
-          ? [place(view.actions[0], modal.single)]
+          ? [place(view.actions[0], view.actions[0].art.includes('.small.') ? modal.singleSmall : modal.single)]
           : [place(view.actions[0], modal.left), place(view.actions[1], modal.right)];
       root.style.display = 'block';
     },
@@ -166,6 +216,9 @@ export function createModal(mount: HTMLElement, assets: Assets, options: { reado
         title: title.text,
         icon: iconId,
         message: message.text,
+        lines: [...lines, ...upLines].map((l) => l.text).filter((t) => t !== ''),
+        big: big.text,
+        burst: burst.style.display !== 'none',
         buttons: shown.map((b) => ({ label: b.text, art: b.art, state: b.state })),
       };
     },

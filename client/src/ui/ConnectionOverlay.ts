@@ -38,11 +38,11 @@
 // the third copy, so the builder moved into one component and all three use it.
 // What stays here is what is THIS overlay's: the copy, the modes, and the button.
 import type { Assets } from '../core/assets';
-import { connectionOverlay } from '../core/layout';
 import { formatCoins } from '../core/money';
 import type { ConnectionGate } from '../core/net/connection';
 import type { ConnState } from '../core/net/connectionTransitions';
-import { createPanel, LAYER } from './Panel';
+import { createModal } from './Modal';
+import { LAYER } from './Panel';
 
 /** Above the lobby DOM, the game canvas, and (step 31) the other panels; (step 47) the popup too. */
 const Z_INDEX = LAYER.connection; // step 47: the order lives in Panel.ts
@@ -125,18 +125,37 @@ export interface ConnectionOverlay {
   destroy(): void;
 }
 
+/**
+ * STEP 52 (debt 67): what each state LOOKS like on the kit — the title (the part of
+ * the copy's message before " · "), its icon, the lines (the rest of the message,
+ * then the copy's action, word for word as step 26 wrote them) and the one wide
+ * primary button. The copy itself (`OVERLAY_COPY`) is unchanged, and so is
+ * `read()`: tests and the console still see the same message and action.
+ */
+const BUTTON = { reconnect: 'RECONNECT', continue: 'CONTINUE' } as const;
+
+function viewOf(mode: OverlayMode, copy: { message: string; action: string }): { title: string; icon: string; lines: string[]; button: string } {
+  const [title, ...rest] = copy.message.split(' · ');
+  const lines = [rest.join(' · '), copy.action].filter((l) => l !== '');
+  const notice = mode === 'notice';
+  const failed = copy.message.startsWith('SESSION ENDED');
+  return {
+    title: title ?? copy.message,
+    icon: !notice ? 'ui.icon.disconnected' : failed ? 'ui.icon.warning' : 'ui.icon.success',
+    lines,
+    button: notice ? BUTTON.continue : BUTTON.reconnect,
+  };
+}
+
 export function createConnectionOverlay(mount: HTMLElement, assets: Assets, gate: ConnectionGate): ConnectionOverlay {
-  // THE SCRIM BLOCKS: every pointer event on the stage lands on the panel, not
-  // on the spin button, the stepper or a lobby tile underneath (§7.6(a)'s first
-  // line of defence; the machine's ignored INPUT is the second).
-  const panel = createPanel(mount, assets, { name: 'connection', zIndex: Z_INDEX, textInset: connectionOverlay.textInset });
-  const message = panel.box('div', connectionOverlay.message);
-  const action = panel.box('button', connectionOverlay.action);
+  // STEP 52 (debt 67): on the kit — `modal.plate` on the shared dark cover, the
+  // disconnected icon, live text, a wide primary RECONNECT. Same states, same copy.
+  const popup = createModal(mount, assets, { name: 'connection', zIndex: Z_INDEX });
 
   let mode: OverlayMode = 'hidden';
   let everReady = gate.state === 'READY';
   let notice: { message: string; action: string } | null = null;
-  /** Step 27: the resume waiting for this notice's tap, if one is. */
+  let shownCopy: { message: string; action: string } = { message: '', action: '' };
   let waiting: ((tapped: boolean) => void) | null = null;
   const settle = (tapped: boolean): void => {
     const resolve = waiting;
@@ -144,21 +163,28 @@ export function createConnectionOverlay(mount: HTMLElement, assets: Assets, gate
     resolve?.(tapped);
   };
 
-  const write = panel.write;
+  // What the button does, by mode — step 26's tap on the action box, unchanged.
+  const press = (): void => {
+    if (mode === 'lost' || mode === 'expired') {
+      gate.reconnect();
+      return;
+    }
+    if (mode === 'notice') {
+      notice = null;
+      gate.input('continue');
+      render(gate.state);
+      settle(true);
+    }
+  };
 
   const render = (state: ConnState): void => {
     if (state === 'READY') everReady = true;
-    // A drop under a waiting resume: that notice no longer stands (its balance
-    // was a session that is now being released too). The resume asks again on
-    // the next connection and announces again.
     if (state !== 'READY') settle(false);
     let copy: { message: string; action: string } | null = null;
     if (notice !== null && state === 'READY') {
       mode = 'notice';
       copy = notice;
     } else if (state === 'LOST') {
-      // Including a page that never connected at all (the platform was down at
-      // load): it is still a lost connection, and RECONNECT still works.
       mode = 'lost';
       copy = OVERLAY_COPY.lost;
     } else if (state === 'EXPIRED') {
@@ -171,30 +197,21 @@ export function createConnectionOverlay(mount: HTMLElement, assets: Assets, gate
       mode = 'hidden';
     }
     if (copy === null) {
-      panel.hide();
+      popup.hide();
       return;
     }
-    panel.show();
-    write(message, copy.message);
-    write(action, copy.action);
-    (action.el as HTMLButtonElement).disabled = mode === 'connecting';
-    action.el.style.opacity = mode === 'connecting' ? '0.55' : '1';
+    shownCopy = copy;
+    const view = viewOf(mode, copy);
+    popup.show({
+      title: view.title,
+      icon: view.icon,
+      message: '',
+      lines: view.lines,
+      actions: [{ art: 'ui.button.wide.primary', label: view.button, press }],
+    });
+    // CONNECTING: the button shows the kit's DISABLED state (step 26 dimmed the box).
+    popup.disableAll(mode === 'connecting');
   };
-
-  action.el.addEventListener('click', () => {
-    if (mode === 'lost' || mode === 'expired') {
-      gate.reconnect();
-      return;
-    }
-    if (mode === 'notice') {
-      notice = null;
-      // Tapping on is a genuine gesture in a READY session: it feeds the idle timer.
-      gate.input('continue');
-      render(gate.state);
-      // AFTER the scrim is down, so the resumed round starts in front of the player.
-      settle(true);
-    }
-  });
 
   const unsubscribe = gate.onChange((to) => {
     render(to);
@@ -224,13 +241,14 @@ export function createConnectionOverlay(mount: HTMLElement, assets: Assets, gate
       render(gate.state);
     },
     read() {
-      return { mode, message: message.text.textContent ?? '', action: action.text.textContent ?? '', blocking: panel.shown };
+      // As step 26's boxes did: the last text written, shown or not.
+      return { mode, message: shownCopy.message, action: shownCopy.action, blocking: popup.shown };
     },
-    nodeCount: () => panel.nodeCount(),
+    nodeCount: () => popup.nodeCount(),
     destroy(): void {
       settle(false);
       unsubscribe();
-      panel.destroy();
+      popup.destroy();
     },
   };
 }

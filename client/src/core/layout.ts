@@ -70,6 +70,12 @@ export const topBar = {
   avatar: { x: 104, y: 33 },
 
   balancePill: { x: 261, y: 33 },
+  /**
+   * STEP 52 (debt 40): `topbar.balance.glow`'s TOP-LEFT, so its 290 x 92 is centred
+   * on the 250 x 52 pill above: (261 − 145, 33 − 46). Its centre is transparent; the
+   * pill and its number show through.
+   */
+  balanceGlow: { x: 261 - 290 / 2, y: 33 - 92 / 2 },
   coin: { x: 160, y: 33 },
   // Centred at 301 because that is where the mock puts it: the pill spans
   // 136–386 and the coin sits at its left, so the number is not centred in the
@@ -961,53 +967,9 @@ export const game = {
   guarded: { bottomBarHeight: GAME_BOTTOM_BAR_HEIGHT },
 } as const;
 
-/**
- * THE CONNECTION OVERLAY — §7.3's blocking overlay (step 26), site-wide: it
- * covers the lobby and the game alike, so it is positioned on the STAGE, not
- * inside either screen's layout.
- *
- * TWO `bar.winBox` BOXES, BECAUSE THERE IS NO OVERLAY ART (step 26 report (c)):
- * no panel and no blank button exist in either manifest, and `lobby.playButton`
- * has "PLAY" baked in. The win box is the one fixed-size box that takes a line
- * of live text. The upper one says what happened; the lower one IS the button,
- * and its copy says so. Both at the asset's own [0.5, 0.5] anchor, like every
- * position in this file:
- *
- *   x = 1180 / 2                     = 590  (centred on the stage)
- *   message y = 800 / 2 − (50 + 20) / 2 = 365
- *   action  y = 800 / 2 + (50 + 20) / 2 = 435   (a 20 px gap between two 50 px boxes)
- *
- * The 50 is the box's height, used only to centre the PAIR on the stage — it is
- * not a size anything is drawn at (the manifest's 320 × 50 is). If the art
- * changes height, the gap changes and nothing breaks.
- */
-export const connectionOverlay = {
-  message: { x: stage.width / 2, y: stage.height / 2 - 35 },
-  action: { x: stage.width / 2, y: stage.height / 2 + 35 },
-  /** The win box's own text inset (`game.winBoxTextInset`), for the same art, borrowed. */
-  textInset: 20,
-} as const;
-
-/**
- * THE OUT-OF-COINS POP-UP (step 29, owner's ruling on Q5) — shown when a spin
- * is pressed with a bet larger than the player's balance. Same constraint as
- * the connection overlay above: no panel and no button art exist, so it is
- * THREE `bar.winBox` boxes over a scrim — what happened, the shop (inert until
- * a shop exists), and the way back to the lobby. Positioned on the STAGE, like
- * the overlay, because it is a DOM layer over the game's canvas.
- *
- *   x = 1180 / 2                       = 590
- *   message y = 800 / 2 − (50 + 20)    = 330
- *   shop    y = 800 / 2                = 400
- *   lobby   y = 800 / 2 + (50 + 20)    = 470   (20 px gaps between three 50 px boxes)
- */
-export const outOfCoinsPopup = {
-  message: { x: stage.width / 2, y: stage.height / 2 - 70 },
-  shop: { x: stage.width / 2, y: stage.height / 2 },
-  lobby: { x: stage.width / 2, y: stage.height / 2 + 70 },
-  /** The win box's own text inset, borrowed, as the overlay borrows it. */
-  textInset: 20,
-} as const;
+// STEP 52: `connectionOverlay` and `outOfCoinsPopup` (their win-box positions since
+// steps 26 and 29) were removed here: both overlays are built on the kit now and
+// take every position from `modal` below.
 
 /**
  * THE PROFILE PANEL — step 31's pop-up, REDESIGNED AT STEP 47 to the owner's
@@ -1136,9 +1098,33 @@ export const modal = {
   left: { x: 60, y: 300, width: 200, height: 64 },
   right: { x: 300, y: 300, width: 200, height: 64 },
   single: { x: 120, y: 300, width: 320, height: 64 },
+  /** STEP 52: one SMALL button, centred: (560 − 200) / 2 = 180 (out of coins' and level up's OK). */
+  singleSmall: { x: 180, y: 300, width: 200, height: 64 },
+  /**
+   * STEP 52: TWO lines in the message's place, for a popup that says two things
+   * (the connection overlay's state and its instruction; the balance and the bet).
+   */
+  lines: [
+    { x: 40, y: 196, width: 480, height: 32 },
+    { x: 40, y: 228, width: 480, height: 32 },
+  ],
+  /**
+   * STEP 52 — LEVEL UP (the kit's mock): the icon where every popup has it, the
+   * new level LARGE under it, then the line and, when a bet opens, a second line.
+   */
+  levelUp: {
+    big: { x: 40, y: 180, width: 480, height: 54 },
+    line1: { x: 40, y: 236, width: 480, height: 30 },
+    line2: { x: 40, y: 266, width: 480, height: 28 },
+  },
+  /**
+   * STEP 52: `ui.levelup.burst` (880 x 630), on the STAGE, centred on the plate's
+   * centre (590, 400): above the dark cover, behind the plate, its rays around it.
+   */
+  burst: { x: (stage.width - 880) / 2, y: (stage.height - 630) / 2, width: 880, height: 630 },
   /** A button's label room: the button less this inset each side. */
   buttonInset: 16,
-  type: { title: 28, message: 22, button: 22 },
+  type: { title: 28, message: 22, button: 22, line: 19, big: 50 },
 } as const;
 
 /**
@@ -1193,6 +1179,9 @@ export function profileGroups(): readonly { readonly name: string; readonly box:
       rects: [['title', modal.title], ['icon', modal.icon], ['message', modal.message], ['left', modal.left], ['right', modal.right]],
     },
     { name: 'popup (one button)', box: atZero(modal.plate), rects: [['message', modal.message], ['single', modal.single]] },
+    // STEP 52: the two-line and level-up shapes, and the small single button.
+    { name: 'popup (two lines)', box: atZero(modal.plate), rects: [['icon', modal.icon], ['line 1', modal.lines[0]], ['line 2', modal.lines[1]], ['singleSmall', modal.singleSmall]] },
+    { name: 'popup (level up)', box: atZero(modal.plate), rects: [['title', modal.title], ['icon', modal.icon], ['big', modal.levelUp.big], ['line 1', modal.levelUp.line1], ['line 2', modal.levelUp.line2], ['singleSmall', modal.singleSmall]] },
   ];
 }
 for (const group of profileGroups()) rectsClose(group.box, group.rects);
