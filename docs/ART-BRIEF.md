@@ -181,6 +181,10 @@ state's placeholder.
    so nothing shifts when the pointer moves onto it. Only colour, rim and lighting change.
 4. **No slot imagery.** No reels, symbols, fruit, coins-as-symbols or game logos: this is the
    platform's, and it opens over every game.
+5. **Every popup sits on the shared dark cover; art never bakes a background behind a popup**
+   (step 50). The game draws a near-black cover (`rgba(0, 0, 0, 0.80)`, `client/src/ui/cover.ts`)
+   behind every popup itself; a plate's transparent margin must stay transparent, so the cover —
+   not the art — is what darkens the screen.
 
 **Why the large plates are loose files and the rest a second atlas** (`kit`, beside `shell`):
 `docs/decisions.md`, step 47.

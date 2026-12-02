@@ -85,6 +85,7 @@ import type { SessionOpenResponse } from '@rfs/contracts';
 import { CLOSE_ACCOUNT_DELETED } from '@rfs/contracts';
 import { onAccountDeleted, reportAccountDeleted, accountDeletedReports } from './core/net/accountDeleted';
 import { createAccountDeletedNotice } from './ui/AccountDeletedNotice';
+import { watchCovers } from './ui/cover';
 import type { AccountDeletedNotice } from './ui/AccountDeletedNotice';
 import { alwaysReady, createConnection, detachedConnectionMachine } from './core/net/connection';
 import type { ConnectionGate } from './core/net/connection';
@@ -147,6 +148,11 @@ assertLayoutAnchors(assets);
 // the page and is created exactly once, so it is not the kind of listener step
 // 06 was graded on. Ten laps of lobby -> game -> lobby add none.
 installStageFit(mount);
+
+// STEP 50: DEV ONLY — the standing rule's runtime half. Any element that covers
+// the stage at a popup layer without the shared dark cover is reported the
+// moment it appears (`ui/cover.ts`; the lint half is `pnpm covers`).
+if (import.meta.env.DEV) watchCovers(mount);
 
 // ---------------------------------------------------------------------------
 // The top bar. It is built BEFORE the router and outlives every screen, because

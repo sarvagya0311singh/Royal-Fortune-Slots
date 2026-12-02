@@ -28,6 +28,7 @@
 import type { Assets } from '../core/assets';
 import type { Point, Rect } from '../core/layout';
 import { fitText } from '../core/money';
+import { createCover } from './cover';
 import { applySprite } from './domAssets';
 
 /**
@@ -47,8 +48,8 @@ import { applySprite } from './domAssets';
  */
 export const LAYER = { accountDeleted: 1001, connection: 1000, popup: 999, outOfCoins: 998, profile: 997 } as const;
 
-/** The scrim: the same colour all three layers used, now named once. */
-const SCRIM = 'rgba(8, 6, 20, 0.66)';
+// STEP 50: the scrim colour that lived here (`rgba(8, 6, 20, 0.66)`, also copied
+// into `Modal.ts`) is now `COVER` in `cover.ts`, defined once for every overlay.
 const FONT_STACK = "Poppins, system-ui, -apple-system, 'Segoe UI', sans-serif";
 const WEIGHT = 700;
 /** The size a box's text starts at; `fitText` only ever shrinks it (§1.5: nothing stretches). */
@@ -227,21 +228,8 @@ export function createPanel(mount: HTMLElement, assets: Assets, options: PanelOp
   const frame = assets.frameFor(BOX_ID);
   const textRoom = frame.width - 2 * options.textInset;
 
-  const root = document.createElement('div');
-  root.dataset.overlay = options.name;
-  Object.assign(root.style, {
-    position: 'absolute',
-    left: '0',
-    top: '0',
-    width: '100%',
-    height: '100%',
-    background: SCRIM,
-    zIndex: String(options.zIndex),
-    display: 'none',
-    // THE SCRIM BLOCKS: no press reaches anything underneath while it is up.
-    pointerEvents: 'auto',
-  } satisfies Partial<CSSStyleDeclaration>);
-  mount.append(root);
+  // STEP 50: the root IS the shared dark cover (`cover.ts`), defined once.
+  const root = createCover(mount, options.name, options.zIndex);
 
   const fitSize = (copy: string): number => fitText(copy, textRoom, FULL_SIZE, measure);
   const write = (box: Pick<PanelBox, 'text'>, copy: string): void => {

@@ -380,6 +380,11 @@ The deployment rulings of 2026-11-22 (`docs/decisions.md`), made real and measur
   request wakes it.
 - **Every Railway setting lives in the dashboard, not in git** (debt 121); `docs/steps/40-railway.md`
   lists each one and is updated with every change.
+- **RUNBOOK (step 50): when a release changes the contract, deploy the PLATFORM before the
+  client.** A newer platform serves an older client (every addition is a new field the old client
+  ignores); a newer client against an older platform meets missing fields. If the order is ever not
+  kept, the client shows "—" and logs one warning ("the platform is older than this client") rather
+  than the word "undefined" (`core/serverText.ts`).
 
 ---
 
@@ -579,6 +584,19 @@ thing that actually knows how to load a game reports that it cannot (§6.2). Val
 open — refusing a perfectly good URL because a catalog fetch was slow — is worse than none.
 
 ---
+
+### 6.5a Popups — one shared dark cover (step 50)
+
+**THE STANDING RULE: every popup sits on the shared dark cover; art never bakes a background
+behind a popup.** The cover is `COVER` in `client/src/ui/cover.ts` — near-black, `rgba(0, 0, 0,
+0.80)` — defined once, and `createCover` is the only maker of an overlay root: full stage, that
+colour, blocking every press underneath and closing nothing. A popup over another overlay draws its
+OWN cover, so the layer behind darkens again. The layer order is `Panel.ts`'s `LAYER` table (the
+account-deleted notice 1001 over the connection overlay 1000 over every popup). Enforced twice:
+`pnpm lint` runs `pnpm covers` (only `cover.ts` may give an element `data-overlay`), and in DEV
+`watchCovers` reports any element that covers the stage at a popup layer without the cover.
+`FsmOverlay` (§10.6's DEV readout) is not a popup: it sits in a corner, takes no presses and must
+not darken the game it describes, so it does not use the cover.
 
 ### 6.6 The slot model — the client holds no maths files
 
@@ -1855,6 +1873,7 @@ Begins only when the owner says part 1 is finished.
 | **47** | The profile redesign and DELETE ACCOUNT (placeholder art) | Platform UI, not slot UI: the profile panel and its popups belong to Royal Fortune Slots and open over the lobby and any game. A SHELL asset kit at exact sizes (`profile.*`, `ui.field`, `ui.button.*` in four states, `ui.icon.*`, `modal.plate`), generated placeholders, entering through `apply_overrides` like `replace/`; the panel redrawn on it (header, left card with ring and USERNAME / USER ID / LEVEL, right card holding the five reserved regions, DELETE ACCOUNT); a reusable `Button.ts` and `Modal.ts`. DELETE ACCOUNT is an eighth `LobbySource` question (`POST /player/delete`, `player.delete`): the platform RETIRES the player (migration 007: `status` and `deleted_at` tied by one CHECK; name, number, rounds and ledger stay; sessions released; the key becomes unknown), refused 409 while a round of theirs is unfinished. START A NEW GAME forgets the key and lands in the lobby as a new guest. | Placeholders at exactly the table's sizes in the shell pack, nothing under `games/`; a throwaway `replace/` file lands with no code change; `?debug=layout` passes; NO changes nothing; YES retires the account (the row deleted with `deleted_at` and the name kept; rounds and ledger still there by number); the old key gets a new guest; START A NEW GAME gives a new, higher number; refused during an unfinished round; a second tab becomes a new guest on reconnect; the CHECK refuses either half alone; 007 on an empty database and on one with data, in Compose from a fresh clone; the in-memory path matches |
 | **48** | The profile kit's final art | The owner's 36 kit PNGs (@2x, named by step 47's ids) enter through `replace/` with no change to the atlas or manifest layout; source and licence in `manifest.py`; the kit's README kept under `docs/art/`. Titles and button labels in Orbitron Bold, shipped subset and RENAMED "RFS Display" (its Reserved Font Name; the owner's ruling) with its own licence file, loaded by manifest id like Poppins; field labels and values in Poppins, stacked as the mocks show; text colours and glows are CSS. `fonts.py`'s glyph sheets lose their self-masked paste (debt 126). | A control run on an LF clone reproduces step 47's pack; with the art only the profile, ui and modal images change, zero resize warnings, atlas JSON byte-identical; every state's outline identical to its normal; screenshots beside the mocks over the lobby and the game, every button and field state, the popup and the deleted screen; `?debug=layout` passes; golden unchanged; Compose from a fresh clone serves the new art |
 | **49** | Fixes and loose ends from steps 41–48 | Debt 129: no whole player key or session id in any log line, error, response or frame but the session-open answer (`secrets.ts`). 128: a landing safety net above `landOn` (the guard still uncaught) puts the reels on the server's stops. 125: the load-failure screen says what happened and what to do. 131 / 133: every other tab is told "THIS ACCOUNT WAS DELETED" — the close code 4002 and a 401 with `reason: "account_deleted"` (a contract change). 132: ARCHITECTURE §7.1, §7.2, §9.4, §12.0. 99: `pnpm lint` runs `pnpm chars`. 123: kept open, with its reason. | A byte-search of every output and response finds no whole credential (and finds one when one is put back); a planted throw in `landOn` recovers on the server's stops (stuck with the net off); no raw text on the load-failure screen; the notice on three paths (same process, HTTP, another process); a planted NUL fails lint; golden unchanged; Compose from a fresh clone |
+| **50** | One dark cover behind every popup; never show "undefined" | One shared near-black cover (`ui/cover.ts`, `rgba(0, 0, 0, 0.80)`), defined once; `createCover` makes every overlay root, and a popup over an overlay draws its own; `pnpm covers` (in lint) and a DEV runtime audit enforce it. Server values in live text show "—" and warn once when missing (`core/serverText.ts`); deploy the platform before the client. | Every overlay at the new darkness over the lobby and the game; the delete popup over the profile; 0.70 / 0.80 / 0.88 for the owner; the cover blocks a real press; the check fails on a throwaway overlay and passes without it; a platform without `playerNumber` shows "—" |
 
 <a name="row34-note"></a>
 > **Row 34 was added by step 34** (2026-11-22), from the owner's brief, after the deployment rulings

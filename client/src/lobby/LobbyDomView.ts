@@ -39,6 +39,7 @@ import type { GameCatalogEntry } from '@rfs/contracts';
 import type { ReservedRegion } from '../core/layoutAudit';
 import { applyBackground, applySprite } from '../ui/domAssets';
 import { log } from '../core/log';
+import { textOrDash } from '../core/serverText';
 
 /**
  * A region the layout holds open, the element holding it, and the art that will
@@ -319,7 +320,7 @@ export class LobbyDomView {
 
     const label = document.createElement('div');
     label.className = 'lobby-tile-name';
-    label.textContent = game.name;
+    label.textContent = textOrDash(game.name, "a game's name (GameCatalogEntry.name)"); // step 50: never "undefined"
     el.appendChild(label);
 
     // Captured in a named const so `destroy` can remove the SAME function

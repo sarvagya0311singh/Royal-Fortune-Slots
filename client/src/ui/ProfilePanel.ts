@@ -33,6 +33,7 @@ import type { Assets } from '../core/assets';
 import { profilePanel } from '../core/layout';
 import type { Rect } from '../core/layout';
 import { log } from '../core/log';
+import { countOrDash, textOrDash } from '../core/serverText';
 import { createButton } from './Button';
 import type { KitButton } from './Button';
 import { installPanelOutlines } from './debugOutline';
@@ -270,8 +271,8 @@ export function createProfilePanel(
     rename(checked.name).then(
       (answer) => {
         if (mine !== saving) return; // a later edit owns the field now
-        name = answer.name; // THE SERVER's name, not the one typed
-        userId.value.write(String(answer.playerNumber));
+        name = textOrDash(answer.name, 'the stored name (PlayerNameResponse.name)'); // THE SERVER's name, not the one typed
+        userId.value.write(countOrDash(answer.playerNumber, 'the player number (PlayerNameResponse.playerNumber)'));
         putName(name);
         message.write(PROFILE_COPY.saved);
         if (fieldState === 'error') setField(document.activeElement === input ? 'focus' : 'normal');
@@ -311,10 +312,12 @@ export function createProfilePanel(
       panel.hide();
     },
     setPlayer(value: string, playerNumber: number): void {
-      name = value;
-      putName(value);
+      // STEP 50: "—", never "undefined", against a platform older than this
+      // client (no `name` before step 31, no `playerNumber` before step 46).
+      name = textOrDash(value, 'the player name (SessionOpenResponse.name)');
+      putName(name);
       // STEP 47 (debt 130): the number, as plain digits — a label, not a quantity.
-      userId.value.write(String(playerNumber));
+      userId.value.write(countOrDash(playerNumber, 'the player number (playerNumber)'));
     },
     buttons: () => ({ close: closeButton, deleteAccount: deleteButton }),
     read() {

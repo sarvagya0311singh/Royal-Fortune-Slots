@@ -205,10 +205,29 @@ export class TopBarModel {
    * would briefly show the NEW level with the OLD level's XP. The individual
    * setters above stay for the debug handle (`topBar.model.xp = 1900`).
    */
+  /** STEP 50: an invalid progress is warned about once per page. */
+  #progressWarned = false;
+
   get progress(): PlayerProgress {
     return { level: this.#level, xp: this.#xp, xpToNext: this.#xpToNext };
   }
   set progress(value: PlayerProgress) {
+    // STEP 50: a platform older than this client (no `progress` before step 30)
+    // or a malformed one must not put "undefined" on the badge or the caption.
+    // The level stays where it was; the console says so once.
+    const v = value as Partial<PlayerProgress> | undefined;
+    const valid =
+      typeof v === 'object' && v !== null &&
+      Number.isSafeInteger(v.level) && (v.level ?? 0) >= 1 &&
+      Number.isSafeInteger(v.xp) && (v.xp ?? -1) >= 0 &&
+      (v.xpToNext === null || Number.isSafeInteger(v.xpToNext));
+    if (!valid) {
+      if (!this.#progressWarned) {
+        this.#progressWarned = true;
+        log.warn(`[server] the player's progress is missing or invalid (${JSON.stringify(value) ?? 'not sent'}) — the platform is older than this client. The level is left as it was. Deploy the platform before the client when a release changes the contract.`);
+      }
+      return;
+    }
     if (value.level === this.#level && value.xp === this.#xp && value.xpToNext === this.#xpToNext) return;
     if (import.meta.env.DEV) log.level(() => `server progress · level ${String(value.level)} · xp ${value.xp.toLocaleString('en-US')} / ${value.xpToNext === null ? 'MAX (the top of the table)' : value.xpToNext.toLocaleString('en-US')} (model had level ${String(this.#level)}, ${this.#xp.toLocaleString('en-US')} / ${this.#xpToNext === null ? 'MAX' : this.#xpToNext.toLocaleString('en-US')})`);
     this.#level = value.level;

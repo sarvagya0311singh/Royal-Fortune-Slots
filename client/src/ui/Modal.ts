@@ -27,10 +27,11 @@ import type { KitButton } from './Button';
 import { installPanelOutlines } from './debugOutline';
 import type { ReservedRegion } from '../core/layoutAudit';
 import { applyBackground, applySprite } from './domAssets';
+import { createCover } from './cover';
 import { createLine, TEXT } from './Panel';
 
-/** The scrim, the same colour as `Panel.ts`'s, so a popup over a panel darkens it once more. */
-const SCRIM = 'rgba(8, 6, 20, 0.66)';
+// STEP 50: the scrim colour is `COVER` in `cover.ts` now, defined once; a popup
+// over a panel draws its OWN cover, so the layer behind darkens again.
 
 /** One button: its art (`ui.button.small.danger` …), its label, what a press does. */
 export interface ModalAction {
@@ -89,20 +90,7 @@ export function modalRegions(): ReservedRegion[] {
 }
 
 export function createModal(mount: HTMLElement, assets: Assets, options: { readonly name: string; readonly zIndex: number }): Modal {
-  const root = document.createElement('div');
-  root.dataset.overlay = options.name;
-  Object.assign(root.style, {
-    position: 'absolute',
-    left: '0',
-    top: '0',
-    width: '100%',
-    height: '100%',
-    background: SCRIM,
-    zIndex: String(options.zIndex),
-    display: 'none',
-    pointerEvents: 'auto', // THE SCRIM BLOCKS: nothing underneath can be pressed
-  } satisfies Partial<CSSStyleDeclaration>);
-  mount.append(root);
+  const root = createCover(mount, options.name, options.zIndex); // step 50: the shared cover
 
   const plate = document.createElement('div');
   applyBackground(plate, assets, 'modal.plate');
