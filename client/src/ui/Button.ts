@@ -20,12 +20,12 @@
 // so a pointer that goes down on the button and up elsewhere presses nothing.
 //
 // THE LABEL IS LIVE TEXT that shrinks to fit its room (§1.5; ART-BRIEF: no text
-// in art), in the panels' font. Nothing here knows any copy or any coordinate:
+// in art) — since step 48 in the display face, RFS Display (Orbitron). Nothing here knows any copy or any coordinate:
 // both arrive from the caller, the rectangles from `core/layout.ts`.
 import type { Assets } from '../core/assets';
 import type { Rect } from '../core/layout';
 import { applySprite } from './domAssets';
-import { fitLine, PANEL_FONT } from './Panel';
+import { fitLine, TEXT, textCss } from './Panel';
 
 export type ButtonState = 'normal' | 'hover' | 'pressed' | 'disabled';
 
@@ -80,10 +80,14 @@ export function createButton(parent: HTMLElement, assets: Assets, art: string, r
     padding: '0',
     margin: '0',
     outline: 'none',
+    // STEP 48: TRANSPARENT. A <button>'s own default background (the browser's
+    // grey "buttonface") showed through every transparent pixel of the art's
+    // glow margin — an opaque grey box behind each button. Found when the final,
+    // glowing art arrived; step 47 had misread it as the placeholders' corners.
+    backgroundColor: 'transparent',
     cursor: 'pointer',
-    fontFamily: PANEL_FONT.family,
-    fontWeight: String(PANEL_FONT.weight),
-    color: '#ffffff',
+    // STEP 48: the label is RFS Display (Orbitron), white — `Panel.ts`'s TEXT.button.
+    ...textCss(TEXT.button),
   } satisfies Partial<CSSStyleDeclaration>);
 
   if (options.icon !== undefined) {
@@ -157,7 +161,7 @@ export function createButton(parent: HTMLElement, assets: Assets, art: string, r
 
   const write = (copy: string): void => {
     span.textContent = copy;
-    span.style.fontSize = `${String(fitLine(copy, room.width, labelSize))}px`;
+    span.style.fontSize = `${String(fitLine(copy, room.width, labelSize, TEXT.button))}px`;
   };
   write(options.label ?? '');
   draw('normal');

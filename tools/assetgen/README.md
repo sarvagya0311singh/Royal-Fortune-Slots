@@ -1,3 +1,12 @@
+> **2026-12-02 · Step 48 · The kit's FINAL ART and a display face.** `replace/` now also holds the
+> owner's 36 kit files (@2x, named by id); the control run on an LF clone reproduced step 47's pack
+> exactly first. `fonts.py` now ALSO writes `rfs-display-bold.woff2` (Orbitron Bold, subset and
+> renamed "RFS Display": the font declares Reserved Font Name "Orbitron"; `fonts-src/README.md`),
+> and its glyph sheets are pasted WITHOUT a mask (debt 126 closed, the same fix as step 44's). Any
+> run of `fonts.py` rebuilds the Poppins sheets; the committed ones are this toolchain's since step
+> 48 (the earlier ones were not reproducible from it). `pack.py` copies `OFL-RFS-Display.txt`
+> beside the fonts. The kit art's source record: `docs/art/profile-kit-README.md`.
+>
 > **2026-12-01 · Step 47 · The platform's popup and button kit (placeholders).** `ui.py`'s
 > `build_kit()` draws 36 shell entries (16 ids, their states) at the sizes in its `KIT_SIZES`
 > table, which `manifest.py` also reads. The four large plates are LOOSE files

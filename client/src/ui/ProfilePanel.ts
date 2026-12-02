@@ -37,7 +37,7 @@ import { createButton } from './Button';
 import type { KitButton } from './Button';
 import { installPanelOutlines } from './debugOutline';
 import { applyBackground, applySprite } from './domAssets';
-import { createLine, createPanel, fitLine, LAYER, PANEL_FONT } from './Panel';
+import { createLine, createPanel, fitLine, LAYER, TEXT, textCss } from './Panel';
 import type { Line } from './Panel';
 import { assertProfilePanelCloses, profileRegions } from './profileRegions';
 import { readLevel } from './topbar/levelProgress';
@@ -133,7 +133,7 @@ export function createProfilePanel(
   // --- the header: PROFILE, and the close X ------------------------------------
   const header = put(body, document.createElement('div'), p.header, true);
   applyBackground(header, assets, 'profile.header');
-  createLine(header, p.title, p.type.title, 'left', PROFILE_COPY.title);
+  createLine(header, p.title, p.type.title, 'left', PROFILE_COPY.title, TEXT.title);
   const closeButton = createButton(body, assets, 'ui.button.close', p.close, { name: 'Close' });
 
   // --- the left card: the avatar in its ring, three fields, the message --------
@@ -155,13 +155,15 @@ export function createProfilePanel(
       box.dataset.state = state;
     };
     draw('normal');
-    createLine(box, p.fieldLabel, p.type.label, 'left', label);
-    return { box, value: createLine(box, p.fieldValue, p.type.value, 'left'), draw };
+    // STEP 48: the label cyan Poppins Bold, the value white Poppins Medium (the mocks).
+    createLine(box, p.fieldLabel, p.type.label, 'left', label, TEXT.label);
+    return { box, value: createLine(box, p.fieldValue, p.type.value, 'left', '', TEXT.value), draw };
   };
   const username = field(p.fields.username, PROFILE_COPY.username);
   const userId = field(p.fields.userId, PROFILE_COPY.userId);
   const level = field(p.fields.level, PROFILE_COPY.levelLabel);
-  const message = createLine(left, p.message, p.type.message, 'center', PROFILE_COPY.hint);
+  // STEP 48: under the left card, in the body (`core/layout.ts` says why).
+  const message = createLine(body, p.message, p.type.message, 'center', PROFILE_COPY.hint, TEXT.message);
 
   // The name is an <input> laid over USERNAME's value line — a form control, not
   // art — transparent, in the panel's font, re-fitted on every keystroke (§1.5).
@@ -174,17 +176,16 @@ export function createProfilePanel(
     border: 'none',
     outline: 'none',
     background: 'transparent',
-    color: '#ffffff',
     textAlign: 'left',
-    fontFamily: PANEL_FONT.family,
-    fontWeight: String(PANEL_FONT.weight),
+    ...textCss(TEXT.value), // STEP 48: the value's style, as the other two fields
+    caretColor: '#00E5FF',
     padding: '0',
     margin: '0',
   } satisfies Partial<CSSStyleDeclaration>);
   put(username.box, input, p.fieldValue, true);
   username.value.el.style.display = 'none'; // the input IS the value
   const fitInput = (): void => {
-    input.style.fontSize = `${String(fitLine(input.value, p.fieldValue.width, p.type.value))}px`;
+    input.style.fontSize = `${String(fitLine(input.value, p.fieldValue.width, p.type.value, TEXT.value))}px`;
   };
 
   // --- the right card: step 31's five reserved regions, BUILT and EMPTY ----------

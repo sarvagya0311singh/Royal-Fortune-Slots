@@ -27,7 +27,7 @@ import type { KitButton } from './Button';
 import { installPanelOutlines } from './debugOutline';
 import type { ReservedRegion } from '../core/layoutAudit';
 import { applyBackground, applySprite } from './domAssets';
-import { createLine } from './Panel';
+import { createLine, TEXT } from './Panel';
 
 /** The scrim, the same colour as `Panel.ts`'s, so a popup over a panel darkens it once more. */
 const SCRIM = 'rgba(8, 6, 20, 0.66)';
@@ -46,6 +46,11 @@ export interface ModalView {
   readonly icon: string | null;
   readonly message: string;
   readonly actions: readonly [ModalAction] | readonly [ModalAction, ModalAction];
+  /**
+   * STEP 48: a DANGER popup's title glows red-magenta (#FF2E6A), any other's
+   * magenta (the art's README). Default: not danger.
+   */
+  readonly danger?: boolean;
 }
 
 export interface Modal {
@@ -110,7 +115,7 @@ export function createModal(mount: HTMLElement, assets: Assets, options: { reado
   } satisfies Partial<CSSStyleDeclaration>);
   root.append(plate);
 
-  const title = createLine(plate, modal.title, modal.type.title, 'center');
+  const title = createLine(plate, modal.title, modal.type.title, 'center', '', TEXT.title);
   const icon = document.createElement('div');
   Object.assign(icon.style, {
     position: 'absolute',
@@ -118,7 +123,7 @@ export function createModal(mount: HTMLElement, assets: Assets, options: { reado
     top: `${String(modal.icon.y)}px`,
   } satisfies Partial<CSSStyleDeclaration>);
   plate.append(icon);
-  const message = createLine(plate, modal.message, modal.type.message, 'center');
+  const message = createLine(plate, modal.message, modal.type.message, 'center', '', TEXT.message);
 
   installPanelOutlines(root, modalRegions(), [assets], 'popup');
 
@@ -137,6 +142,7 @@ export function createModal(mount: HTMLElement, assets: Assets, options: { reado
 
   return {
     show(view: ModalView): void {
+      title.restyle(view.danger === true ? TEXT.dangerTitle : TEXT.title);
       title.write(view.title);
       message.write(view.message);
       iconId = view.icon;

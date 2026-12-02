@@ -122,6 +122,8 @@ export function createDeleteAccountPopup(
         title: DELETE_COPY.title,
         icon: 'ui.icon.warning',
         message: DELETE_COPY.confirm,
+        // STEP 48: the confirmation is a DANGER popup: its title glows red-magenta.
+        danger: true,
         actions: [
           { art: 'ui.button.small.secondary', label: DELETE_COPY.no, press: () => api.close() },
           { art: 'ui.button.small.danger', label: DELETE_COPY.yes, press: yes },

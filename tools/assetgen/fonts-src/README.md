@@ -86,6 +86,30 @@ means the generator writing `OFL.txt` alongside the fonts it emits. It was delib
 done in this pass, because it would have added an unexplained new file to the byte-for-byte
 regeneration diff that the same session was using as reproducibility evidence. Recorded as debt.
 
+## Step 48 — the display face: `Orbitron-Bold.ttf`, shipped RENAMED as "RFS Display"
+
+| File | Source | Version | SHA-256 |
+|---|---|---|---|
+| `Orbitron-Bold.ttf` | supplied by the owner, 2026-12-01, in the profile kit (`fonts/`), made by his art chat; described there as a "Latin subset" of the official Orbitron (Google Fonts / github.com/theleagueof/orbitron). **Not traced to an upstream commit or hash** (debt 134). | name-table version **2.001**, 187 glyphs, weight 700 | `f9815bbf76394afe8a5c53154a35eb4adeaf992d1886c434307dc62ddbf756bb` |
+
+`OFL-Orbitron.txt` is ITS licence. **It is not the kit's `OFL.txt` byte for byte:** that file's
+first line was the bare copyright, but the font's own copyright notice (name ID 0) — and the kit's
+README — declare a **Reserved Font Name**:
+
+```
+Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), with Reserved Font Name: "Orbitron".
+```
+
+So `OFL-Orbitron.txt` is that line followed by the kit's licence text, unchanged.
+
+**The RFN bites here, unlike Poppins.** `fonts.py` subsets the face to the game's characters and
+converts it to woff2 — a Modified Version — and OFL clause 3 forbids a Modified Version from using
+"Orbitron" as its name. **The owner's ruling (2026-12-02): rename it.** The shipped file is
+`client/public/assets/v1/fonts/rfs-display-bold.woff2`, family **"RFS Display"** in every name
+record that names the face; the copyright notice (with the RFN statement) and the licence URL
+stay, and `OFL-RFS-Display.txt` (a copy of `OFL-Orbitron.txt`) travels beside it. The CSS asks for
+`'RFS Display'`, never `Orbitron`. It is DOM only: no bitmap sheet is made from it.
+
 ## If a face goes missing
 
 `kit.py`'s loader fails with a message naming the file and pointing here, rather than Pillow's

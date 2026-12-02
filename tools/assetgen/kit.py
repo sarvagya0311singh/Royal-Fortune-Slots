@@ -59,7 +59,12 @@ PREVIEW   = HERE / 'preview'                         # scratch contact sheets, g
 FONTS_SRC  = HERE / 'fonts-src'
 FONT_UI    = FONTS_SRC / 'Poppins-Bold.ttf'
 FONT_UIM   = FONTS_SRC / 'Poppins-Medium.ttf'
-FONT_SERIF = FONTS_SRC / 'DejaVuSerif-Bold.ttf' 
+FONT_SERIF = FONTS_SRC / 'DejaVuSerif-Bold.ttf'
+# STEP 48: Orbitron Bold, the owner's display face for the platform's titles and
+# button labels. NOT drawn into any art; fonts.py subsets it to a web font that
+# ships RENAMED "RFS Display" (the font declares Reserved Font Name "Orbitron",
+# so a Modified Version may not carry that name — fonts-src/README.md).
+FONT_DISPLAY = FONTS_SRC / 'Orbitron-Bold.ttf' 
 
 P = dict(
     ink=(10, 6, 22), deep=(18, 9, 38), purple_d=(38, 15, 74), purple=(72, 26, 132),

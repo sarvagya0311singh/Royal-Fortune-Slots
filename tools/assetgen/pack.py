@@ -198,6 +198,11 @@ font_out = SHELL_DIR / 'fonts'
 font_out.mkdir(parents=True, exist_ok=True)
 shutil.copyfile(FONTS_SRC / 'OFL.txt', font_out / 'OFL.txt')
 print('licence      ', str((font_out / 'OFL.txt').relative_to(REPO)))
+# STEP 48: RFS Display (Orbitron, subset and renamed) ships beside Poppins, so
+# ITS licence — with Orbitron's own copyright line and Reserved Font Name —
+# travels with it too, for clause 2's reason above.
+shutil.copyfile(FONTS_SRC / 'OFL-Orbitron.txt', font_out / 'OFL-RFS-Display.txt')
+print('licence      ', str((font_out / 'OFL-RFS-Display.txt').relative_to(REPO)))
 
 print('symbols atlas', sym_at)
 print('blur atlas   ', blur_at)

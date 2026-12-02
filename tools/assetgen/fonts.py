@@ -22,7 +22,7 @@ import sys, os, subprocess
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from PIL import Image, ImageDraw, ImageFont
-from kit import SHELL_DIR, FONT_UI, FONT_UIM, f as load_face
+from kit import SHELL_DIR, FONT_UI, FONT_UIM, FONT_DISPLAY, f as load_face
 
 # The same two vendored faces kit.py draws with — imported rather than named
 # again, so the woff2/.fnt outputs and the atlas art can never be generated
@@ -78,8 +78,15 @@ def pack(gs, maxw=1024):
     H = y + rowh
     W = 1 << (W - 1).bit_length(); H = 1 << (H - 1).bit_length()
     sheet = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    # STEP 48 (debt 126): A PLAIN PASTE — NO MASK, the fix step 44 made to
+    # pack.py's shelf_pack. Pasting the glyph with ITSELF as the mask blended it
+    # onto the empty sheet: alpha came out a²/255 and white came out darker, so
+    # every antialiased edge pixel was fainter and greyer than the glyph Pillow
+    # drew (measured: 14,149 / 15,698 such pixels, off by up to 254). Glyph boxes
+    # never overlap, so copying the pixels is the whole job; a glyph cut back out
+    # of the sheet now equals its source in all four channels (measured: 0).
     for ch, g in gs.items():
-        sheet.paste(g['img'], (g['x'], g['y']), g['img'])
+        sheet.paste(g['img'], (g['x'], g['y']))
     return sheet
 
 
@@ -111,6 +118,41 @@ def woff2(ttf, dest):
                    check=True, capture_output=True)
 
 
+# STEP 48 — THE DISPLAY FACE. Orbitron Bold (OFL 1.1), subset to the same
+# characters as Poppins, and RENAMED: the font declares Reserved Font Name
+# "Orbitron", and OFL clause 3 forbids a Modified Version (a subset, a format
+# change) from using it. The owner chose the name "RFS Display" (2026-12-02).
+# Every name record that NAMES the face is rewritten; the copyright notice
+# (name ID 0, which keeps the RFN statement) and the licence records stay, as
+# the OFL requires. DOM only (titles and button labels): no bitmap sheet.
+DISPLAY_FAMILY = 'RFS Display'
+
+def display_woff2(ttf, dest):
+    from fontTools import subset
+    from fontTools.ttLib import TTFont
+    opts = subset.Options()
+    opts.layout_features = ['*']
+    opts.name_IDs = ['*']          # keep the copyright and the licence records
+    opts.flavor = 'woff2'
+    font = subset.load_font(str(ttf), opts)
+    sub = subset.Subsetter(opts)
+    sub.populate(unicodes=[ord(c) for c in CHARS])
+    sub.subset(font)
+    names = {1: DISPLAY_FAMILY, 2: 'Bold', 3: f'2.001;{DISPLAY_FAMILY.replace(" ", "")}-Bold',
+             4: f'{DISPLAY_FAMILY} Bold', 6: f'{DISPLAY_FAMILY.replace(" ", "")}-Bold',
+             16: DISPLAY_FAMILY, 17: 'Bold'}
+    table = font['name']
+    for rec in list(table.names):
+        if rec.nameID in (1, 2, 3, 4, 6, 16, 17, 21, 22):
+            table.removeNames(nameID=rec.nameID)
+    for nid, value in names.items():
+        table.setName(value, nid, 3, 1, 0x409)
+    leftover = [str(r) for r in table.names if r.nameID != 0 and 'Orbitron' in str(r)]
+    assert not leftover, f'a name record still says Orbitron: {leftover}'
+    subset.save_font(font, str(dest), opts)
+    return len(font.getGlyphOrder())
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
     report = []
@@ -125,6 +167,9 @@ if __name__ == '__main__':
         report.append((name, len(gs), sheet.size, missing,
                        (OUT / f'poppins-{name}.woff2').stat().st_size,
                        (OUT / png).stat().st_size))
+    dn = display_woff2(FONT_DISPLAY, OUT / 'rfs-display-bold.woff2')
+    print(f'display {dn:3d} glyphs · woff2 {(OUT / "rfs-display-bold.woff2").stat().st_size // 1024} KB · '
+          f'"{DISPLAY_FAMILY}" (Orbitron Bold, subset and renamed)')
     for n, c, sz, miss, wsz, psz in report:
         print(f'{n:7s} {c:3d} glyphs · atlas {sz[0]}x{sz[1]} ({psz//1024} KB) · '
               f'woff2 {wsz//1024} KB' + (f' · MISSING {miss}' if miss else ''))

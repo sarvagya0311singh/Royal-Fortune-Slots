@@ -16,8 +16,8 @@
 
 For whoever draws the real art, whether that is you, someone you commission, or an image tool.
 
-The GAME's art is final (step 38); the SHELL's is still a generated placeholder — including step
-47's popup and button kit, whose final art comes next through `replace/`. This document is
+The GAME's art is final (step 38); the SHELL's is still a generated placeholder — except step
+48's popup and button kit, which is the owner's final art. This document is
 the specification for both: **every file, its exact size, and what it depicts.** Match the sizes
 and the game needs no code changes at all.
 
@@ -142,8 +142,12 @@ Every symbol is drawn on a 180 × 180 square (360 × 360 at @2x) and the rendere
 **Platform UI, not slot UI.** The profile panel, its DELETE ACCOUNT popup, and every later popup
 (connection lost, out of coins, level up) belong to Royal Fortune Slots, not to a game. So these
 assets are in the **SHELL** pack (`client/public/assets/`), by generic ids, and never in
-`games/*/assets`. Today every one is a **generated placeholder**; the final art replaces them
-through `tools/assetgen/replace/<id>.png` with **no code change**.
+`games/*/assets`. **Since step 48 every one is the owner's FINAL ART** (ChatGPT image generation with his approved
+mocks as style references, processed by his art chat; source record `docs/art/profile-kit-README.md`),
+entering through `tools/assetgen/replace/<id>.png` with no code change. Text on it is live: titles
+and button labels in **RFS Display** (Orbitron Bold, renamed), field labels and values in Poppins;
+labels cyan `#00E5FF`, values and titles white, a title glow magenta `#FF2EC4` (red-magenta
+`#FF2E6A` on a danger popup) — all CSS, none of it in the art.
 
 | id | @1x | @2x | states | where | what it is |
 |---|---|---|---|---|---|

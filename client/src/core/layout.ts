@@ -1062,11 +1062,24 @@ export const profilePanel = {
   avatar: { x: 132, y: 32, width: 136, height: 136 },
   /** Left-card-relative. USERNAME (editable) · USER ID (the player number) · LEVEL. */
   fields: { username: PROFILE_FIELD(0), userId: PROFILE_FIELD(1), level: PROFILE_FIELD(2) },
-  /** FIELD-relative: the label on the left, the value (or the name's input) on the right. */
-  fieldLabel: { x: 16, y: 0, width: 120, height: 56 },
-  fieldValue: { x: 144, y: 0, width: 200, height: 56 },
-  /** Left-card-relative: what happened to the last name edit. One line. */
-  message: { x: 20, y: 384, width: 360, height: 20 },
+  /**
+   * FIELD-relative. STEP 48 (the owner's ruling, as the mocks show): the label is
+   * a small line at the TOP-LEFT, the value (or the name's input) under it, both
+   * left-aligned, inside the art's visible box — the field art is 360 × 56 with
+   * 10 px of glow each side, so its solid outline is x 10..350, y 10..46
+   * (measured on the final art). Step 47 had them side by side.
+   */
+  fieldLabel: { x: 22, y: 15, width: 316, height: 10 },
+  fieldValue: { x: 22, y: 26, width: 316, height: 18 },
+  /**
+   * BODY-relative since step 48 (left-card-relative at step 47): what happened to
+   * the last name edit, one line, under the left card. Step 47 put it in the
+   * card's bottom band (card y 384..404); the final card art's visible border
+   * runs through that band (its solid outline ends at card y 394), so the line
+   * now sits in the body's gap between the card (art ends at body y 500) and
+   * DELETE ACCOUNT (from 520), as wide as the card.
+   */
+  message: { x: 40, y: 500, width: 400, height: 20 },
   /** Body-relative. */
   rightCard: { x: 456, y: 96, width: 304, height: 404 },
   /** Body-relative. */
@@ -1076,7 +1089,7 @@ export const profilePanel = {
   /** BUTTON-relative: the label's room, right of the icon. */
   deleteLabel: { x: 76, y: 0, width: 220, height: 64 },
   /** The type sizes the panel's lines START at; `fitText` only ever shrinks them (§1.5). */
-  type: { title: 30, label: 15, value: 20, message: 14, button: 20 },
+  type: { title: 30, label: 9, value: 15, message: 14, button: 20 },
   /**
    * HELD OPEN FOR WHAT COMES LATER — step 31's five, moved into the right card
    * at step 47 (right-card-relative). None is drawn and none has art; each is
@@ -1112,8 +1125,12 @@ export const profilePanel = {
 export const modal = {
   /** On the stage. */
   plate: { x: (stage.width - 560) / 2, y: (stage.height - 400) / 2, width: 560, height: 400 },
-  /** Plate-relative. */
-  title: { x: 32, y: 0, width: 496, height: 72 },
+  /**
+   * Plate-relative. STEP 48: y 10..72, the title band's VISIBLE part — the final
+   * plate's solid outline starts 10 px in (its glow margin), and the band's divider
+   * is at 72 — so the title is centred in what the player sees, as the mock is.
+   */
+  title: { x: 32, y: 10, width: 496, height: 62 },
   icon: { x: 232, y: 92, width: 96, height: 88 },
   message: { x: 40, y: 196, width: 480, height: 64 },
   left: { x: 60, y: 300, width: 200, height: 64 },
@@ -1159,12 +1176,12 @@ export function profileGroups(): readonly { readonly name: string; readonly box:
   const atZero = (r: Rect): Rect => ({ x: 0, y: 0, width: r.width, height: r.height });
   const bodyBox = atZero(p.body);
   return [
-    { name: 'body', box: bodyBox, rects: [['header', p.header], ['leftCard', p.leftCard], ['rightCard', p.rightCard], ['deleteButton', p.deleteButton]] },
+    { name: 'body', box: bodyBox, rects: [['header', p.header], ['leftCard', p.leftCard], ['rightCard', p.rightCard], ['message', p.message], ['deleteButton', p.deleteButton]] },
     { name: 'header', box: atZero(p.header), rects: [['title', p.title], ['close', p.close]] },
     {
       name: 'leftCard',
       box: atZero(p.leftCard),
-      rects: [['ring', p.ring], ['username', p.fields.username], ['userId', p.fields.userId], ['level', p.fields.level], ['message', p.message]],
+      rects: [['ring', p.ring], ['username', p.fields.username], ['userId', p.fields.userId], ['level', p.fields.level]],
     },
     { name: 'ring', box: p.ring, rects: [['avatar', p.avatar]] },
     { name: 'field', box: atZero(p.fields.username), rects: [['fieldLabel', p.fieldLabel], ['fieldValue', p.fieldValue]] },

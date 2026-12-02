@@ -64,7 +64,7 @@ export function profileRegions(): ReservedRegion[] {
     { label: 'USERNAME', rect: field(p.fields.username), artId: ART.username ?? null },
     { label: 'USER ID', rect: field(p.fields.userId), artId: ART.userId ?? null },
     { label: 'LEVEL', rect: field(p.fields.level), artId: ART.level ?? null },
-    { label: 'message', rect: within(left, p.message), artId: null },
+    { label: 'message', rect: inBody(p.message), artId: null },
     { label: 'right card', rect: right, artId: ART.rightCard ?? null },
     { label: 'avatarChoices — RESERVED: a chooser', rect: within(right, p.reserved.avatarChoices), artId: null },
     { label: 'stats — RESERVED', rect: within(right, p.reserved.stats), artId: null },

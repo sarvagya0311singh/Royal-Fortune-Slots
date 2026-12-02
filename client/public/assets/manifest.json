@@ -54,6 +54,16 @@
       "use": "Pixi \u2014 captions",
       "licence": "SIL Open Font License 1.1",
       "source": "Poppins by Indian Type Foundry, via Google Fonts. woff2 subset to the game's character set; .fnt generated at 64px by tools/assetgen/fonts.py with tabular digits."
+    },
+    {
+      "id": "font.display",
+      "path": "fonts/rfs-display-bold.woff2",
+      "format": "woff2",
+      "family": "RFS Display",
+      "weight": 700,
+      "use": "DOM \u2014 the platform's titles and button labels (the profile panel and its popups)",
+      "licence": "SIL Open Font License 1.1",
+      "source": "Orbitron Bold 2.001 by The Orbitron Project Authors (Reserved Font Name \"Orbitron\"), supplied by the owner 2026-12-01; subset to the game's character set and renamed \"RFS Display\" by tools/assetgen/fonts.py, as OFL clause 3 requires of a Modified Version. Licence: fonts/OFL-RFS-Display.txt."
     }
   ],
   "assets": [
@@ -489,8 +499,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "path": "profile-header.png",
       "note": "the profile panel's title band; the title is live text"
     },
@@ -503,8 +513,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "path": "profile-card-left.png"
     },
     {
@@ -516,8 +526,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "path": "profile-card-right.png"
     },
     {
@@ -529,8 +539,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "profile.avatar.ring",
       "note": "its centre is TRANSPARENT: the avatar shows through"
@@ -544,8 +554,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "profile.avatar.default"
     },
@@ -558,8 +568,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.field",
       "note": "FIXED SIZE - a label and a value, both live text that shrinks to fit"
@@ -573,8 +583,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.field.focus",
       "note": "the focus state of ui.field; same size"
@@ -588,8 +598,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.field.error",
       "note": "the error state of ui.field; same size"
@@ -603,8 +613,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.close"
     },
@@ -617,8 +627,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.close.hover",
       "note": "the hover state of ui.button.close; same size"
@@ -632,8 +642,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.close.pressed",
       "note": "the pressed state of ui.button.close; same size"
@@ -647,8 +657,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.close.disabled",
       "note": "the disabled state of ui.button.close; same size"
@@ -662,8 +672,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.wide.danger"
     },
@@ -676,8 +686,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.wide.danger.hover",
       "note": "the hover state of ui.button.wide.danger; same size"
@@ -691,8 +701,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.wide.danger.pressed",
       "note": "the pressed state of ui.button.wide.danger; same size"
@@ -706,8 +716,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.wide.danger.disabled",
       "note": "the disabled state of ui.button.wide.danger; same size"
@@ -721,8 +731,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.wide.primary"
     },
@@ -735,8 +745,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.wide.primary.hover",
       "note": "the hover state of ui.button.wide.primary; same size"
@@ -750,8 +760,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.wide.primary.pressed",
       "note": "the pressed state of ui.button.wide.primary; same size"
@@ -765,8 +775,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.wide.primary.disabled",
       "note": "the disabled state of ui.button.wide.primary; same size"
@@ -780,8 +790,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.small.danger"
     },
@@ -794,8 +804,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.small.danger.hover",
       "note": "the hover state of ui.button.small.danger; same size"
@@ -809,8 +819,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.small.danger.pressed",
       "note": "the pressed state of ui.button.small.danger; same size"
@@ -824,8 +834,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.small.danger.disabled",
       "note": "the disabled state of ui.button.small.danger; same size"
@@ -839,8 +849,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.small.secondary"
     },
@@ -853,8 +863,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.small.secondary.hover",
       "note": "the hover state of ui.button.small.secondary; same size"
@@ -868,8 +878,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.small.secondary.pressed",
       "note": "the pressed state of ui.button.small.secondary; same size"
@@ -883,8 +893,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.small.secondary.disabled",
       "note": "the disabled state of ui.button.small.secondary; same size"
@@ -898,8 +908,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.small.primary",
       "note": "for later popups; unused at step 47"
@@ -913,8 +923,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.small.primary.hover",
       "note": "the hover state of ui.button.small.primary; same size"
@@ -928,8 +938,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.small.primary.pressed",
       "note": "the pressed state of ui.button.small.primary; same size"
@@ -943,8 +953,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.button.small.primary.disabled",
       "note": "the disabled state of ui.button.small.primary; same size"
@@ -958,8 +968,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.icon.trash"
     },
@@ -972,8 +982,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "path": "modal-plate.png",
       "note": "every popup's plate; the title band is its top 72 px; all text is live"
     },
@@ -986,8 +996,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.icon.warning"
     },
@@ -1000,8 +1010,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "kit",
       "frame": "ui.icon.success"
     }

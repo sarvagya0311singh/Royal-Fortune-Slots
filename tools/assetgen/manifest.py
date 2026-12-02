@@ -109,6 +109,15 @@ shell = dict(manifestVersion=1, scope="shell", basePath="assets/v1/",
     dict(id="bitmapfont.medium", path="fonts/poppins-medium-64.fnt", format="bmfont",
          family="Poppins", weight=500, size=64, use="Pixi — captions",
          licence=LIC_FONT, source=SRC_FONT),
+    # STEP 48: the display face — titles and button labels in the DOM.
+    dict(id="font.display", path="fonts/rfs-display-bold.woff2", format="woff2",
+         family="RFS Display", weight=700,
+         use="DOM — the platform's titles and button labels (the profile panel and its popups)",
+         licence=LIC_FONT,
+         source=("Orbitron Bold 2.001 by The Orbitron Project Authors (Reserved Font Name "
+                 "\"Orbitron\"), supplied by the owner 2026-12-01; subset to the game's "
+                 "character set and renamed \"RFS Display\" by tools/assetgen/fonts.py, as OFL "
+                 "clause 3 requires of a Modified Version. Licence: fonts/OFL-RFS-Display.txt.")),
   ],
   assets=[])
 for id, path, w, h, anc, kind, note in SHELL_IDS:
@@ -120,6 +129,13 @@ for id, path, w, h, anc, kind, note in SHELL_IDS:
 # Anchored top-left: every one is placed by its top-left corner in core/layout.ts.
 # A state id adds a suffix (.hover .pressed .disabled / .focus .error); the id
 # without one is the normal state, and every state of one id shares its size.
+# STEP 48 — the kit's FINAL ART: the owner's 36 @2x files, entering through
+# replace/ (pack.py derives @1x). Its source record is docs/art/profile-kit-README.md.
+KIT_LIC = ("AI-generated for this personal, non-commercial project; used under OpenAI's "
+           "Terms of Use")
+KIT_SRC = ("ChatGPT image generation (OpenAI) with the owner's approved mocks as style "
+           "references; edges, states and lengths processed by the art chat's own Python; "
+           "supplied by the owner 2026-12-01")
 KIT_NOTES = {
     'profile.header': "the profile panel's title band; the title is live text",
     'modal.plate': "every popup's plate; the title band is its top 72 px; all text is live",
@@ -132,9 +148,11 @@ for base, (w, h, states, where) in KIT_SIZES.items():
         id = base + st
         note = KIT_NOTES.get(base, "") if st == "" else f"the {st[1:]} state of {base}; same size"
         if where == "kit":
-            shell["assets"].append(A(id, None, w, h, (0, 0), atlas="kit", frame=id, note=note))
+            shell["assets"].append(A(id, None, w, h, (0, 0), atlas="kit", frame=id, note=note,
+                                     licence=KIT_LIC, source=KIT_SRC))
         else:
-            shell["assets"].append(A(id, KIT_FILES[id], w, h, (0, 0), note=note))
+            shell["assets"].append(A(id, KIT_FILES[id], w, h, (0, 0), note=note,
+                                     licence=KIT_LIC, source=KIT_SRC))
 
 json.dump(game,  open(f'{GAME}/../manifest.json','w'), indent=2)
 json.dump(shell, open(f'{SHELL}/../manifest.json','w'), indent=2)
