@@ -626,8 +626,16 @@ interface SpinSource {                                    // slot traffic — st
 interface LobbySource {                                   // the session and the catalog — step 25
   openSession(playerId: string | null): Promise<SessionOpenResponse>   // playerId: step 29
   catalog(): Promise<GamesListResponse>
+  setPlayerName(name: string): Promise<PlayerNameResponse>             // step 31 · POST /player/name · frame player.name
+  deletePlayer(): Promise<PlayerDeleteResponse>                        // step 47 · POST /player/delete · frame player.delete
 }
 ```
+
+> **Updated at step 49 (debt 132).** The block above showed two methods, `openSession` and
+> `catalog`, until step 49. Step 31 added `setPlayerName` (the seventh question the platform
+> answers) and step 47 `deletePlayer` (the eighth, DELETE ACCOUNT); both travel on both transports,
+> like the rest, and their contracts are in §12.0. The seam's two methods are kept as they were
+> written; the two new lines are the additions.
 
 Each seam has **two implementations**: `HttpSpinSource` / `SocketSpinSource` and
 `HttpLobbySource` / `SocketLobbySource`. `main.ts` names them (`?transport=socket`, the
@@ -668,6 +676,11 @@ it and releases the session.
 flowing, and have walked away. After **5 minutes** with no player action, the server closes
 the session with a distinct code so the client can say *session expired* rather than
 *connection lost*.
+
+> **A second distinct code (step 47, described at step 49, debt 132):** `CLOSE_ACCOUNT_DELETED`
+> (4002). When a player deletes their account, the platform closes that player's OTHER connections
+> in the same process with it, and since step 49 the client says *this account was deleted* rather
+> than *connection lost* (§12.0). The idle code is `CLOSE_IDLE_EXPIRED` (4001).
 
 > **The rule that makes this correct:** the idle timer is reset **only by genuine player
 > input** — a spin, a bet change, a button tap, entering a slot. It is **not** reset by
@@ -1017,6 +1030,21 @@ needed no database; they are false today:
   "can the player afford it?" is decided by the database (step 29, owner's ruling Q3).
 - The ladder is no longer a placeholder: the owner kept its six values as the real ladder (step
   29's ruling 6).
+
+> **The schema, as it stands at step 49 (debt 132)** — migrations under
+> `services/platform/src/storage/migrations/`, applied in order, each once:
+>
+> | table | what it holds | added by |
+> |---|---|---|
+> | `players` | `id` — the SECRET key (a UUID, the only thing the browser sends; never shown, never logged whole: step 49) · `created_at` · `level`, `xp` (003) · `name` (004, NULL until chosen; a CHECK repeats the name rule) · **`number`** (006: an identity column, PUBLIC, 1, 2, 3 … in creation order, unique, never reused, never a key) · **`status`** ('active' \| 'deleted') and **`deleted_at`** (007: tied by ONE CHECK, `players_status_shape` — active ⇔ no time; a retired row keeps its name, number, rounds and ledger) | 002 |
+> | `wallets` | one per player, the player's id as its own; `balance` checked against the ledger at commit | 001, re-keyed 002 |
+> | `sessions` | one per connection; `player_id`; `transport`; `released_at` (marked, never deleted); `instance_id` (005: the process that opened it) | 001, 002, 005 |
+> | `rounds`, `wallet_entries` | settled rounds and their debit/credit rows, append-only | 001, re-keyed 002 |
+> | `fences` | ids a recovery query answered UNKNOWN; they live while the asking session does | 001, re-keyed 002 |
+> | `platform_instances` | each process's lease (005, step 41) | 005 |
+>
+> **Retired, not erased (step 47):** `find` reads active players only, so a retired key opens a
+> NEW guest; settlement refuses a retired player under the row lock (`refused: 'retired'`).
 
 > **Added at the maintenance pass after step 29.** The sentence *"The platform service session
 > owns the balance"* had been false since step 29, which moved the wallet onto the player (its
@@ -1456,6 +1484,42 @@ a session over their id: there is no login to fail.
   `mount` is a fresh wallet on every navigation, and the symptom would point at the top bar rather
   than at the cause.
 
+#### The player's own questions — the name, DELETE ACCOUNT, and why a session was refused (steps 31, 47, 49)
+
+Added at step 49 (debt 132): §12.0 showed only the session and the catalog until then.
+
+```ts
+// POST /player/name · frame player.name — step 31 (playerNumber: step 46)
+interface PlayerNameRequest  { readonly schemaVersion: number; readonly name: string; }
+interface PlayerNameResponse { readonly schemaVersion: number; readonly name: string; readonly playerNumber: number; }
+
+// POST /player/delete · frame player.delete — step 47. 200 retired · 409 a round of theirs is unfinished · 401
+interface PlayerDeleteRequest  { readonly schemaVersion: number; }
+interface PlayerDeleteResponse { readonly schemaVersion: number; readonly deleted: true; readonly playerNumber: number; }
+
+// Every 401 for a session with no open session — step 49
+const ACCOUNT_DELETED_REASON = 'account_deleted';
+interface SessionRefusalBody {
+  readonly error: string;
+  readonly hint?: string;
+  readonly reason?: 'account_deleted';   // ONLY when the session ended because its account was deleted
+}
+
+// Socket close codes — §7.2
+const CLOSE_IDLE_EXPIRED    = 4001;   // step 26: no player input for the idle timeout
+const CLOSE_ACCOUNT_DELETED = 4002;   // step 47: another tab deleted this account (same process)
+```
+
+- **DELETE ACCOUNT retires the player** (migration 007; §9.4's schema note) and ends every session
+  of theirs. On the deleting tab, START A NEW GAME forgets the key and reloads into the lobby.
+- **Every other tab is TOLD (step 49):** a socket on the same process is closed with
+  `CLOSE_ACCOUNT_DELETED`; a socket on another process, or an HTTP tab, gets a 401 whose body
+  carries `reason: "account_deleted"` on its next request. All three show one notice, "THIS ACCOUNT
+  WAS DELETED", with START A NEW GAME. Before step 49 the first said "CONNECTION RESTORED" for what
+  was really a new guest (debt 131) and the others a generic failure (debt 133).
+- **No answer, log line or frame carries a whole player key or session id** except the
+  session-open answer, which hands the browser both (step 49, debt 129).
+
 #### `GET /games` → `GamesListResponse`
 
 ```ts
@@ -1790,6 +1854,7 @@ Begins only when the owner says part 1 is finished.
 | **46** | Player numbers and guest names | Two identifiers: the secret key stays the player UUID (the only thing the browser sends, never shown); a public **player number** (1, 2, 3 …) is an identity column in migration 006 (additive; existing players numbered in creation order; never reused). The default name is `GUEST<number>` (no space, no comma), made on read. The name guard refuses any chosen name starting with "guest" in any capitals; names chosen before stay. `session.open` and `POST /player/name` carry `playerNumber`; log lines show it. No money path changes. | 50 players created at once get 50 different numbers; existing players are numbered in creation order; a deleted player's number is never handed out again; a guessed number gets nothing; "Guest", " GUEST7" and "guestly" are refused and "Tiger" accepted; migration 006 applies on an empty database and on one holding 001–005 rows (with old code still serving), in Compose from a fresh clone; the in-memory path behaves the same |
 | **47** | The profile redesign and DELETE ACCOUNT (placeholder art) | Platform UI, not slot UI: the profile panel and its popups belong to Royal Fortune Slots and open over the lobby and any game. A SHELL asset kit at exact sizes (`profile.*`, `ui.field`, `ui.button.*` in four states, `ui.icon.*`, `modal.plate`), generated placeholders, entering through `apply_overrides` like `replace/`; the panel redrawn on it (header, left card with ring and USERNAME / USER ID / LEVEL, right card holding the five reserved regions, DELETE ACCOUNT); a reusable `Button.ts` and `Modal.ts`. DELETE ACCOUNT is an eighth `LobbySource` question (`POST /player/delete`, `player.delete`): the platform RETIRES the player (migration 007: `status` and `deleted_at` tied by one CHECK; name, number, rounds and ledger stay; sessions released; the key becomes unknown), refused 409 while a round of theirs is unfinished. START A NEW GAME forgets the key and lands in the lobby as a new guest. | Placeholders at exactly the table's sizes in the shell pack, nothing under `games/`; a throwaway `replace/` file lands with no code change; `?debug=layout` passes; NO changes nothing; YES retires the account (the row deleted with `deleted_at` and the name kept; rounds and ledger still there by number); the old key gets a new guest; START A NEW GAME gives a new, higher number; refused during an unfinished round; a second tab becomes a new guest on reconnect; the CHECK refuses either half alone; 007 on an empty database and on one with data, in Compose from a fresh clone; the in-memory path matches |
 | **48** | The profile kit's final art | The owner's 36 kit PNGs (@2x, named by step 47's ids) enter through `replace/` with no change to the atlas or manifest layout; source and licence in `manifest.py`; the kit's README kept under `docs/art/`. Titles and button labels in Orbitron Bold, shipped subset and RENAMED "RFS Display" (its Reserved Font Name; the owner's ruling) with its own licence file, loaded by manifest id like Poppins; field labels and values in Poppins, stacked as the mocks show; text colours and glows are CSS. `fonts.py`'s glyph sheets lose their self-masked paste (debt 126). | A control run on an LF clone reproduces step 47's pack; with the art only the profile, ui and modal images change, zero resize warnings, atlas JSON byte-identical; every state's outline identical to its normal; screenshots beside the mocks over the lobby and the game, every button and field state, the popup and the deleted screen; `?debug=layout` passes; golden unchanged; Compose from a fresh clone serves the new art |
+| **49** | Fixes and loose ends from steps 41–48 | Debt 129: no whole player key or session id in any log line, error, response or frame but the session-open answer (`secrets.ts`). 128: a landing safety net above `landOn` (the guard still uncaught) puts the reels on the server's stops. 125: the load-failure screen says what happened and what to do. 131 / 133: every other tab is told "THIS ACCOUNT WAS DELETED" — the close code 4002 and a 401 with `reason: "account_deleted"` (a contract change). 132: ARCHITECTURE §7.1, §7.2, §9.4, §12.0. 99: `pnpm lint` runs `pnpm chars`. 123: kept open, with its reason. | A byte-search of every output and response finds no whole credential (and finds one when one is put back); a planted throw in `landOn` recovers on the server's stops (stuck with the net off); no raw text on the load-failure screen; the notice on three paths (same process, HTTP, another process); a planted NUL fails lint; golden unchanged; Compose from a fresh clone |
 
 <a name="row34-note"></a>
 > **Row 34 was added by step 34** (2026-11-22), from the owner's brief, after the deployment rulings

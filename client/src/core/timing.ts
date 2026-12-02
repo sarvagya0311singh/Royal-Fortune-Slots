@@ -151,6 +151,18 @@ export const timing = {
   spinTimeout: 8000,
 
   /**
+   * STEP 49 (debt 128) — THE LANDING SAFETY NET's MARGIN, in REEL-CLOCK ms.
+   * After the answer, the net in `GameScreen` waits for the latest landing any
+   * schedule can produce (`latestLandingAfterAnswer` in `ReelSpin.ts`) plus this
+   * much, then puts the reels on the server's stops if `REELS_LANDED` has still
+   * not come. On the REEL clock, not the wall clock, so a tab whose frames are
+   * stalled (hidden, throttled) never trips it: no frames, no reel time. A
+   * margin, not a design number: generous, because it is only ever reached when
+   * the program is already wrong (decided without the owner, step 49).
+   */
+  landingNetMargin: 1500,
+
+  /**
    * THE RECOVERY QUERY's BACKOFF — how long to wait before asking again after
    * an attempt that could not answer (the query failed, or the round was still
    * `OPEN`). Step 23, ruling 3. WALL-CLOCK, for `spinTimeout`'s reason.

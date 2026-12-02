@@ -135,6 +135,18 @@ const SPEED = timing.reel.speed / 1000;
 const POOL_FILL_MS = REEL_POOL_DEPTH / SPEED;
 
 /**
+ * STEP 49 (debt 128): the LATEST the last reel can land after the answer, in
+ * reel-clock ms, whichever schedule is used — for `GameScreen`'s landing safety
+ * net. The profile's first landing is `max(minSpin, answeredAt + stopEase +
+ * POOL_FILL_MS)`, so measured from the answer it is at most the larger of
+ * `minSpin` and `stopEase + POOL_FILL_MS`; the rest follow `reelStagger` apart.
+ * The slam lands all reels together after the pool fills, which is sooner.
+ */
+export function latestLandingAfterAnswer(reels: number): number {
+  return Math.max(timing.minSpin, timing.stopEase + POOL_FILL_MS) + (reels - 1) * timing.reelStagger;
+}
+
+/**
  * How far the reel travels during its ease, in rows, before rounding.
  *
  * `SPEED × stopEase` is how far it would go in that time at full speed; a third
@@ -522,6 +534,15 @@ export class ReelSpin {
    */
   landOn(stops: readonly number[]): Promise<void> {
     this.#assertStops('landOn', stops);
+    // STEP 49 (debt 128), DEV ONLY: a throw on request, from the very place real
+    // ones come from, so the safety net above this can be proved. 'before' throws
+    // before any schedule is written (as `#assertStops` would); 'after' throws
+    // once the schedule is written (as `#assertPoolIsFed` does — debt 30).
+    const planted = import.meta.env.DEV ? this.#debugThrow : null;
+    if (planted === 'before') {
+      this.#debugThrow = null;
+      throw new Error('ReelSpin.landOn: a throw planted by window.motion.throwOnNextLanding("before") (step 49, debt 128)');
+    }
 
     // Not spinning at all — nothing to land. Jump, exactly as step 15 did.
     if (this.#t === null) {
@@ -570,6 +591,10 @@ export class ReelSpin {
     // earlier moment, and `timing.minSpin` never enters the arithmetic.
     if (this.#wantsStop) this.#scheduleSlam(answeredAt);
     else this.#scheduleProfile(answeredAt);
+    if (planted === 'after') {
+      this.#debugThrow = null;
+      throw new Error('ReelSpin.landOn: a throw planted by window.motion.throwOnNextLanding("after") — the schedule is already written (step 49, debt 128)');
+    }
     if (import.meta.env.DEV) log.reels(() => `landOn [${stops.join(',')}] at t ${String(Math.round(answeredAt))} · ${this.#wantsStop ? 'SLAM (STOP was pressed)' : 'profile'} · lands at [${(this.#landAt ?? []).map((x) => String(Math.round(x))).join(', ')}]`);
 
     return new Promise<void>((resolve) => {
@@ -893,6 +918,29 @@ export class ReelSpin {
    * @returns the error's message, or `null` if it unexpectedly did NOT throw —
    *   which would itself be the finding.
    */
+  /** STEP 49, DEV only: which throw `landOn` plants next, if any. */
+  #debugThrow: 'before' | 'after' | null = null;
+
+  /** STEP 49, DEV only: make the NEXT `landOn` throw (debt 128's proof). */
+  debugThrowOnNextLanding(where: 'before' | 'after'): void {
+    if (import.meta.env.DEV) this.#debugThrow = where;
+  }
+
+  /**
+   * STEP 49 (debt 128): THE SAFETY NET's LANDING — put the reels at rest on the
+   * SERVER's stops in one frame, and settle anyone awaiting `landOn`. `snapBack`'s
+   * twin, onto the round's real result rather than the old grid: the server
+   * produced these stops, so showing them presents nothing invented. Called only
+   * by `GameScreen`'s landing net, after a landing failed to finish.
+   */
+  snapTo(stops: readonly number[]): void {
+    if (import.meta.env.DEV) log.reels(() => `snapTo [${stops.join(',')}] in one frame (the landing never finished — debt 128's net)`);
+    const pending = this.#settle;
+    this.#settle = null;
+    this.placeAt(stops);
+    pending?.();
+  }
+
   debugSlamByRuling(): string | null {
     if (this.#t === null || this.#answeredAt === null) {
       return 'not spinning, or the server has not answered yet';

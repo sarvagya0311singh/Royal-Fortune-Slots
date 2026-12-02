@@ -40,6 +40,7 @@ import { queryRound } from './slot/roundQuery.js';
 import { settleSpin } from './slot/spinProxy.js';
 import type { Storage, Transport } from './storage/index.js';
 import { queryBalance } from './wallet/balanceQuery.js';
+import { describeError } from './secrets.js';
 
 const log = createLogger('platform');
 
@@ -77,14 +78,14 @@ export async function answerSessionOpen(storage: Storage, transport: Transport, 
     const session = await storage.sessions.create(player.id, transport);
     const balance = await storage.wallets.balance(player.id);
     if (balance === undefined) {
-      log.error(`[platform] player ${player.id} has no wallet — players.create's invariant broke`);
+      log.error(`[platform] player ${String(player.number)} has no wallet — players.create's invariant broke`); // step 49: the number, not the key
       return { status: 500, body: { error: 'that player has no wallet' } };
     }
     // STEP 30: where the player stands, §9.7's three numbers. A player has ONE
     // level across every slot, so it travels with the session, not a config.
     const standing = await storage.players.standing(player.id);
     if (standing === undefined) {
-      log.error(`[platform] player ${player.id} has no standing — players.create's invariant broke`);
+      log.error(`[platform] player ${String(player.number)} has no standing — players.create's invariant broke`);
       return { status: 500, body: { error: 'that player has no level' } };
     }
     const progress = progressFor(standing);
@@ -120,7 +121,7 @@ export async function answerSessionOpen(storage: Storage, transport: Transport, 
   } catch (error) {
     // The client must be able to tell "the server said no" from "the server
     // said something I could not parse". A 500 with a JSON body does that.
-    log.error('[platform] /session/open failed:', error);
+    log.error('[platform] /session/open failed:', describeError(error)); // step 49: scrubbed (debt 129)
     return { status: 500, body: { error: 'could not open a session' } };
   }
 }
@@ -158,7 +159,7 @@ export async function answerSlotConfig(
   try {
     return await proxySlotConfig({ gameId, sessionId }, storage);
   } catch (error) {
-    log.error('[platform] /slot/:gameId/config failed:', error);
+    log.error('[platform] /slot/:gameId/config failed:', describeError(error)); // step 49: scrubbed (debt 129)
     return { status: 500, body: { error: 'could not assemble the slot config' } };
   }
 }
@@ -181,7 +182,7 @@ export async function answerSpin(
   try {
     return await settleSpin({ gameId, sessionId, body }, storage);
   } catch (error) {
-    log.error('[platform] /slot/:gameId/spin failed:', error);
+    log.error('[platform] /slot/:gameId/spin failed:', describeError(error)); // step 49: scrubbed (debt 129)
     return { status: 500, body: { error: 'could not settle that spin' } };
   }
 }
@@ -195,7 +196,7 @@ export async function answerRound(
   try {
     return await queryRound({ sessionId, clientRoundId }, storage);
   } catch (error) {
-    log.error('[platform] /round failed:', error);
+    log.error('[platform] /round failed:', describeError(error)); // step 49: scrubbed (debt 129)
     return { status: 500, body: { error: 'could not read that round' } };
   }
 }
@@ -205,7 +206,7 @@ export async function answerPlayerName(storage: Storage, sessionId: string | nul
   try {
     return await updateName({ sessionId, body }, storage);
   } catch (error) {
-    log.error('[platform] /player/name failed:', error);
+    log.error('[platform] /player/name failed:', describeError(error)); // step 49: scrubbed (debt 129)
     return { status: 500, body: { error: 'could not store that name' } };
   }
 }
@@ -223,7 +224,7 @@ export async function answerPlayerDelete(
   try {
     return await retirePlayer({ sessionId, body }, storage);
   } catch (error) {
-    log.error('[platform] /player/delete failed:', error);
+    log.error('[platform] /player/delete failed:', describeError(error)); // step 49: scrubbed (debt 129)
     return { status: 500, body: { error: 'could not delete that account' } };
   }
 }
@@ -233,7 +234,7 @@ export async function answerBalance(storage: Storage, sessionId: string | null):
   try {
     return await queryBalance({ sessionId }, storage);
   } catch (error) {
-    log.error('[platform] /balance failed:', error);
+    log.error('[platform] /balance failed:', describeError(error)); // step 49: scrubbed (debt 129)
     return { status: 500, body: { error: 'could not read that balance' } };
   }
 }

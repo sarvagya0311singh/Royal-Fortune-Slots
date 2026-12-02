@@ -126,6 +126,8 @@ import type { CellReading } from './ReelView';
 // bundle with every test still green. The handle below is assigned from the
 // scene, which lives on the other side of the dynamic import.
 import type { ReelLanding, ReelSample } from './ReelSpin';
+import { latestLandingAfterAnswer } from './ReelSpin';
+import { explainLoadFailure } from './loadFailure';
 // STATIC, AND PIXI-FREE. `core/fsm/` imports nothing at all — `SpinFsm` imports
 // `transitions`, and `transitions` imports nothing — so naming them here costs
 // the lobby's bundle about sixty lines and no library. The same reasoning as
@@ -267,6 +269,9 @@ declare global {
       announcing: () => boolean;
       /** Step 23: is the 8 s watchdog armed right now? */
       watchdogArmed: () => boolean;
+      /** Step 49: the landing safety net (debt 128). */
+      landingNetArmed: () => boolean;
+      landingNet: (on: boolean) => void;
     } | null;
     /**
      * TEMPORARY DEBUG HANDLE — §10's spin FSM, or null when no game is up.
@@ -431,6 +436,8 @@ declare global {
       /** §10.1.1's STOP, straight at the motion. Step 18. */
       requestStop: () => boolean;
       wantsStop: () => boolean;
+      /** Step 49, DEV only: make the next landOn throw (debt 128's proof). */
+      throwOnNextLanding: (where: 'before' | 'after') => void;
     } | null;
   }
 }
@@ -748,6 +755,11 @@ export class GameScreen implements Screen {
    * `setTimeout` — see `timing.spinTimeout` for why not the spin clock.
    */
   #watchdog: ReturnType<typeof setTimeout> | null = null;
+
+  /** STEP 49 (debt 128): the landing safety net's interval, armed at the answer. */
+  #landingNet: ReturnType<typeof setInterval> | null = null;
+  /** STEP 49, DEV only: `window.spin.landingNet(false)` turns the net off (the proof's "before"). */
+  #landingNetOn = true;
 
   /** §7.6's recovery, while one is asking. Step 23. Cancelled by teardown. */
   #recovery: Recovery | null = null;
@@ -1666,6 +1678,11 @@ export class GameScreen implements Screen {
         },
         announcing: () => this.#announcing,
         watchdogArmed: () => this.#watchdog !== null,
+        // STEP 49 (debt 128), DEV proof only: is the landing net armed, and turn it on/off.
+        landingNetArmed: () => this.#landingNet !== null,
+        landingNet: (on: boolean) => {
+          this.#landingNetOn = on;
+        },
       };
       // TEMPORARY DEBUG HANDLE — the machine. §10.6's overlay is the picture;
       // this is the instrument. It is how the 7 x 11 legality matrix is taken,
@@ -1795,6 +1812,10 @@ export class GameScreen implements Screen {
         // end-to-end path is measured through the button against a slow server.
         requestStop: () => scene.motion().requestStop(),
         wantsStop: () => scene.motion().wantsStop(),
+        // STEP 49 (debt 128), DEV only: plant a throw in the NEXT landOn.
+        throwOnNextLanding: (where: 'before' | 'after') => {
+          scene.motion().debugThrowOnNextLanding(where);
+        },
       };
 
       // TEMPORARY DEBUG HANDLE, assigned where the scene is actually made — the
@@ -2037,7 +2058,14 @@ export class GameScreen implements Screen {
         // `READY_TO_STOP` above for why the budget lives there.
         const landing = this.#round;
         if (import.meta.env.DEV) log.spin(() => `[${rid(landing?.clientRoundId)}] landing on [${result.reelStops.join(',')}]${landing?.recovered ? ' — LATE, from recovery' : ''}`);
+        // STEP 49 (debt 128): THE SAFETY NET, armed BEFORE the landing and
+        // ABOVE it. `landOn` is not wrapped in a try: its guard is never caught,
+        // softened or widened (step 18), so a throw still rejects this handler
+        // and surfaces in the console as it always did. What changes is that the
+        // round no longer waits for an event that cannot come — see `#armLandingNet`.
+        this.#armLandingNet(landing, result.reelStops, fsm, scene);
         await scene.motion().landOn(result.reelStops);
+        this.#clearLandingNet();
         if (!mine()) return;
         if (import.meta.env.DEV) log.spin(() => `[${rid(landing?.clientRoundId)}] reels down → REELS_LANDED`);
         fsm.send('REELS_LANDED');
@@ -2392,6 +2420,60 @@ export class GameScreen implements Screen {
   }
 
   /**
+   * STEP 49 (debt 128) — THE LANDING SAFETY NET.
+   *
+   * Step 45 found that ANY throw out of `ReelSpin.landOn` stranded the game in
+   * `STOPPING`: the 8 s watchdog is disarmed at the answer, `REELS_LANDED` never
+   * comes, and the button's STOP does nothing — a reload was the only way out.
+   * The guard that throws must keep throwing (step 18), so the net sits ABOVE
+   * it and catches nothing. Armed at the answer, it looks every 250 ms. It acts
+   * only when this round is still in `STOPPING` AND either:
+   *   - the reels have come to REST without the landing being reported (a throw
+   *     after the schedule was written: the reels ran it out, nobody awaited), or
+   *   - the REEL clock has run past the latest landing any schedule can make
+   *     (`latestLandingAfterAnswer`) plus `timing.landingNetMargin`.
+   * Measured on the reel clock, so a tab with stalled frames never trips it.
+   * Then: the reels go straight onto the SERVER's stops (`snapTo`), `REELS_LANDED`
+   * is sent, and the round presents as any other — the result and the balance
+   * are the server's either way; only the display recovers. One loud error.
+   */
+  #armLandingNet(round: RoundInFlight | null, stops: readonly number[], fsm: SpinFsm, scene: GameScene): void {
+    this.#clearLandingNet();
+    if (import.meta.env.DEV && !this.#landingNetOn) return; // DEV only: the "before" of the proof
+    const motion = scene.motion();
+    const from = motion.clock().t ?? 0;
+    const budget = latestLandingAfterAnswer(stops.length) + timing.landingNetMargin;
+    this.#landingNet = setInterval(() => {
+      if (this.#fsm !== fsm || this.#round !== round || fsm.state !== 'STOPPING') {
+        this.#clearLandingNet();
+        return;
+      }
+      const t = motion.clock().t;
+      const atRest = t === null;
+      if (!atRest && t - from < budget) return;
+      this.#clearLandingNet();
+      log.error(
+        `[game] DEBT 128's SAFETY NET: the landing on [${stops.join(',')}] did not finish ` +
+          (atRest ? '(the reels came to rest, but the landing was never reported)' : `(${String(Math.round(t - from))} ms of reel time after the answer; the latest a landing can take is ${String(Math.round(budget - timing.landingNetMargin))} ms)`) +
+          ' — most likely a throw out of ReelSpin.landOn, printed above as an uncaught error. ' +
+          "The reels are put on the server's stops and the round is presented; the money is the server's either way.",
+      );
+      motion.snapTo(stops);
+      // `snapTo` settles a pending `landOn`, whose own continuation then sends
+      // REELS_LANDED; only if that did not happen (the throw left nothing to
+      // settle) is it sent here. The machine ignores an illegal second one anyway.
+      queueMicrotask(() => {
+        if (this.#fsm === fsm && fsm.state === 'STOPPING') fsm.send('REELS_LANDED');
+      });
+    }, 250);
+  }
+
+  #clearLandingNet(): void {
+    if (this.#landingNet !== null) clearInterval(this.#landingNet);
+    this.#landingNet = null;
+  }
+
+  /**
    * THE ROUND FAILED — by a failed request or by the watchdog, whichever came
    * first. Step 23. Records how, then `REQUEST_FAILED`. Called once per round:
    * both callers check `round.failure` first.
@@ -2580,8 +2662,22 @@ export class GameScreen implements Screen {
     // URL and what to start, the proxy's messages name the game and the service.
     // The addresses that were TRIED, as opposed to the one that failed, are in
     // the console line above.
-    detail.textContent = error instanceof Error ? error.message : String(error);
+    // STEP 49 (debt 125): NOT the error's own sentence any more. That carried the
+    // platform's raw text and JSON ("platform: WS slot.config #2 to ws://…
+    // returned HTTP 502. {"error":…}") onto the player's screen. Step 42's rule:
+    // the player sees what happened and what to do (`loadFailure.ts`); the
+    // console line above keeps the error itself, addresses and all.
+    const copy = explainLoadFailure(error);
+    detail.textContent = copy.what;
+    detail.dataset.what = 'true';
     box.appendChild(detail);
+    const todo = document.createElement('div');
+    todo.style.fontSize = '15px';
+    todo.style.lineHeight = '1.6';
+    todo.style.marginTop = '6px';
+    todo.textContent = copy.todo;
+    todo.dataset.todo = 'true';
+    box.appendChild(todo);
 
     host.appendChild(box);
   }
@@ -2684,6 +2780,7 @@ export class GameScreen implements Screen {
     // (and its ask's deadline). Both are identity-guarded, but a guard is not a
     // reason to leave a timer armed — the ten-lap test counts them at zero.
     this.#clearWatchdog();
+    this.#clearLandingNet(); // step 49
     this.#recovery?.cancel();
     this.#recovery = null;
     // STEP 27: a resume's notice still up for THIS screen goes with it — left

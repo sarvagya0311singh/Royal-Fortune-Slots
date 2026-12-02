@@ -36,6 +36,7 @@ import type {
   Transport,
   WalletRepository,
 } from './Repository.js';
+import { shortKey } from '../secrets.js'; // step 49: thrown messages carry no whole key
 // STEP 28: one line when a release takes fences with it (debt 55's lifetime).
 import { createLogger, rid } from '@rfs/server-log';
 
@@ -145,9 +146,19 @@ class InMemorySessionRepository implements SessionRepository {
    * the session that wrote it does). STEP 29: NOT the wallet.
    */
   readonly #onRelease: (id: string) => void;
+  /** STEP 49: every RELEASED session's player, so a 401 can later say "this account was deleted". */
+  readonly #released = new Map<string, string>();
+  readonly #isRetired: (playerId: string) => boolean;
 
-  constructor(onRelease: (id: string) => void) {
+  constructor(onRelease: (id: string) => void, isRetired: (playerId: string) => boolean) {
     this.#onRelease = onRelease;
+    this.#isRetired = isRetired;
+  }
+
+  /** STEP 49: released, and its player retired. */
+  endedByRetirement(id: string): Promise<boolean> {
+    const playerId = this.#released.get(id);
+    return Promise.resolve(playerId !== undefined && this.#isRetired(playerId));
   }
 
   /**
@@ -167,6 +178,8 @@ class InMemorySessionRepository implements SessionRepository {
   }
 
   release(id: string): Promise<void> {
+    const session = this.#sessions.get(id);
+    if (session !== undefined) this.#released.set(id, session.playerId);
     this.#sessions.delete(id);
     this.#onRelease(id);
     return Promise.resolve();
@@ -176,6 +189,7 @@ class InMemorySessionRepository implements SessionRepository {
   endAllOf(playerId: string): string[] {
     const ended = [...this.#sessions.values()].filter((s) => s.playerId === playerId).map((s) => s.id);
     for (const id of ended) {
+      this.#released.set(id, playerId);
       this.#sessions.delete(id);
       this.#onRelease(id);
     }
@@ -292,7 +306,7 @@ class InMemoryRoundRepository implements RoundRepository {
     // proxy's ordering broke, and a repository that quietly accepted either
     // would hide the one bug that costs money.
     if (existing === undefined) {
-      throw new Error(`rounds: no OPEN round '${clientRoundId}' for player '${playerId}'.`);
+      throw new Error(`rounds: no OPEN round '${clientRoundId}' for player '${shortKey(playerId)}'.`);
     }
     if (existing.state !== 'OPEN') {
       throw new Error(
@@ -302,7 +316,7 @@ class InMemoryRoundRepository implements RoundRepository {
     const held = this.#balances.get(playerId);
     const before = this.#standings.get(playerId);
     if (held === undefined || before === undefined) {
-      throw new Error(`wallet: no wallet or standing for player '${playerId}'.`);
+      throw new Error(`wallet: no wallet or standing for player '${shortKey(playerId)}'.`);
     }
     // STEP 30: the gate first, as in Postgres — a locked bet is refused
     // whatever the wallet holds.
@@ -388,9 +402,12 @@ export function createInMemoryStorage(): Storage {
   const standings: Standings = new Map();
   const retired: Retired = new Map();
   const rounds = new InMemoryRoundRepository(balances, standings, retired);
-  const sessions = new InMemorySessionRepository((id) => {
-    rounds.forgetFencesOf(id);
-  });
+  const sessions = new InMemorySessionRepository(
+    (id) => {
+      rounds.forgetFencesOf(id);
+    },
+    (playerId) => retired.has(playerId),
+  );
   return {
     players: new InMemoryPlayerRepository(
       balances,

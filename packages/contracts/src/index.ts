@@ -1010,6 +1010,22 @@ export interface PlayerNameResponse {
 // a spin the platform is still settling would otherwise land in an account
 // that no longer exists. The player tries again once the reels have landed.
 
+/**
+ * STEP 49 (debts 131, 133) — WHY A SESSION WAS REFUSED. A 401 for a session that
+ * ended because its ACCOUNT WAS DELETED (in another tab, or on another platform
+ * process) carries `reason: "account_deleted"`, so the client can say so instead
+ * of a generic failure. The socket's twin is the close code `CLOSE_ACCOUNT_DELETED`.
+ * Every other refusal has no `reason`, as before.
+ */
+export const ACCOUNT_DELETED_REASON = 'account_deleted';
+
+/** The body of a refused session (401). `reason` only when the account was deleted. */
+export interface SessionRefusalBody {
+  readonly error: string;
+  readonly hint?: string;
+  readonly reason?: typeof ACCOUNT_DELETED_REASON;
+}
+
 /** `POST /player/delete`'s body · the `player.delete` frame's payload. Nothing but the version: the session says who. */
 export interface PlayerDeleteRequest {
   readonly schemaVersion: number;

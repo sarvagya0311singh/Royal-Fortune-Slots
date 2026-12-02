@@ -26,6 +26,8 @@ import { checkPlayerName, GUEST_NAME_PREFIX, SCHEMA_VERSION } from '@rfs/contrac
 import { createLogger } from '@rfs/server-log';
 
 import type { Storage } from '../storage/index.js';
+import { sessionRefusal } from './sessionRefusal.js'; // step 49
+import { shortKey } from '../secrets.js';
 
 const log = createLogger('platform');
 
@@ -71,10 +73,10 @@ export async function updateName(request: NameUpdateRequest, storage: Storage): 
   if (session === undefined) {
     return {
       status: 401,
-      body: {
-        error: `unknown session '${request.sessionId}'`,
+      body: await sessionRefusal(storage, request.sessionId, {
+        error: `unknown session '${shortKey(request.sessionId)}'`, // step 49: never echoed whole (debt 129)
         hint: 'This platform has no open session with that id. Open one with POST /session/open, sending your playerId.',
-      },
+      }),
     };
   }
 

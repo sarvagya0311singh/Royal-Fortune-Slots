@@ -47,7 +47,8 @@
 // from what was SENT and what ARRIVED (`netSummary.ts`). This function is the
 // client's one network seam, so one set of lines here covers every route.
 import { log } from './log';
-import { describeNoReply, describeReply, describeRequest } from './netSummary';
+import { describeNoReply, describeReply, describeRequest, forConsole } from './netSummary';
+import { isAccountDeleted, reportAccountDeleted } from './net/accountDeleted';
 
 /**
  * Where the platform service lives.
@@ -136,8 +137,12 @@ export async function requestJson<T>(
     const detail = await response.text();
     if (import.meta.env.DEV) log.net(
       () => describeReply(method, path, body, response.status, Math.round(performance.now() - started), parsedOrText(detail)),
-      () => parsedOrText(detail),
+      () => forConsole(parsedOrText(detail)),
     );
+    // STEP 49 (debt 133): an HTTP tab learns that its account was deleted from
+    // the next refusal. Reported to the kernel's one listener point; the request
+    // still rejects as before, so its caller's own handling is unchanged.
+    if (isAccountDeleted(response.status, parsedOrText(detail))) reportAccountDeleted(`HTTP ${method} ${path.split('?')[0]} → 401 account_deleted`);
     throw new Error(
       `platform: ${method} ${url} returned HTTP ${String(response.status)}.\n  ${detail}`,
     );
@@ -156,7 +161,7 @@ export async function requestJson<T>(
   // OUTSIDE the try, so nothing the logger does can be mistaken for a bad body.
   if (import.meta.env.DEV) log.net(
     () => describeReply(method, path, body, response.status, Math.round(performance.now() - started), parsed),
-    () => parsed,
+    () => forConsole(parsed),
   );
   return parsed;
 }

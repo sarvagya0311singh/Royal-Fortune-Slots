@@ -57,6 +57,23 @@ export function describeRequest(method: string, path: string, body: unknown): st
   return parts.join('  ');
 }
 
+/**
+ * STEP 49 (debt 129): a payload as the CONSOLE may see it. The player key
+ * (`playerId`, the secret since step 46) and the session id are bearer
+ * credentials; a reply's expandable detail used to show both whole. A shallow
+ * copy with each cut to 8 characters; anything that is not an object passes
+ * through. The page still HOLDS both (it must); only what is printed changes.
+ */
+export function forConsole(payload: unknown): unknown {
+  if (!isObj(payload)) return payload;
+  const out: Record<string, unknown> = { ...payload };
+  for (const key of ['playerId', 'sessionId']) {
+    const value = out[key];
+    if (typeof value === 'string' && value.length > 8) out[key] = `${value.slice(0, 8)}…`;
+  }
+  return out;
+}
+
 /** The payload's own shape and key facts. */
 function shapeOf(body: unknown): string {
   if (!isObj(body)) return `non-object payload (${typeof body})`;

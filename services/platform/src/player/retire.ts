@@ -25,6 +25,8 @@ import { SCHEMA_VERSION } from '@rfs/contracts';
 import { createLogger } from '@rfs/server-log';
 
 import type { Storage } from '../storage/index.js';
+import { accountDeleted, sessionRefusal } from './sessionRefusal.js'; // step 49
+import { shortKey } from '../secrets.js';
 
 const log = createLogger('platform');
 
@@ -59,10 +61,10 @@ export async function retirePlayer(request: RetireRequest, storage: Storage): Pr
   if (session === undefined) {
     return {
       status: 401,
-      body: {
-        error: `unknown session '${request.sessionId}'`,
+      body: await sessionRefusal(storage, request.sessionId, {
+        error: `unknown session '${shortKey(request.sessionId)}'`, // step 49: never echoed whole (debt 129)
         hint: 'This platform has no open session with that id — it was never opened, or it ended (an account deleted from another tab ends every session of it).',
-      },
+      }),
     };
   }
 
@@ -95,13 +97,7 @@ export async function retirePlayer(request: RetireRequest, storage: Storage): Pr
     // The session was found a moment ago, so its player was active then: a
     // second tab retired it in between. The same answer an ended session gets.
     log.wallet(() => `session ${session.id.slice(0, 8)} · DELETE · its player was already retired`);
-    return {
-      status: 401,
-      body: {
-        error: "this session's player is not an active account",
-        hint: 'It was deleted a moment ago, probably from another tab. Open a new session to play on as a new guest.',
-      },
-    };
+    return { status: 401, body: accountDeleted() }; // step 49: with the contract's reason
   }
 
   log.wallet(

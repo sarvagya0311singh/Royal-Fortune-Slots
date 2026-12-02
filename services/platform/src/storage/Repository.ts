@@ -172,6 +172,14 @@ export interface SessionRepository {
    * fences it wrote (step 28's ruling on debt 55, kept).
    */
   release(id: string): Promise<void>;
+  /**
+   * STEP 49 (debts 131, 133): did this session END because its player was
+   * RETIRED (DELETE ACCOUNT)? `true` for a released session whose player's status
+   * is 'deleted' — however it was released, by whichever process. `false` for an
+   * open session, an unknown id, or a living player's. It lets a 401 say "this
+   * account was deleted" instead of "unknown session".
+   */
+  endedByRetirement(id: string): Promise<boolean>;
 }
 
 /**

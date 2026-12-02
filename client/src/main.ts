@@ -82,6 +82,10 @@ import type { SocketStats } from './core/net/Socket';
 import { SocketLobbySource } from './core/net/SocketLobbySource';
 import { SocketSpinSource, socketSpinSourceStats } from './core/net/SocketSpinSource';
 import type { SessionOpenResponse } from '@rfs/contracts';
+import { CLOSE_ACCOUNT_DELETED } from '@rfs/contracts';
+import { onAccountDeleted, reportAccountDeleted, accountDeletedReports } from './core/net/accountDeleted';
+import { createAccountDeletedNotice } from './ui/AccountDeletedNotice';
+import type { AccountDeletedNotice } from './ui/AccountDeletedNotice';
 import { alwaysReady, createConnection, detachedConnectionMachine } from './core/net/connection';
 import type { ConnectionGate } from './core/net/connection';
 import { CONN_EVENTS, CONN_STATES, CONN_TRANSITION_COUNT, connectionTransitions } from './core/net/connectionTransitions';
@@ -334,6 +338,8 @@ if (import.meta.env.DEV) {
     // STEP 47: the DELETE ACCOUNT popup's state, and every kit button on screen
     // (so a test can set `disabled` and screenshot the state).
     deleteAccount: () => deleteAccount.read(),
+    // STEP 49: the other-tab notice, and how often the fact was heard.
+    accountDeleted: () => ({ ...accountDeletedNotice.read(), reports: accountDeletedReports() }),
     kitButtons: () => ({ ...profile.buttons(), popup: deleteAccount.buttons() }),
   };
 }
@@ -495,22 +501,35 @@ const outOfCoins: OutOfCoinsPopup = createOutOfCoinsPopup(mount, assets, () => {
 // for the retired player, and a fresh page is the one path on which none of it
 // can survive — `core/session.ts`'s one-session-per-page rule stays true. The
 // query string is kept (the transport, `?debug=layout`).
-const deleteAccount: DeleteAccountPopup = createDeleteAccountPopup(
-  mount,
-  assets,
-  () => lobbySource.deletePlayer(),
-  () => {
-    void currentSession.then(
-      (opened) => {
-        forgetPlayerId(opened.playerId);
-        window.location.assign(LOBBY_PATH + window.location.search);
-      },
-      () => {
-        window.location.assign(LOBBY_PATH + window.location.search);
-      },
-    );
-  },
-);
+// STEP 49: one START A NEW GAME for both screens that offer it — this tab's
+// deleted screen, and the notice another tab's deletion brings (below).
+const startNewGame = (): void => {
+  void currentSession.then(
+    (opened) => {
+      forgetPlayerId(opened.playerId);
+      window.location.assign(LOBBY_PATH + window.location.search);
+    },
+    () => {
+      window.location.assign(LOBBY_PATH + window.location.search);
+    },
+  );
+};
+const deleteAccount: DeleteAccountPopup = createDeleteAccountPopup(mount, assets, () => lobbySource.deletePlayer(), startNewGame);
+
+// STEP 49 (debts 131, 133): "THIS ACCOUNT WAS DELETED" for a tab that did not
+// press YES — heard as the socket's CLOSE_ACCOUNT_DELETED, or a 401 carrying
+// `reason: "account_deleted"` on either transport (`core/net/accountDeleted.ts`).
+// Not over this tab's OWN deleted screen, which already says it and offers the
+// same button.
+const accountDeletedNotice: AccountDeletedNotice = createAccountDeletedNotice(mount, assets, startNewGame);
+onAccountDeleted(() => {
+  if (deleteAccount.mode === 'deleted') return;
+  profile.close();
+  accountDeletedNotice.show();
+});
+socket?.onClose((code) => {
+  if (code === CLOSE_ACCOUNT_DELETED) reportAccountDeleted(`the socket closed with ${String(CLOSE_ACCOUNT_DELETED)} (CLOSE_ACCOUNT_DELETED)`);
+});
 
 const profile: ProfilePanel = createProfilePanel(
   mount,
@@ -594,6 +613,7 @@ declare global {
       readonly profile: () => ReturnType<ProfilePanel['read']>;
       readonly profileNodes: () => number;
       readonly deleteAccount: () => ReturnType<DeleteAccountPopup['read']>;
+      readonly accountDeleted: () => ReturnType<AccountDeletedNotice['read']> & { readonly reports: number };
       readonly kitButtons: () => { readonly close: KitButton; readonly deleteAccount: KitButton; readonly popup: readonly KitButton[] };
     };
   }

@@ -59,7 +59,8 @@ import type { InputKind, SocketControl, SocketReply, SocketRequest, SocketReques
 import { SOCKET_PATH } from '@rfs/contracts';
 
 import { log } from '../log';
-import { describeNoReply, describeReply, describeRequest } from '../netSummary';
+import { describeNoReply, describeReply, describeRequest, forConsole } from '../netSummary';
+import { isAccountDeleted, reportAccountDeleted } from './accountDeleted';
 
 /**
  * The socket's address: the platform's own origin, `http` → `ws`, at `SOCKET_PATH`.
@@ -349,7 +350,7 @@ export class Socket {
         this.#droppedAbandoned += 1;
         if (import.meta.env.DEV) {
           const ms = Math.round(performance.now() - gaveUp.started);
-          log.net(() => `${describeReply('WS', label, gaveUp.payload, reply.status, ms, reply.payload)}  → DROPPED: its caller abandoned it; not delivered`, () => reply.payload);
+          log.net(() => `${describeReply('WS', label, gaveUp.payload, reply.status, ms, reply.payload)}  → DROPPED: its caller abandoned it; not delivered`, () => forConsole(reply.payload));
         }
         return;
       }
@@ -365,12 +366,16 @@ export class Socket {
     this.#pending.delete(id as number);
     entry.unlisten();
     const ms = Math.round(performance.now() - entry.started);
-    if (import.meta.env.DEV) log.net(() => describeReply('WS', label, entry.payload, reply.status, ms, reply.payload), () => reply.payload);
+    if (import.meta.env.DEV) log.net(() => describeReply('WS', label, entry.payload, reply.status, ms, reply.payload), () => forConsole(reply.payload));
     this.#repliesDelivered += 1;
     if (reply.status >= 200 && reply.status < 300) {
       entry.resolve(reply.payload);
       return;
     }
+    // STEP 49 (debt 133): refused because the account was deleted (through
+    // another platform process, which could not close this socket). Reported;
+    // the request still rejects exactly as before.
+    if (isAccountDeleted(reply.status, reply.payload)) reportAccountDeleted(`WS ${label} → 401 account_deleted`);
     // The same words `requestJson` uses for a non-2xx, with the frame in place
     // of the URL, so an error message reads the same whichever transport sent it.
     entry.reject(new Error(`platform: WS ${label} to ${this.#url} returned HTTP ${String(reply.status)}.\n  ${JSON.stringify(reply.payload)}`));

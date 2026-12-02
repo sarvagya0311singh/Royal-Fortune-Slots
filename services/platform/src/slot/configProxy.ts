@@ -40,6 +40,8 @@ import { slotRequestInit } from './sigv4.js';
 import { slotAnsweredWrongly, slotRefused, slotTimedOut, slotUnreachable } from './upstreamFailure.js';
 import { isUpstreamTimeout, UPSTREAM_TIMEOUT_MS } from '../config.js';
 import type { Storage } from '../storage/index.js';
+import { sessionRefusal } from '../player/sessionRefusal.js'; // step 49
+import { playerLabel, shortKey } from '../secrets.js';
 // THE LOGGER (logging pass): this file's faults through `log.error`, text unchanged.
 import { createLogger } from '@rfs/server-log';
 
@@ -131,17 +133,17 @@ export async function proxySlotConfig(
   if (session === undefined) {
     return {
       status: 401,
-      body: {
+      body: await sessionRefusal(storage, request.sessionId, {
         // The id is echoed back deliberately. It is opaque to the client, so
         // "the one I sent" is the only way the client can tell a typo'd header
         // from a session this service has forgotten — which after a platform
         // restart is EVERY session, because part 1 persists nothing (§9.4).
-        error: `unknown session '${request.sessionId}'`,
+        error: `unknown session '${shortKey(request.sessionId)}'`, // step 49: never echoed whole (debt 129)
         hint:
           'This platform has no record of that session. Part 1 keeps sessions in memory ' +
           '(§9.4), so restarting the platform service forgets every one of them — reload ' +
           'the page to open a new one.',
-      },
+      }),
     };
   }
 
@@ -265,7 +267,7 @@ export async function proxySlotConfig(
     // impossible (it opens the wallet in the same act). Reaching here means
     // that invariant broke, which is a defect in this service and not
     // something the caller did — hence 500, and hence no advice.
-    log.error(`[platform] player ${session.playerId} has no wallet — players.create's invariant broke`);
+    log.error(`[platform] ${await playerLabel(storage, session.playerId)} has no wallet — players.create's invariant broke`); // step 49: never the whole key
     return {
       status: 500,
       body: { error: "that session's player has no wallet" },

@@ -37,12 +37,15 @@ import { applySprite } from './domAssets';
  * opens from, so the profile and the out-of-coins pop-up each move down one,
  * and the order is written here once, top to bottom:
  *
- *   connection 1000  a dropped connection is what the player must see, over anything
+ *   accountDeleted 1001  STEP 49: "THIS ACCOUNT WAS DELETED" — terminal; it sits over the
+ *                    connection overlay because the 4002 close that brings it ALSO drops
+ *                    the connection, and "connection lost" would be the wrong story
+ *   connection 1000  a dropped connection is what the player must see, over anything else
  *   popup       999  `Modal.ts` — DELETE ACCOUNT and its deleted screen (later popups too)
  *   outOfCoins  998  shown only on a spin press, which the profile's scrim covers anyway
  *   profile     997  the profile panel
  */
-export const LAYER = { connection: 1000, popup: 999, outOfCoins: 998, profile: 997 } as const;
+export const LAYER = { accountDeleted: 1001, connection: 1000, popup: 999, outOfCoins: 998, profile: 997 } as const;
 
 /** The scrim: the same colour all three layers used, now named once. */
 const SCRIM = 'rgba(8, 6, 20, 0.66)';

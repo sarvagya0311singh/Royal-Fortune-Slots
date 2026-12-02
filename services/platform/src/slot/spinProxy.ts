@@ -118,6 +118,8 @@ import { slotAnsweredWrongly, slotRefused, slotTimedOut, slotUnreachable } from 
 import { CRASH_AFTER_SETTLE, CRASH_ENV, isUpstreamTimeout, UPSTREAM_TIMEOUT_MS } from '../config.js';
 import { award, progressFor, xpFor } from '../levels.js';
 import type { Storage } from '../storage/index.js';
+import { accountDeleted, sessionRefusal } from '../player/sessionRefusal.js'; // step 49
+import { describeError, shortKey } from '../secrets.js';
 // THE LOGGER (logging pass): `round` for the round's life — open, replay,
 // refusal, release, settle — and `wallet` for every debit and credit with the
 // balance either side. Every line carries the clientRoundId's first 8 characters,
@@ -323,13 +325,17 @@ async function runSpin(
 ): Promise<SpinProxyResult> {
   const session = await storage.sessions.find(sessionId);
   if (session === undefined) {
-    return bad(
-      401,
-      `unknown session '${sessionId}'`,
-      'This platform has no record of that session. Part 1 keeps sessions in memory (§9.4), so ' +
-        'restarting the platform service forgets every one of them — and with them every round ' +
-        'record, so a retry after a platform restart would be a NEW spin.',
-    );
+    // STEP 49 (debts 131, 133): the account-deleted body when that is why.
+    return {
+      status: 401,
+      body: await sessionRefusal(storage, sessionId, {
+        error: `unknown session '${shortKey(sessionId)}'`, // step 49: never echoed whole (debt 129)
+        hint:
+          'This platform has no record of that session. Part 1 keeps sessions in memory (§9.4), so ' +
+          'restarting the platform service forgets every one of them — and with them every round ' +
+          'record, so a retry after a platform restart would be a NEW spin.',
+      }),
+    };
   }
 
   const origin = slotServiceOrigin(request.gameId);
@@ -578,12 +584,8 @@ async function runSpin(
     // moved; the round is released, and the answer is the ended session's 401.
     if (!outcomeOfSettle.settled && outcomeOfSettle.refused === 'retired') {
       await releaseRound('the player was retired (DELETE ACCOUNT) while this spin was in flight');
-      return bad(
-        401,
-        "this player's account was deleted while the spin was in flight",
-        'STEP 47: a retired account takes no money in or out. Nothing was debited, nothing was credited and ' +
-          'no XP was awarded; the round was released. Open a new session to play on as a new guest.',
-      );
+      // STEP 49: with the contract's reason, so the client shows THIS ACCOUNT WAS DELETED.
+      return { status: 401, body: accountDeleted() };
     }
 
     if (!outcomeOfSettle.settled && outcomeOfSettle.refused === 'locked') {
@@ -677,7 +679,7 @@ async function runSpin(
     // (the crash seam's neighbours, a logging fault) would follow a commit, and
     // this catch cannot tell which. Releasing would then erase the only record
     // of a paid round. An OPEN round is recoverable (§7.6); a deleted one is not.
-    log.error(`[platform] spin ${roundId} failed after its round was opened:`, error);
+    log.error(`[platform] spin ${roundId} failed after its round was opened:`, describeError(error)); // step 49: scrubbed
     return bad(
       500,
       'that spin failed after its round was opened',

@@ -69,6 +69,7 @@ import type {
   Transport,
   WalletRepository,
 } from './Repository.js';
+import { shortKey } from '../secrets.js'; // step 49: thrown messages carry no whole key
 
 const log = createLogger('platform');
 
@@ -338,6 +339,16 @@ class PostgresSessionRepository implements SessionRepository {
     }
     if (removed.length > 0) log.round(() => `fences · ${String(removed.length)} removed with session ${id.slice(0, 8)}`);
   }
+
+  /** STEP 49: released, and its player retired — the one query a 401 needs to say why. */
+  async endedByRetirement(id: string): Promise<boolean> {
+    if (!UUID.test(id)) return false;
+    const { rowCount } = await this.#s.pool.query(
+      "SELECT 1 FROM sessions s JOIN players p ON p.id = s.player_id WHERE s.id = $1 AND s.released_at IS NOT NULL AND p.status = 'deleted'",
+      [id],
+    );
+    return (rowCount ?? 0) > 0;
+  }
 }
 
 /** Delete the fences these sessions wrote; return their ids. Used by `release` and by the boot sweep. */
@@ -426,7 +437,7 @@ class PostgresRoundRepository implements RoundRepository {
   async settle(playerId: string, clientRoundId: string, settlement: RoundSettlement): Promise<RoundSettleOutcome> {
     const open = this.#s.openRound(playerId, clientRoundId);
     if (open === undefined) {
-      throw new Error(`rounds: no OPEN round '${clientRoundId}' for player '${playerId}'.`);
+      throw new Error(`rounds: no OPEN round '${clientRoundId}' for player '${shortKey(playerId)}'.`);
     }
     const settledAt = Date.now();
     const r = open.record;
@@ -438,7 +449,7 @@ class PostgresRoundRepository implements RoundRepository {
       // STEP 30 · 1 — the player's standing, LOCKED for the rest of the act.
       const locked = await c.query<Standing & { status: string }>('SELECT level, xp, status FROM players WHERE id = $1 FOR UPDATE', [playerId]);
       const row = locked.rows[0];
-      if (row === undefined) throw new Error(`rounds: player '${playerId}' does not exist to settle for.`);
+      if (row === undefined) throw new Error(`rounds: player '${shortKey(playerId)}' does not exist to settle for.`);
       // STEP 47 — A RETIRED ACCOUNT TAKES NO MONEY, checked first, under the
       // lock `retire` also takes. Nothing has been written; COMMIT is a no-op.
       if (row.status !== 'active') return { settled: false, refused: 'retired' };
@@ -457,7 +468,7 @@ class PostgresRoundRepository implements RoundRepository {
         // Nothing was written: the UPDATE matched no row. Commit is a no-op.
         const { rows } = await c.query<{ balance: number }>('SELECT balance FROM wallets WHERE id = $1 AND player_id = $1', [playerId]);
         const held = rows[0];
-        if (held === undefined) throw new Error(`rounds: player '${playerId}' has no wallet to settle into.`);
+        if (held === undefined) throw new Error(`rounds: player '${shortKey(playerId)}' has no wallet to settle into.`);
         return { settled: false, refused: 'funds', balance: held.balance };
       }
       // STEP 30 · 3 — THE XP, in the same transaction as the money (ruling 2).

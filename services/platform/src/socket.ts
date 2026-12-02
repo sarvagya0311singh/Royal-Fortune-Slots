@@ -49,6 +49,7 @@ import {
 } from './answers.js';
 import { ALLOWED_ORIGINS, IDLE_TIMEOUT_MS, PING_INTERVAL_MS, PING_MISSES_ALLOWED } from './config.js';
 import type { Storage } from './storage/index.js';
+import { describeError } from './secrets.js';
 
 const log = createLogger('platform');
 
@@ -338,7 +339,7 @@ class Connection {
       }
     } catch (error) {
       // `answers.ts` never throws; this is the frame-handling code itself.
-      log.error(`[platform] socket #${String(this.n)} frame ${type} failed:`, error);
+      log.error(`[platform] socket #${String(this.n)} frame ${type} failed:`, describeError(error)); // step 49
       answer = refuse(500, 'could not answer that frame');
     } finally {
       this.working -= 1;

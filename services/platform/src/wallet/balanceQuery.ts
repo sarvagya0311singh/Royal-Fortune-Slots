@@ -37,6 +37,8 @@ import type { BalanceResponse } from '@rfs/contracts';
 import { SCHEMA_VERSION } from '@rfs/contracts';
 
 import type { Storage } from '../storage/index.js';
+import { sessionRefusal } from '../player/sessionRefusal.js'; // step 49
+import { playerLabel, shortKey } from '../secrets.js';
 // THE LOGGER (logging pass): this file's faults through `log.error`, text unchanged.
 import { createLogger } from '@rfs/server-log';
 
@@ -82,19 +84,19 @@ export async function queryBalance(
   if (session === undefined) {
     return {
       status: 401,
-      body: {
-        error: `unknown session '${request.sessionId}'`,
+      body: await sessionRefusal(storage, request.sessionId, {
+        error: `unknown session '${shortKey(request.sessionId)}'`, // step 49: never echoed whole (debt 129)
         hint:
           'This platform has no open session with that id: it was released (its socket closed), or ' +
           'the platform restarted in memory. The balance belongs to the PLAYER (step 29) — open a ' +
           'new session with POST /session/open, sending your playerId, and ask again.',
-      },
+      }),
     };
   }
 
   const balance = await storage.wallets.balance(session.playerId);
   if (balance === undefined) {
-    log.error(`[platform] player ${session.playerId} has no wallet — players.create's invariant broke`);
+    log.error(`[platform] ${await playerLabel(storage, session.playerId)} has no wallet — players.create's invariant broke`); // step 49: never the whole key
     return { status: 500, body: { error: "that session's player has no wallet" } };
   }
 
