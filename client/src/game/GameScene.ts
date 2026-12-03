@@ -67,6 +67,8 @@ import type { Assets } from '../core/assets';
 import { game, modal } from '../core/layout';
 import { createTextFitter, formatCoins } from '../core/money';
 import { bitmapFontFamily, frameTexture, pixiSprite } from '../ui/pixiAssets';
+import { pixiStateButton } from '../ui/pixiButton';
+import type { ButtonLook } from '../ui/buttonStates';
 import { createTopBarPixiView } from '../ui/topbar/TopBarPixiView';
 import type { TopBarPixiView } from '../ui/topbar/TopBarPixiView';
 import type { TopBarViewHost } from '../ui/topbar/TopBarView';
@@ -129,6 +131,16 @@ const INK_BET_CAPTION = 0xb2a0d4;
  * nobody chose.
  */
 const DISABLED_ALPHA = 0.45;
+
+/**
+ * STEP 56 — THE STATES EACH BOTTOM-BAR BUTTON HAS (the manifest's, kit 3). The
+ * shared rule (`ui/buttonStates.ts`) only ever asks for these. The spin button's
+ * STOP and AUTO faces have NO states: while one shows, the idle family is inactive
+ * and, when the button is disabled, the face keeps the step-17 dim (`DISABLED_ALPHA`)
+ * — there is no disabled STOP or AUTO art.
+ */
+const ALL_LOOKS: readonly ButtonLook[] = ['normal', 'hover', 'pressed', 'disabled'];
+const HOVER_ONLY: readonly ButtonLook[] = ['normal', 'hover'];
 
 /**
  * STEP 54 — THE SPIN BUTTON's WORDS, live text since kit 3 (the art draws none).
@@ -248,6 +260,9 @@ export interface GameScene {
    * exactly as it computes `setSpinEnabled`'s one.
    */
   setBetEnabled(minus: boolean, plus: boolean): void;
+
+  /** TEMPORARY DEBUG, step 56: every chrome button's current art, both bars (what the sprite shows). */
+  looks(): Record<string, string>;
 
   /** TEMPORARY DEBUG, step 54: the spin button's live label — its words, fitted size and room. */
   spinLabel(): { text: string; fontSize: number; width: number; maxWidth: number; x: number; y: number };
@@ -555,6 +570,15 @@ export async function createGameScene(
     stop: await frameTexture(shell.frameFor('bar.spin.stop')),
     auto: await frameTexture(shell.frameFor('bar.spin.auto')),
   };
+  // STEP 56: the SPIN face's states (hover, pressed, disabled), by the shared rule.
+  // Inactive while STOP or AUTO shows (they have no states).
+  const spinLook = await pixiStateButton(spinButton, shell, 'bar.spin.idle', ALL_LOOKS);
+  let spinFace: SpinFace = 'idle';
+  /** The step-17 dim, now ONLY for a disabled STOP / AUTO face (no disabled art); the label dims with it. */
+  const dimSpin = (): void => {
+    spinButton.alpha = spinLook.disabled && spinFace !== 'idle' ? DISABLED_ALPHA : 1;
+    spinLabel.alpha = spinLook.disabled ? DISABLED_ALPHA : 1;
+  };
 
   // ---------------------------------------------------------------------
   // THE HOLD SWEEP — `bar.spin.holdFill`, REVEALED LEFT TO RIGHT BY A MASK.
@@ -678,6 +702,10 @@ export async function createGameScene(
   // same object" is exactly the gesture.
   turboToggle.on('pointertap', onTurbo);
   root.addChild(turboToggle);
+  // STEP 56: hover only, for each face — two families on one sprite, one active.
+  const turboOffLook = await pixiStateButton(turboToggle, shell, 'bar.turbo.off', HOVER_ONLY);
+  const turboOnLook = await pixiStateButton(turboToggle, shell, 'bar.turbo.on', HOVER_ONLY, { normal: turboFaces.on, active: false });
+  let turboOn = false;
   // The sheet this button draws from is the shell atlas, which `bar.winBox`
   // already recorded — `borrow` de-duplicates by URL, so this adds no row to
   // `stats().sharedSources` and the table stays at six. It is called anyway
@@ -716,6 +744,8 @@ export async function createGameScene(
     if (import.meta.env.DEV) log.input(() => '[bar] info pressed — inert until the paytable (step 58)');
   });
   root.addChild(infoButton);
+  // STEP 56: its states (hover, pressed; disabled from step 58).
+  const infoLook = await pixiStateButton(infoButton, shell, 'bar.info', ALL_LOOKS);
 
   const betMinus = await pixiSprite(shell, 'bar.betMinus', game.betMinus);
   betMinus.label = 'bar.betMinus';
@@ -768,11 +798,10 @@ export async function createGameScene(
     return betRuler.width;
   });
 
-  const setLive = (button: Sprite, live: boolean): void => {
-    button.eventMode = live ? 'static' : 'none';
-    button.cursor = live ? 'pointer' : 'default';
-    button.alpha = live ? 1 : DISABLED_ALPHA;
-  };
+  // STEP 56: `−` and `+` have state art; `setBetEnabled` drives their `.disabled`
+  // (which also stops presses), replacing step 22's alpha dim.
+  const minusLook = await pixiStateButton(betMinus, shell, 'bar.betMinus', ALL_LOOKS);
+  const plusLook = await pixiStateButton(betPlus, shell, 'bar.betPlus', ALL_LOOKS);
 
   // ---------------------------------------------------------------------
   // THE TOP BAR (§6.3). A SIBLING OF `root`, NOT A CHILD, and that is the one
@@ -854,7 +883,15 @@ export async function createGameScene(
     },
 
     setSpinFace(face): void {
-      spinButton.texture = spinFaces[face];
+      // STEP 56: the idle face is drawn by its state rule; STOP / AUTO by their one frame.
+      spinFace = face;
+      if (face === 'idle') {
+        spinLook.setActive(true);
+      } else {
+        spinLook.setActive(false);
+        spinButton.texture = spinFaces[face];
+      }
+      dimSpin();
       setSpinLabel(face); // step 54: the words follow the frame
     },
 
@@ -863,7 +900,10 @@ export async function createGameScene(
     },
 
     setTurbo(on): void {
-      turboToggle.texture = on ? turboFaces.on : turboFaces.off;
+      // STEP 56: switch the active family; it paints its current look (hover kept).
+      turboOn = on;
+      (on ? turboOffLook : turboOnLook).setActive(false);
+      (on ? turboOnLook : turboOffLook).setActive(true);
     },
 
     setBetValue(coins): void {
@@ -875,8 +915,8 @@ export async function createGameScene(
     },
 
     setBetEnabled(minus, plus): void {
-      setLive(betMinus, minus);
-      setLive(betPlus, plus);
+      minusLook.setDisabled(!minus);
+      plusLook.setDisabled(!plus);
     },
 
     betStepper() {
@@ -955,10 +995,22 @@ export async function createGameScene(
       // still fires — and the alpha is what stops it being a button that IS
       // dead and looks alive. Both matter: step 17 replaces the decision, not
       // the pair of properties.
-      spinButton.eventMode = enabled ? 'static' : 'none';
-      spinButton.cursor = enabled ? 'pointer' : 'default';
-      spinButton.alpha = enabled ? 1 : 0.45;
-      spinLabel.alpha = spinButton.alpha; // step 54: the words dim with the button
+      // STEP 56: `.disabled` art for the SPIN face (the state rule also sets
+      // `eventMode`, which is what stops a press); a disabled STOP / AUTO face
+      // keeps the dim, as it has no disabled art. The label dims either way.
+      spinLook.setDisabled(!enabled);
+      dimSpin();
+    },
+
+    looks() {
+      return {
+        ...bar.looks(),
+        'bar.info': infoLook.art,
+        'bar.betMinus': minusLook.art,
+        'bar.betPlus': plusLook.art,
+        'bar.spin': spinFace === 'idle' ? spinLook.art : `bar.spin.${spinFace} (alpha ${String(spinButton.alpha)})`,
+        'bar.turbo': (turboOn ? turboOnLook : turboOffLook).art,
+      };
     },
 
     spinLabel() {
@@ -1125,6 +1177,9 @@ export async function createGameScene(
       // once each, by the thing that made them.
       spinButton.texture = spinFaces.idle;
       turboToggle.texture = turboFaces.off;
+      // STEP 56: the state buttons back on their NORMAL texture, so the sweep below
+      // destroys exactly that one; their spare state textures go after it.
+      for (const look of [infoLook, minusLook, plusLook, spinLook, turboOffLook]) look.reset();
 
       root.destroy({ children: true, texture: true, textureSource: false });
 
@@ -1135,6 +1190,7 @@ export async function createGameScene(
       spinFaces.stop.destroy(false);
       spinFaces.auto.destroy(false);
       turboFaces.on.destroy(false);
+      for (const look of [infoLook, minusLook, plusLook, spinLook, turboOffLook, turboOnLook]) look.destroySpares(); // step 56
 
       // The renderer, its canvas and the window listener. See core/app.ts,
       // which omits its own second argument for the same reason this one passes

@@ -56,6 +56,7 @@ import { readLevel } from './levelProgress';
 import { topBarAvatarId } from '../avatarArt';
 // THE `money` CHANNEL (logging pass): each rollup's target, kind and length.
 import { log } from '../../core/log';
+import { pixiStateButton } from '../pixiButton';
 
 // The same four type colours `TopBarDomView` uses, as Pixi's 0xRRGGBB. Sampled
 // from docs/reference/mock-lobby.png; see that file's header for how the type
@@ -83,6 +84,9 @@ const INK_BADGE = 0xffffff;
  * an artist supplies `topbar.home.disabled` both views become an id swap and
  * this constant goes away.
  */
+// STEP 56: `topbar.home.disabled` ARRIVED (kit 3) and home is now an id swap
+// (`pixiButton.ts`). These two stay for the PROFILE RING only, which has no
+// disabled art.
 const DISABLED_TINT = 0x8c8c8c;
 const DISABLED_ALPHA = 0.65;
 
@@ -152,6 +156,8 @@ export interface TopBarPixiView extends TopBarView {
    * numbers — the property the stopgap was protecting, kept.
    */
   advance(scaledMs: number): void;
+  /** TEMPORARY DEBUG, step 56: each state button's current art id. */
+  looks(): Record<string, string>;
   /** TEMPORARY DEBUG: the pill's counter, its flash, and the fitted type. */
   money(): {
     displayed: number;
@@ -232,6 +238,8 @@ export async function createTopBarPixiView(
     intents.home();
   });
   root.addChild(home);
+  // STEP 56: home's states by the shared rule; `.disabled` replaces the tint.
+  const homeLook = await pixiStateButton(home, assets, 'topbar.home', ['normal', 'hover', 'pressed', 'disabled']);
 
   // --- profile: ring + avatar, one button --------------------------------
   // The RING is the button and the avatar is inert, exactly as in the DOM view,
@@ -276,11 +284,11 @@ export async function createTopBarPixiView(
   root.addChild(balanceText);
 
   // --- store: pill + icon + live label -----------------------------------
-  root.addChild(
-    await button(assets, 'topbar.store', topBar.store, () => {
-      intents.store();
-    }),
-  );
+  const store = await button(assets, 'topbar.store', topBar.store, () => {
+    intents.store();
+  });
+  root.addChild(store);
+  const storeLook = await pixiStateButton(store, assets, 'topbar.store', ['normal', 'hover', 'pressed']); // step 56
   root.addChild(await pixiSprite(assets, 'topbar.store.icon', topBar.storeIcon));
   // Text, never baked into the art, so the word can change or be translated
   // without anybody redrawing a pill.
@@ -336,11 +344,11 @@ export async function createTopBarPixiView(
   root.addChild(caption);
 
   // --- menu ---------------------------------------------------------------
-  root.addChild(
-    await button(assets, 'topbar.menu', topBar.menu, () => {
-      intents.menu();
-    }),
-  );
+  const menu = await button(assets, 'topbar.menu', topBar.menu, () => {
+    intents.menu();
+  });
+  root.addChild(menu);
+  const menuLook = await pixiStateButton(menu, assets, 'topbar.menu', ['normal', 'hover', 'pressed']); // step 56
 
   const trackWidth = assets.frameFor('topbar.levelTrack').width;
   // The fill's full frame width, captured before anything narrows it, so the
@@ -482,10 +490,10 @@ export async function createTopBarPixiView(
 
       // Derived from the route, arriving here already computed by the model.
       // The view never decides whether home is enabled; it only shows it.
-      home.eventMode = state.homeEnabled ? 'static' : 'none';
-      home.cursor = state.homeEnabled ? 'pointer' : 'default';
-      home.tint = state.homeEnabled ? 0xffffff : DISABLED_TINT;
-      home.alpha = state.homeEnabled ? 1 : DISABLED_ALPHA;
+      // STEP 56: `topbar.home.disabled` (the state rule also stops presses). Not
+      // reached in v1 — home is disabled only in the lobby, which has no Pixi bar —
+      // but drawn from the same art the DOM bar uses when it is.
+      if (homeLook.disabled === state.homeEnabled) homeLook.setDisabled(!state.homeEnabled);
       // STEP 31: the profile ring, the same way.
       profile.eventMode = state.profileEnabled ? 'static' : 'none';
       profile.cursor = state.profileEnabled ? 'pointer' : 'default';
@@ -524,6 +532,10 @@ export async function createTopBarPixiView(
       const k = Math.sin((Math.PI * flash.elapsed) / flash.duration);
       if (flash.kind === 'debit') pill.scale.set(1 + (POP_PEAK_SCALE - 1) * k);
       else glow.alpha = flash.still === true ? 1 : k; // step 52: the glow art, not a tint
+    },
+
+    looks() {
+      return { 'topbar.home': homeLook.art, 'topbar.store': storeLook.art, 'topbar.menu': menuLook.art };
     },
 
     level() {
@@ -574,7 +586,11 @@ export async function createTopBarPixiView(
       //
       // The BITMAP FONTS are likewise not unloaded. Shared, cached by URL, and
       // the next entry expects them.
+      // STEP 56: the state buttons back on their normal texture, so the sweep
+      // destroys exactly that; their spare state textures after it.
+      for (const look of [homeLook, storeLook, menuLook]) look.reset();
       root.destroy({ children: true, texture: true, textureSource: false });
+      for (const look of [homeLook, storeLook, menuLook]) look.destroySpares();
       // The ruler was never on the stage, so `root`'s sweep does not reach it.
       ruler.destroy();
     },

@@ -34,6 +34,8 @@ import type { TopBarIntents, TopBarView } from './TopBarView';
 import type { TopBarState } from './TopBarModel';
 import { readLevel } from './levelProgress';
 import { TEXT } from '../Panel';
+import { createButtonLook } from '../buttonStates';
+import type { ButtonLook, ButtonLookControl } from '../buttonStates';
 
 // Type colours, sampled from docs/reference/mock-lobby.png. Not art: these are
 // the colours of live text drawn on top of the art, which is exactly why the
@@ -114,6 +116,33 @@ function label(
   return el;
 }
 
+/**
+ * STEP 56: give a sprite button its declared states by the shared rule
+ * (`buttonStates.ts`): the DOM's pointer events in, a sprite swap out. A disabled
+ * <button> gets no pointer events and no click, so it ignores presses.
+ */
+function withStates(el: HTMLButtonElement, assets: Assets, base: string, declared: readonly ButtonLook[]): ButtonLookControl {
+  const look = createButtonLook(base, declared, (id) => assets.hasFrame(id), (id) => {
+    applySprite(el, assets, id);
+  });
+  el.addEventListener('pointerenter', (e) => {
+    look.enter(e.pointerType);
+  });
+  el.addEventListener('pointerleave', () => {
+    look.leave();
+  });
+  el.addEventListener('pointerdown', () => {
+    look.down();
+  });
+  el.addEventListener('pointerup', () => {
+    look.up();
+  });
+  el.addEventListener('pointercancel', () => {
+    look.up();
+  });
+  return look;
+}
+
 /** A <button> wrapping one sprite, so it is focusable and keyboard-operable. */
 function spriteButton(
   assets: Assets,
@@ -142,6 +171,8 @@ export class TopBarDomView implements TopBarView {
   // touched again — a bar that rebuilt itself on every balance change would
   // throw away the artwork sixty times a second at step 21.
   readonly #home: HTMLButtonElement;
+  /** STEP 56: home's state control (its `.disabled` art in the lobby). */
+  readonly #homeLook: ButtonLookControl;
   /** STEP 31: the profile ring, enabled from the model like `#home`. */
   readonly #profile: HTMLButtonElement;
   readonly #balanceText: HTMLDivElement;
@@ -207,6 +238,7 @@ export class TopBarDomView implements TopBarView {
       intents.home();
     });
     root.appendChild(this.#home);
+    this.#homeLook = withStates(this.#home, assets, 'topbar.home', ['normal', 'hover', 'pressed', 'disabled']); // step 56
 
     // --- profile: ring + avatar, one button ------------------------------
     this.#profile = spriteButton(assets, 'topbar.profile.ring', topBar.profileRing, 'Profile', () => {
@@ -236,6 +268,7 @@ export class TopBarDomView implements TopBarView {
       intents.store();
     });
     root.appendChild(store);
+    withStates(store, assets, 'topbar.store', ['normal', 'hover', 'pressed']); // step 56
     const storeIcon = sprite(assets, 'topbar.store.icon', topBar.storeIcon);
     storeIcon.style.pointerEvents = 'none';
     root.appendChild(storeIcon);
@@ -278,12 +311,12 @@ export class TopBarDomView implements TopBarView {
     root.appendChild(this.#caption);
 
     // --- menu -------------------------------------------------------------
-    root.appendChild(
-      // STEP 55: its accessible name is "Settings" — the button opens SETTINGS (step 57).
-      spriteButton(assets, 'topbar.menu', topBar.menu, 'Settings', () => {
-        intents.menu();
-      }),
-    );
+    // STEP 55: its accessible name is "Settings" — the button opens SETTINGS (step 57).
+    const menu = spriteButton(assets, 'topbar.menu', topBar.menu, 'Settings', () => {
+      intents.menu();
+    });
+    root.appendChild(menu);
+    withStates(menu, assets, 'topbar.menu', ['normal', 'hover', 'pressed']); // step 56
 
     mount.appendChild(root);
 
@@ -347,11 +380,9 @@ export class TopBarDomView implements TopBarView {
     // The view never decides whether home is enabled; it only shows it.
     this.#home.disabled = !state.homeEnabled;
     this.#home.style.cursor = state.homeEnabled ? 'pointer' : 'default';
-    // A placeholder for disabled art. The atlas has one `topbar.home` frame, so
-    // the disabled look is a filter on the real art rather than a CSS drawing.
-    // When an artist supplies `topbar.home.disabled`, this becomes an id swap.
-    this.#home.style.filter = state.homeEnabled ? 'none' : 'grayscale(1) brightness(0.55)';
-    this.#home.style.opacity = state.homeEnabled ? '1' : '0.65';
+    // STEP 56: THE ID SWAP step 08 promised — `topbar.home.disabled` (kit 3) by the
+    // shared state rule. The grayscale filter and opacity that stood in are gone.
+    if (this.#homeLook.disabled === state.homeEnabled) this.#homeLook.setDisabled(!state.homeEnabled);
     // STEP 31: the profile ring, the same placeholder disabled look as home.
     this.#profile.disabled = !state.profileEnabled;
     this.#profile.style.cursor = state.profileEnabled ? 'pointer' : 'default';
