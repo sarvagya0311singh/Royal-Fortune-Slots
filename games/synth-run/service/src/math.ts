@@ -135,6 +135,27 @@ function projectSymbolIds(): readonly string[] {
 }
 
 /**
+ * STEP 64 — `wilds`: the ids whose `substitutes` is true, in `symbols.json`'s
+ * order. `['WILD']` in Synth Run.
+ *
+ * **THE NOTE ABOVE SAID `substitutes` STAYS OFF THE WIRE, AND IT IS KEPT AS
+ * WRITTEN** (CLAUDE.md rule 4): it was right about the reader it knew, the
+ * evaluator. The owner's ruling R3 (2026-12-03) added a reader it did not: the
+ * paytable's RULES page, an information screen that must say which symbol is
+ * wild without anybody writing it by hand. It scores nothing, and the client
+ * still has no evaluator; `pays` stays off the wire (a symbol pays exactly when
+ * it has a paytable row, which the client already has).
+ *
+ * Read from the same parsed file as `WILD` below, so the two cannot disagree.
+ * A LIST, not one id: the wire says what the file says. `WILD` is the one that
+ * refuses anything but exactly one, because the EVALUATOR needs exactly one.
+ */
+function projectWildIds(): readonly string[] {
+  const list = field<{ id: string; substitutes: boolean }[]>(symbolsFile, 'symbols', 'symbols.json');
+  return list.filter((s) => s.substitutes).map((s) => s.id);
+}
+
+/**
  * The whole payload except the balance.
  *
  * Frozen because it is served to every caller: a handler that could mutate it
@@ -151,6 +172,7 @@ export const DEFINITION: SlotDefinition = Object.freeze({
   paylines: field<readonly (readonly number[])[]>(paylinesFile, 'paylines', 'paylines.json'),
   paytable: field<PaytableWire>(paytableFile, 'paytable', 'paytable.json'),
   symbols: projectSymbolIds(),
+  wilds: projectWildIds(), // step 64 (R3): for the paytable's RULES page
   betLevels: field<readonly number[]>(betsFile, 'betLevels', 'betLevels.json'),
   defaultLevel: field<number>(betsFile, 'defaultLevel', 'betLevels.json'),
   // STEP 30: the player level each bet level opens at (ruling 3: the gate lives

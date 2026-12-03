@@ -1603,11 +1603,19 @@ one exists.
   paylines: [[1,1,1,1,1], [0,0,0,0,0], … ],       // 50
   paytable: { PIC1: { "3":8, "4":20, "5":50 }, … },
   symbols:  ["PIC1","PIC2","PIC3","PIC4","A","K","Q","10","9","WILD"],
+  wilds:    ["WILD"],                             // step 64 — see below
   betLevels: [1000, 5000, 20000, 100000, 500000, 2000000],
   defaultLevel: 2,
   balance: 50000000,
 }
 ```
+
+> **`wilds` — added by step 64 (2026-12-03, the owner's ruling R3).** The ids whose `substitutes` is
+> true in `symbols.json`, for the paytable's RULES page only. That page is an INFORMATION screen,
+> not the win presentation §12.3 keeps away from the maths, and it scores nothing; the evaluator
+> still reads `symbols.json` itself. An older slot service sends no `wilds`, and the platform
+> forwards the definition as it came, so a client treats an absent field as "no wild named".
+> (`minPlayerLevels`, step 30, is also on the wire and was never added to this example.)
 
 ### 12.2 `SpinResult`
 
@@ -1906,6 +1914,7 @@ Begins only when the owner says part 1 is finished.
 | **59** | A hold in PRESENTING turns autoplay on | The owner's ruling (2026-12-03, option a), an AMENDMENT of §10.4: `SPIN_BUTTON_INTENTS.hold.PRESENTING` `null` → `'AUTOPLAY'`; `Autoplay.start` fires from `PRESENTING` as from `IDLE` (through `mayPress`), so a hold during Stage B ends it and starts the first autoplay spin, as a tap there spins once. Nothing else follows: the face and the enablement already read the table. The client's first tests (`client/test`, Node's `node:test`, no runner added). No bisect: not a regression (`92a17f3`, 2026-09-26). | `intentFor('hold', 'PRESENTING')` → autoplay, failing before the change; in the browser: hold from a win and from IDLE (mouse and touch) runs five rounds, a tap stops it, turbo toggles mid-run, a tap in PRESENTING spins once, `i` grey throughout |
 | **60** | `pnpm chars` skips binaries, never text (debt 136) | The owner's ruling (2026-12-03): a file whose extension is a TEXT type (13, taken from `git ls-files --eol`, written in `tools/control-chars/index.ts` with that provenance) is ALWAYS read and a NUL in it FAILS; any other file is read only if its first 8,000 bytes hold no NUL (git's rule), else skipped as binary and counted. The old picture/font extension list is gone: those files are now found binary by their bytes. | An untracked 20 MB random zip: 0.36 s, counted skipped (the old code still running at 61 s); an untracked `.txt` with U+0007 and an untracked `.ts` with a NUL on line 1 both FAIL; without `.ts` in the list that NUL passes |
 | **61** | One button rule for the kit (debt 137) | The kit's DOM buttons (`ui/Button.ts`, step 47: the profile's close X and DELETE ACCOUNT, every popup's buttons, the paytable's X and arrows, SETTINGS' X) take their look from the ONE shared rule (`ui/buttonStates.ts`, step 56), through `domStateButton` (step 56's DOM glue, moved from `TopBarDomView` into `Button.ts` and used by both): hover never on touch, pressed until up or leave, disabled ignores presses. Step 47's own copy of the four states is deleted. The avatar chooser's ring hovers only under a mouse, as the paytable's tabs already did. Same art ids; nothing moves. **Rows 59, 60 and 62 of the same brief were not built in this session** (`docs/run-59-62-close.md`). |
+| **64** | `wilds` in the slot definition | The owner's ruling R3: `SlotDefinition.wilds` (the ids whose `substitutes` is true in `symbols.json`), projected by the slot service beside `symbols`, forwarded by the platform's existing spread; §12.1's example gains it. An older slot service sends none and the platform invents none. No maths changed; the golden hashes are unchanged. **The slot service changed: the Lambda is redeployed FIRST.** | `DEFINITION.wilds` = `['WILD']`, failing on a mutated projection; the platform forwards it and forwards an old definition unchanged, each failing on its own mutation; old/new mixes played a round (new slot + old platform and client; old slot + new platform and client); the packaged Lambda answers `wilds ["WILD"]` |
 
 <a name="row34-note"></a>
 > **Row 34 was added by step 34** (2026-11-22), from the owner's brief, after the deployment rulings

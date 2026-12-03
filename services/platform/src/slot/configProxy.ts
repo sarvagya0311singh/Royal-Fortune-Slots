@@ -282,6 +282,12 @@ export async function proxySlotConfig(
   // about the shape of the maths it just sent, and overwriting it would hide a
   // version skew between the two services behind a platform that always agrees
   // with itself.
+  //
+  // STEP 64: `wilds` (the owner's ruling R3) travels by this same spread. An
+  // OLDER slot service sends none, and none is forwarded: no empty list is
+  // invented here, because "this slot service has no wild" (`[]`) and "this
+  // slot service is too old to say" (absent) must stay distinguishable to the
+  // client (test/configProxy.test.ts).
   const config: SlotConfig = { ...definition, balance };
   return { status: 200, body: config };
 }

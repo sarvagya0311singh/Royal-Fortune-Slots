@@ -431,13 +431,36 @@ export interface SlotDefinition {
   /**
    * Every symbol id, including the wild.
    *
-   * A FLAT LIST OF IDS, exactly as §12.1 specifies — `symbols.json`'s `pays`
-   * and `substitutes` flags are deliberately NOT sent. §12.3: the presentation
-   * never opens the maths, and the client does not evaluate, so it has no use
-   * for knowing which symbol substitutes. The server-side evaluator reads
-   * `symbols.json` directly and needs nothing from this payload.
+   * A FLAT LIST OF IDS, exactly as §12.1 specifies. **Until step 64 this note
+   * read:** "`symbols.json`'s `pays` and `substitutes` flags are deliberately
+   * NOT sent. §12.3: the presentation never opens the maths, and the client
+   * does not evaluate, so it has no use for knowing which symbol substitutes.
+   * The server-side evaluator reads `symbols.json` directly and needs nothing
+   * from this payload."
+   *
+   * **WHAT CHANGED, AND WHY (step 64, the owner's ruling R3, 2026-12-03).** The
+   * `substitutes` flag now IS sent, as `wilds` below, because a reader appeared
+   * that the old reasoning did not foresee: the PAYTABLE's RULES page, which
+   * must say which symbol is wild without anybody writing it by hand. That page
+   * is an INFORMATION screen, not the win presentation §12.3 keeps away from
+   * the maths, and it scores nothing. `pays` is still not sent: a symbol pays
+   * exactly when it has a `paytable` row, which the client already receives.
+   * The evaluator is unchanged and still reads `symbols.json` itself.
    */
   readonly symbols: readonly string[];
+  /**
+   * STEP 64. The ids whose `substitutes` is true in `symbols.json` — `['WILD']`
+   * in Synth Run. For the paytable's RULES page ONLY (what substitutes, and from
+   * the rest of this payload, that it pays nothing alone and which reels it is
+   * on). The evaluator does not read it: it reads `symbols.json` itself, on the
+   * slot service's side of the boundary.
+   *
+   * **AN OLDER SLOT SERVICE SENDS NO `wilds`.** The platform forwards the
+   * definition as it came, so a client must treat an absent field as "the
+   * server named no wild" (the RULES page then shows no wild section) and never
+   * fail on it.
+   */
+  readonly wilds: readonly string[];
   /** Whole coins (§9.1), ascending. Total bets, not per-line bets. */
   readonly betLevels: readonly number[];
   /** An INDEX into `betLevels`, not a coin amount. */

@@ -6,7 +6,12 @@
     "noEmit": true,
     "rootDir": ".",
     "allowImportingTsExtensions": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["test"]
+  "include": [
+    "test"
+  ],
+  "// step 64": "test/configProxy.test.ts imports the BUILT platform (`../dist/*.js`), which TypeScript resolves to the emitted .d.ts files, and @rfs/contracts' types from its dist/. So the platform's `test` script now builds first; `include` stays `test`."
 }
