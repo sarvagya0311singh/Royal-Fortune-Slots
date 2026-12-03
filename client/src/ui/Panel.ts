@@ -180,14 +180,13 @@ export interface Line {
  * STEP 47: a line of live text at `rect` (container-relative) in `parent`,
  * vertically centred, aligned `align`, starting at `full` px and shrinking to
  * fit the rectangle's width (§1.5). Nothing drawn: text only. STEP 48: in a
- * `TextStyle` (step 31's panel style by default). STEP 66: or aligned RIGHT (the
- * paytable's coins end under their symbol's right edge).
+ * `TextStyle` (step 31's panel style by default).
  */
 export function createLine(
   parent: HTMLElement,
   rect: Rect,
   full: number,
-  align: 'left' | 'center' | 'right',
+  align: 'left' | 'center',
   copy = '',
   style: TextStyle = TEXT.panel,
 ): Line {
@@ -200,7 +199,7 @@ export function createLine(
     height: `${String(rect.height)}px`,
     display: 'flex',
     alignItems: 'center',
-    justifyContent: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center',
+    justifyContent: align === 'left' ? 'flex-start' : 'center',
     whiteSpace: 'nowrap',
     pointerEvents: 'none',
   } satisfies Partial<CSSStyleDeclaration>);

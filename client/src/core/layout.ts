@@ -1377,7 +1377,12 @@ export const settingsPopup = {
  *
  *   title    PAYTABLE, live, LEFT-aligned in 32 … 712 × 10 … 72 (the band's visible
  *            part, as the profile's title; 32 px before the close)
- *   close    `ui.button.close` 48 × 48 at (744, 12) — 12 px in from the top and right
+ *   close    `ui.button.close` 48 × 48 at (744, 8). STEP 66, THE OWNER's CORRECTION
+ *            (2026-12-04): its gap to the plate's VISIBLE edge is the same above and to
+ *            the right. Measured from the art: the plate's edge is 10 px in on every
+ *            side (790 on the right); the X's disc is 10 … 38 × 10 … 37.5 inside its
+ *            48 × 48. Right gap 790 − (744 + 38) = 8; top gap (8 + 10) − 10 = 8. It was
+ *            at y 12: a top gap of 12 against a right gap of 8
  *   tabs     `ui.tab` 160 × 44 at y 88: PAYS x 40, LINES 216, RULES 392 (16 px apart)
  *   reserved a fourth tab region, 192 × 44 at (568, 88): held, not drawn (40 + 720 = 760)
  *   inset    `ui.panel.inset` 720 × 372 at (40, 148) — EMPTY until its content step
@@ -1390,7 +1395,7 @@ export const paytable = {
   /** On the stage. */
   body: { x: (stage.width - 800) / 2, y: (stage.height - 600) / 2, width: 800, height: 600 } as Rect,
   title: { x: 32, y: 10, width: 680, height: 62 },
-  close: { x: 744, y: 12, width: 48, height: 48 },
+  close: { x: 744, y: 8, width: 48, height: 48 },
   tabs: { pays: PAYTABLE_TAB(40), lines: PAYTABLE_TAB(216), rules: PAYTABLE_TAB(392) },
   reservedTab: { x: 568, y: 88, width: 192, height: 44 },
   inset: { x: 40, y: 148, width: 720, height: 372 },
@@ -1421,8 +1426,11 @@ export const PAYTABLE_TABS = ['pays', 'lines', 'rules'] as const;
  *             below the caption: 32 + (300 − 228) / 2 = 68.
  *   column    COLUMN-relative: the thumb 120 × 120 at (4, 0); rows 128 × 32 at
  *             y 132, 164, 196
- *   row       ROW-relative: the count ("5") 28 wide at x 4 (under the thumb's left
- *             edge); the coins right-aligned in 36 … 124 (ending under its right edge)
+ *   row       ROW-relative: the count ("5") 16 wide at x 4 (under the thumb's left
+ *             edge); the coins LEFT-aligned from x 26, 6 px after the count's box (about 10 after the digit's ink), to
+ *             124 (the thumb's right edge). STEP 66, THE OWNER's CORRECTION (2026-12-04):
+ *             the coins were right-aligned in 36 … 124, which left a wide gap after a
+ *             short value; now every value starts at the same x, close to its count
  * LINES (R4)
  *   slots     25 of 136 × 66, 5 columns × 5 rows, in reading order: x = 136 c,
  *             y = 1 + 66 r (5 × 136 = 680; 5 × 66 = 330, centred in 332)
@@ -1451,8 +1459,8 @@ export const paytableContent = {
     thumb: { x: 4, y: 0, width: 120, height: 120 },
     rows: [PAYS_ROW(132), PAYS_ROW(164), PAYS_ROW(196)] as readonly Rect[],
     /** ROW-relative. */
-    count: { x: 4, y: 0, width: 28, height: 32 },
-    coins: { x: 36, y: 0, width: 88, height: 32 },
+    count: { x: 4, y: 0, width: 16, height: 32 },
+    coins: { x: 26, y: 0, width: 98, height: 32 },
   },
   lines: {
     /** SLOT-relative. */

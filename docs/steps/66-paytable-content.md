@@ -30,7 +30,7 @@ and every group joins the `rectsClose` audit at load.
 
 | tab | pages for Synth Run | what a page holds |
 |---|---|---|
-| **PAYS** | **2**: PIC1, PIC2, PIC3, PIC4 · A, K, Q, 10, 9 | the caption "WINS AT YOUR TOTAL BET OF 1,000" (live, the real bet); one 128-wide column per symbol, spread evenly (5 columns: x 4 + 136 i; 4 columns: x 21 + 170 i); each the symbol's thumb (120 × 120, step 65) and rows "5", "4", "3" (cyan) with the coins right-aligned (white) |
+| **PAYS** | **2**: PIC1, PIC2, PIC3, PIC4 · A, K, Q, 10, 9 | the caption "WINS AT YOUR TOTAL BET OF 1,000" (live, the real bet); one 128-wide column per symbol, spread evenly (5 columns: x 4 + 136 i; 4 columns: x 21 + 170 i); each the symbol's thumb (120 × 120, step 65) and rows "5", "4", "3" (cyan) with the coins LEFT-aligned close beside them (white; right-aligned until the owner's correction, §6) |
 | **LINES** | **2**: 1–25 · 26–50 | 5 × 5 slots of 136 × 66; each the line's number over a 98 × 40 diagram of 15 cells, `ui.payline.cell.on` where `paylines[n − 1][reel]` is the row, `ui.payline.cell` elsewhere |
 | **RULES** | **1** | the wild's thumb, its id as a title, then sentences GENERATED from the config: "WILD replaces every paying symbol." · "WILD pays nothing on its own." (only if it has no paytable row) · "WILD appears only on reels 2, 3, 4 and 5." (from `reelset.base`; "on every reel" when all) |
 
@@ -118,7 +118,7 @@ is now this game's real count.
 | D66-9 | "Appears on no reel" and "only on reel N" are the wordings for those cases | R3 gives the two-reel-and-more and all-reels wordings only | — |
 | D66-10 | The wild's title is its id as sent (`WILD`), in the display face | "its name": the server sends ids, and there is no name field | a name in the config |
 | D66-11 | The thumbs come from the GAME's pack handed over at open; the cells from the shell's | the thumbs are game art (step 65), the cells platform art | — |
-| D66-12 | `createLine` gains `'right'` alignment | the coins end under the thumb's right edge | — |
+| D66-12 | `createLine` gains `'right'` alignment — **REVERSED by the owner's correction (§6)**: the coins are left-aligned and `createLine` is as it was | the coins end under the thumb's right edge | — |
 | D66-13 | Type sizes: caption 18, counts 18, coins 18, line numbers 15, the wild's title 26, sentences 18 | CHOSEN, not measured: the pager caption's 18 for every line of text, 15 for the line numbers (a 20 px row), 26 for the title; the mock's "5 × —" rows look about 15 px but hold no coins. They only shrink | `paytableContent.type` |
 
 ## 5 · CHECKS
@@ -154,7 +154,7 @@ is now this game's real count.
 | `client/src/game/GameScreen.ts` | `onInfo` hands the config, the pack and the bet | the popup would have nothing to show |
 | `client/src/main.ts` | passes them to `open` | — |
 | `client/src/core/assets.ts` | `loadGamePack` also loads `symbols-thumb` | `frameFor('symbol.thumb.pic1')` would throw ("in an atlas this pack did not load") |
-| `client/src/ui/Panel.ts` | `createLine` can align right | the coins could not end under the thumb |
+| `client/src/ui/Panel.ts` | `createLine` could align right — **taken back out by §6**, so its net change since step 65 is none | — |
 | `tools/assetgen/manifest.py`, `client/public/assets/manifest.json` | `ui.panel.inset`'s note: "the pages are drawn 20 px inside it (step 66)" (was "empty until its content step"); `manifest.py` run ALONE in the container, one line of the manifest differs, no size changed (step 58's precedent) | a note that is now false |
 | `ARCHITECTURE.md` §14 · `docs/decisions.md` | row 66 · step 66's lines | — |
 
@@ -172,3 +172,31 @@ PowerShell, from the repository root: `pnpm -r build`, then `pnpm slot`, `pnpm p
 | **break it:** in `games\synth-run\math\paytable.json` change `"PIC2": { "3": 5, "4": 12` to `"4": 13`; restart `pnpm slot`; reload and press `i` | PIC2's 4 row follows (13,000 at a bet of 1,000) while PIC3 and PIC4 still show 12,000 (`pnpm math:validate` still passes). Undo it and restart |
 | **break it:** in `client\src\core\layout.ts` change the RULES `name: { x: 184` to `x: 150` | the page refuses to load: "'paytable RULES' group's 'thumb' and 'name' overlap". Undo it |
 | **break it:** `pnpm --filter @rfs/client test` after changing `PAYS_PER_PAGE = 5` to `4` in `client\src\ui\paytablePages.ts` | three tests fail (the grouping). Undo it |
+
+## 6 · THE OWNER's CORRECTION (2026-12-04, after the commit)
+
+The owner looked at both PAYS pages and asked for two changes. Committed separately as "Step 66:
+the owner's correction" — the same step, not a new one.
+
+**1 · The coins sit beside their count, left-aligned.** They were right-aligned in 36 … 124, so a
+short value ("160,000") stood far from its "3" and the values did not line up on the left. Now
+(`core/layout.ts`, ROW-relative): the count 16 wide at x 4, the coins LEFT-aligned from x 26 to 124.
+Measured in the browser: every value in a column starts at the same x, and the gap from the digit's
+ink to its value is 9.8 … 11.1 px. The type still starts at 18 px and nothing shrank. `createLine`'s
+right alignment (D66-12) had no other user and was taken back out.
+
+**2 · The close X: the same gap above and to the right.** Measured from the art: `ui.panel`'s visible
+edge is 10 px in on every side (790 on the right); `ui.button.close`'s disc is 10 … 38 × 10 … 37.5
+inside its 48 × 48. At (744, 12) the gaps were 8 to the right and 12 above. **Now (744, 8): 8 and 8**,
+measured in the browser. This was step 58's position; only the paytable's X moved (the profile's and
+SETTINGS' are other rectangles).
+
+The seven screenshots in `docs/art/paytable/` were taken again after the correction. **`rules-no-wilds.jpg`
+was not** (it needs `main`'s slot service again): it shows the X at its old place, and nothing else
+on it changed. Build, lint, test (7, 58, 10, 13, 8), math:validate pass; golden same; no w/mixed; no
+secret.
+
+**Try it:** open the paytable: each column's values start at one x, just after "5", "4", "3"; the X
+sits as far below the plate's top edge as it sits in from the right one. **Break it:** in
+`clientsrccorelayout.ts` set the paytable's `close: { x: 744, y: 8` to `y: -2` → the page refuses
+to load ("'paytable' group's 'close' … leaves the body"). Undo it.

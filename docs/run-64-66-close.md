@@ -66,7 +66,7 @@ Each step's document has the reasoning.
 | D66-9 | 66 | Wordings R3 does not give: "appears on no reel", "appears only on reel N" | — |
 | D66-10 | 66 | The wild's title is its id as sent (`WILD`) | a name field in the config |
 | D66-11 | 66 | Thumbs from the game's pack handed over at open; cells from the shell's | — |
-| D66-12 | 66 | `createLine` gains right alignment | — |
+| D66-12 | 66 | `createLine` gains right alignment — **REVERSED** by the owner's correction (step 66 §6) | — |
 | D66-13 | 66 | Type sizes CHOSEN (18; line numbers 15; the title 26), not measured | `paytableContent.type` |
 | — | 66 | `ui.panel.inset`'s manifest note rewritten ("empty until its content step" was false); `manifest.py` alone, one line | — |
 
@@ -97,6 +97,7 @@ Five packages pass: 7, 58, 10, 13, 8. Then start three windows: `pnpm slot`, `pn
 | 2 | 65 | open `games\synth-run\assets\v1\symbols-thumb@2x.png` and `tools\assetgen\replace\ui.payline.cell.on.png` | ten small symbols, the wild among them; a tiny magenta → cyan cell |
 | 3 | 66 | press `i` | PAYS, "WINS AT YOUR TOTAL BET OF 20,000", PIC1–PIC4, PAGE 1 / 2, left arrow grey |
 | 4 | 66 | **open the paytable at two different bets:** close it, press `−` twice (1,000), press `i` | the caption says 1,000 and every value is twenty times smaller (PIC1 × 5: 1,000,000 → 50,000) |
+| 4b | 66 | **the owner's correction** (step 66 §6): look at a column, then at the X | each value starts right after its "5", "4", "3", all at one x; the X is as far from the plate's top edge as from its right edge |
 | 5 | 66 | the right arrow | A, K, Q, 10, 9; PAGE 2 / 2; the right arrow grey |
 | 6 | 66 | **page through LINES**: press LINES, then the right arrow | 1–25 then 26–50; switching tab went back to page 1 |
 | 7 | 66 | **compare three lines with the reels after a win**: spin until a win, note which cells the win frames mark on each reel, then open LINES | for each winning line you find a diagram whose lit cells run through those cells, reel by reel (a 3-of-a-kind marks reels 1–3 only; the diagram shows the whole line) |

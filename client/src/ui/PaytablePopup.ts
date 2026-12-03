@@ -208,7 +208,7 @@ export function createPaytablePopup(mount: HTMLElement, assets: Assets): Paytabl
         if (rect === undefined) return;
         const line = box(column, rect, 'paytable-pays-row');
         createLine(line, paytableContent.pays.count, t.count, 'left', String(row.count), TEXT.label);
-        createLine(line, paytableContent.pays.coins, t.coins, 'right', row.coins, TEXT.value);
+        createLine(line, paytableContent.pays.coins, t.coins, 'left', row.coins, TEXT.value);
       });
     });
   };
