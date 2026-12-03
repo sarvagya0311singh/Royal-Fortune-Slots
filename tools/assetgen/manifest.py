@@ -34,7 +34,9 @@ SYM = [("PIC1","symbol.pic1"),("PIC2","symbol.pic2"),("PIC3","symbol.pic3"),("PI
 
 game = dict(manifestVersion=1, scope="synth-run", basePath="assets/v1/",
   atlases={"symbols":{"json":"symbols.json","json@2x":"symbols@2x.json"},
-           "symbols-blur":{"json":"symbols-blur.json","json@2x":"symbols-blur@2x.json"}},
+           "symbols-blur":{"json":"symbols-blur.json","json@2x":"symbols-blur@2x.json"},
+           # STEP 65: the paytable's thumbs, their own sheet (pack.py says why).
+           "symbols-thumb":{"json":"symbols-thumb.json","json@2x":"symbols-thumb@2x.json"}},
   assets=[])
 for fr, id in SYM:
     game["assets"].append(A(id, None, 180, 180, atlas="symbols", frame=fr,
@@ -43,6 +45,14 @@ for fr, id in SYM:
 for fr, id in SYM:
     game["assets"].append(A(id.replace("symbol.","symbol.blur."), None, 180, 180,
         atlas="symbols-blur", frame=fr, note="pre-rendered vertical motion blur, used while reels spin",
+        licence=ART_LIC, source=ART_SRC))
+# STEP 65: the paytable's picture of each symbol — derived by pack.py from the same
+# art, so the same licence and source. Anchored top-left: the paytable places it by
+# its top-left corner in core/layout.ts, as the kit's pieces are placed.
+for fr, id in SYM:
+    game["assets"].append(A(id.replace("symbol.","symbol.thumb."), None, 120, 120, (0,0),
+        atlas="symbols-thumb", frame=fr,
+        note="the paytable's picture of a symbol; derived from the symbol by pack.py, never drawn by hand",
         licence=ART_LIC, source=ART_SRC))
 game["assets"] += [
   A("game.bg","game-bg.jpg",1180,800,(0,0),note="full logical canvas",
@@ -196,9 +206,19 @@ KIT_NOTES.update({   # step 54: kit 3's new pieces
     'ui.toggle.on': "a settings switch, on; a press flips it",
     'ui.button.arrow.left': "the paytable pager, previous page",
     'ui.button.arrow.right': "the paytable pager, next page",
+    # step 65: the LINES page's diagram
+    'ui.payline.cell': "one cell of a payline diagram (5 x 3 per line), where the line does not run",
+    'ui.payline.cell.on': "one cell of a payline diagram, where the line runs; same size and shape as ui.payline.cell",
 })
 
+# STEP 65: the payline cells are kit 3's style, licence and tool, but they were NOT
+# in the kit the owner supplied on 2026-12-03: step 65 added them to chrome.py. So
+# the same words, with the date and the hand that are true for them.
+CHROME_SRC_65 = ("drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image "
+                 "model, no third-party content; added to chrome.py in kit 3's style by step 65, 2026-12-04")
+
 def source_of(base, where):
+    if base in ('ui.payline.cell', 'ui.payline.cell.on'): return CHROME_LIC, CHROME_SRC_65   # step 65
     if where == 'kit3' or base == 'ui.panel': return CHROME_LIC, CHROME_SRC   # step 54
     if base == 'ui.levelup.burst': return BURST_LIC, BURST_SRC
     if where == 'kit2' or base in KIT_FILES and base not in ('profile.header', 'profile.card.left', 'profile.card.right', 'modal.plate'):

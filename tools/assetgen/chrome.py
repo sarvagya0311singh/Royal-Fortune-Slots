@@ -534,6 +534,30 @@ def plate(w, h):
     c.over(accent(xs), 0.75 * fade * band(c.Y - 72 * S, 1.0 * S) * cov(d + 2 * S))
     return c.image()
 
+# ---- PAYTABLE LINES: the payline diagram's two cells (STEP 65) ---------------
+# The LINES page draws each of the 50 lines as a 5 x 3 grid of these, one cell per
+# reel and row, lit where the line runs. 18 x 12 @1x. Both cells share ONE shape
+# (1 px in from every edge), as every state of a button shares its geometry, so a
+# lit cell sits exactly where an unlit one would. Added AFTER every existing piece
+# and drawing nothing the others draw, so the kit's other files are unchanged.
+def payline_cells():
+    for on in (False, True):
+        c = C(18, 12); m = 1 * S
+        d = sd_rrect(c.X, c.Y, c.w / 2, c.h / 2, c.w / 2 - m, c.h / 2 - m, 3 * S)
+        if on:
+            # the accent gradient across the cell; a slight glow, all of it inside
+            # the canvas (glow_out fades to nothing before the edge)
+            col = accent((c.X - m) / (c.w - 2 * m))
+            c.over(col, 0.55 * glow_out(d, 1.2 * S))
+            c.over(col, cov(d))
+            c.over((255, 255, 255), 0.30 * cov(d + 1.0 * S) * np.clip((c.h * 0.5 - c.Y) / (c.h * 0.5), 0, 1))
+            c.over((255, 255, 255), 0.35 * glow_in(d, 1.5 * S))
+            put('ui.payline.cell.on', c.image())
+        else:
+            # dark glass, a faint neutral rim
+            glass(c, d, GLASS_TOP, GLASS_BOT, m, c.h - m, rim_a=0.22, rim_w=1.0 * S, body_a=0.85, sheen=False)
+            put('ui.payline.cell', c.image())
+
 def avatar_default(src):
     im = Image.open(src).convert('RGBA')
     put('topbar.avatar.default', im.resize((56 * S, 56 * S), Image.LANCZOS))
@@ -542,6 +566,7 @@ if __name__ == '__main__':
     src, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
     top_bar(); bottom_bar(); win_frame(); lobby(); popups(); avatar_default(src)
+    payline_cells()   # step 65: the paytable's LINES diagram
     os.makedirs(os.path.join(out, 'optional'), exist_ok=True)
     for id, im in sorted(OUT.items()):
         if id == 'lobby.bg': im.save(os.path.join(out, id + '.jpg'), quality=92, subsampling=0, optimize=True)

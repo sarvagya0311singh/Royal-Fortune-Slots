@@ -1,3 +1,11 @@
+> **2026-12-04 · Step 65 · The paytable's art.** `pack.py` now ALSO derives `symbol.thumb.*` (120 × 120
+> @1x, all ten) from the symbols after the overrides, exactly where the blur is derived, into the
+> game's own `symbols-thumb` atlas (the reels' sheets are not repacked). `chrome.py` gains
+> `payline_cells()`: `ui.payline.cell` and `ui.payline.cell.on` (18 × 12), drawn after every other
+> piece; the other 68 files still come out pixel-identical to `replace/`. `ui.py`'s `KIT_SIZES` adds
+> both cells to `kit3` (with placeholders), which grows from 15 to 17 frames; `shell`, `kit`, `kit2`,
+> `symbols` and `symbols-blur` are byte-identical.
+>
 > **2026-12-03 · Step 54 · Kit 3, the chrome's FINAL ART.** `chrome.py` (new, the owner's, verbatim) draws
 > every piece of the chrome procedurally; `python chrome.py replace/profile.avatar.default.png <dir>`
 > reproduces the 68 files in `replace/` PIXEL for pixel (66 PNGs byte-different: the zlib finding).

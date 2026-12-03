@@ -2060,6 +2060,36 @@
       "atlas": "kit3",
       "frame": "ui.button.arrow.right.disabled",
       "note": "the disabled state of ui.button.arrow.right; same size"
+    },
+    {
+      "id": "ui.payline.cell",
+      "w": 18,
+      "h": 12,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; added to chrome.py in kit 3's style by step 65, 2026-12-04",
+      "atlas": "kit3",
+      "frame": "ui.payline.cell",
+      "note": "one cell of a payline diagram (5 x 3 per line), where the line does not run"
+    },
+    {
+      "id": "ui.payline.cell.on",
+      "w": 18,
+      "h": 12,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; added to chrome.py in kit 3's style by step 65, 2026-12-04",
+      "atlas": "kit3",
+      "frame": "ui.payline.cell.on",
+      "note": "one cell of a payline diagram, where the line runs; same size and shape as ui.payline.cell"
     }
   ]
 }

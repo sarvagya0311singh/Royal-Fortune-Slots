@@ -49,6 +49,14 @@ every value: live text, as the house rule says. (The old spin placeholders baked
 | ui.panel.inset | 720 × 372 | — | paytable: the game's content area |
 | ui.tab | 160 × 44 | '' .hover .selected | paytable: PAYS · LINES · RULES |
 | ui.button.arrow.left / .right | 48 × 48 | '' .hover .pressed .disabled | paytable pager |
+| ui.payline.cell | 18 × 12 | — | paytable LINES: one cell of a line's 5 × 3 diagram, where the line does not run (dark glass, faint neutral rim) — **added by step 65** |
+| ui.payline.cell.on | 18 × 12 | — | the same cell where the line runs (the accent gradient, a slight glow faded out before the edge) — **added by step 65** |
+
+**Step 65 (2026-12-04)** added the two payline cells to `chrome.py` (`payline_cells()`, called after
+every other piece), in this kit's style and from its STYLE block. They were not in the kit supplied on
+2026-12-03, so their manifest source says so; the licence is the kit's. Re-running `chrome.py` after
+the addition reproduced the other 68 files pixel for pixel (worst delta 0); only the 2 new files were
+copied into `replace/`.
 
 ## Optional
 

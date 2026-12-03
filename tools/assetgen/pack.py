@@ -157,8 +157,18 @@ else:
 # spinning version too. Never hand-author the blur frames.
 blur  = {k: motion_blur(v) for k, v in syms.items()}
 
+# STEP 65: THE PAYTABLE's PICTURE OF EACH SYMBOL, derived here exactly as the blur
+# is: from the symbol AFTER the overrides, so replacing a symbol replaces its thumb
+# too. Never authored by hand. 120 x 120 @1x: the @2x art (360) scaled to 240, and
+# write_atlas halves that to 120 as it does every sheet. All ten, the wild included
+# (the RULES page shows it). Their OWN atlas, so `symbols` and `symbols-blur` are
+# not repacked: the reels' sheets stay byte-identical.
+THUMB = 120
+thumb = {k: v.resize((THUMB * 2, THUMB * 2), Image.LANCZOS) for k, v in syms.items()}
+
 sym_at  = write_atlas('symbols',      syms,  GAME)
 blur_at = write_atlas('symbols-blur', blur,  GAME)
+thumb_at = write_atlas('symbols-thumb', thumb, GAME)   # step 65
 
 # STEP 54: `lobby.playButton` by PREFIX now, so its kit-3 states (.hover .pressed)
 # are packed too. By exact name they were accepted from replace/ and then left out
@@ -213,6 +223,8 @@ print('licence      ', str((font_out / 'OFL-RFS-Display.txt').relative_to(REPO))
 
 print('symbols atlas', sym_at)
 print('blur atlas   ', blur_at)
+print('thumb atlas  ', thumb_at)
+print('  new ids:', ', '.join(i.replace('symbol.', 'symbol.thumb.') + f' ({SYMBOL_ID[i]})' for i in SYMBOL_ID))
 print('shell atlas  ', shell_at)
 print('kit atlas    ', kit_at)
 print('kit2 atlas   ', kit2_at)

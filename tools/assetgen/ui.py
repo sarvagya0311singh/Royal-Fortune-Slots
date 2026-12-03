@@ -288,6 +288,11 @@ KIT_SIZES = {
     'ui.tab':                    (160,  44, TAB_STATES,     'kit3'),
     'ui.button.arrow.left':      ( 48,  48, BUTTON_STATES,  'kit3'),
     'ui.button.arrow.right':     ( 48,  48, BUTTON_STATES,  'kit3'),
+    # STEP 65 — the paytable's LINES diagram: one cell per reel and row, lit where
+    # the line runs. Two ids, not a state (a line's cell is on or off, as the
+    # toggle is): `.on` is not a state suffix, so kit_base leaves it alone.
+    'ui.payline.cell':           ( 18,  12, ('',),          'kit3'),
+    'ui.payline.cell.on':        ( 18,  12, ('',),          'kit3'),
 }
 
 def kit_base(id):
@@ -579,3 +584,9 @@ def build_kit3(put):
             ImageDraw.Draw(m).polygon(pts, fill=255)
             over(img, gold_fill(img.size, m, st != '.disabled'))
             put(f'ui.button.arrow.{side}{st}', img)
+    # STEP 65: the payline cells — an inset box, and the same box with a cyan fill.
+    put('ui.payline.cell', inset_box((M(18), M(12)), M(3), ring_w=M(1)))
+    lit = inset_box((M(18), M(12)), M(3), ring_w=M(1))
+    over(lit, Image.composite(Image.new("RGBA", lit.size, P['cyan'] + (255,)),
+                              Image.new("RGBA", lit.size, (0, 0, 0, 0)), rr_mask(lit.size, M(3))))
+    put('ui.payline.cell.on', lit)

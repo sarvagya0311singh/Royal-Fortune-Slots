@@ -94,6 +94,12 @@ Every symbol is drawn on a 180 × 180 square (360 × 360 at @2x) and the rendere
 |---|---|---|---|
 | all ten `symbol.blur.*` | 180 × 180 | 360 × 360 | the same symbol, blurred vertically, shown while the reel is spinning |
 
+### Paytable thumbs — `symbols-thumb@2x.png` (step 65)
+
+| id | @1x | @2x | what it is |
+|---|---|---|---|
+| all ten `symbol.thumb.*` (the wild included) | 120 × 120 | 240 × 240 | the paytable's picture of a symbol: the symbol's art scaled down by `pack.py`, **derived, never authored** — like the blur, replacing a symbol replaces its thumb. Their own sheet, so the reels' sheets are not repacked. Anchored top-left (the paytable places it by its corner) |
+
 ### Backgrounds and large art — loose files
 
 | id | @1x | @2x | what it is |
@@ -220,6 +226,7 @@ are not repacked; `ui.panel` is loose, like the other plates. Same rules as kit 
 | `ui.button.arrow.left` / `.right` | 48 × 48 | 96 × 96 | normal, `.hover`, `.pressed`, `.disabled` | `kit3` | the paytable's pager |
 | `ui.row` | 480 × 56 | 960 × 112 | — | `kit3` | one settings row's plate |
 | `ui.toggle.off` / `ui.toggle.on` | 96 × 44 | 192 × 88 | — | `kit3` | the SOUND switch |
+| `ui.payline.cell` / `ui.payline.cell.on` | 18 × 12 | 36 × 24 | — (two ids, one shape) | `kit3` | the paytable's LINES diagram: one cell per reel and row; `.on` where the line runs. Added to `chrome.py` by step 65 (2026-12-04) |
 
 The kit's optional dark-glass `modal.plate` was NOT taken: the owner kept kit 1's.
 

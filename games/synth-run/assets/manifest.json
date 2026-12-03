@@ -10,6 +10,10 @@
     "symbols-blur": {
       "json": "symbols-blur.json",
       "json@2x": "symbols-blur@2x.json"
+    },
+    "symbols-thumb": {
+      "json": "symbols-thumb.json",
+      "json@2x": "symbols-thumb@2x.json"
     }
   },
   "assets": [
@@ -312,6 +316,156 @@
       "atlas": "symbols-blur",
       "frame": "9",
       "note": "pre-rendered vertical motion blur, used while reels spin"
+    },
+    {
+      "id": "symbol.thumb.pic1",
+      "w": 120,
+      "h": 120,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+      "atlas": "symbols-thumb",
+      "frame": "PIC1",
+      "note": "the paytable's picture of a symbol; derived from the symbol by pack.py, never drawn by hand"
+    },
+    {
+      "id": "symbol.thumb.pic2",
+      "w": 120,
+      "h": 120,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+      "atlas": "symbols-thumb",
+      "frame": "PIC2",
+      "note": "the paytable's picture of a symbol; derived from the symbol by pack.py, never drawn by hand"
+    },
+    {
+      "id": "symbol.thumb.pic3",
+      "w": 120,
+      "h": 120,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+      "atlas": "symbols-thumb",
+      "frame": "PIC3",
+      "note": "the paytable's picture of a symbol; derived from the symbol by pack.py, never drawn by hand"
+    },
+    {
+      "id": "symbol.thumb.pic4",
+      "w": 120,
+      "h": 120,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+      "atlas": "symbols-thumb",
+      "frame": "PIC4",
+      "note": "the paytable's picture of a symbol; derived from the symbol by pack.py, never drawn by hand"
+    },
+    {
+      "id": "symbol.thumb.wild",
+      "w": 120,
+      "h": 120,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+      "atlas": "symbols-thumb",
+      "frame": "WILD",
+      "note": "the paytable's picture of a symbol; derived from the symbol by pack.py, never drawn by hand"
+    },
+    {
+      "id": "symbol.thumb.a",
+      "w": 120,
+      "h": 120,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+      "atlas": "symbols-thumb",
+      "frame": "A",
+      "note": "the paytable's picture of a symbol; derived from the symbol by pack.py, never drawn by hand"
+    },
+    {
+      "id": "symbol.thumb.k",
+      "w": 120,
+      "h": 120,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+      "atlas": "symbols-thumb",
+      "frame": "K",
+      "note": "the paytable's picture of a symbol; derived from the symbol by pack.py, never drawn by hand"
+    },
+    {
+      "id": "symbol.thumb.q",
+      "w": 120,
+      "h": 120,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+      "atlas": "symbols-thumb",
+      "frame": "Q",
+      "note": "the paytable's picture of a symbol; derived from the symbol by pack.py, never drawn by hand"
+    },
+    {
+      "id": "symbol.thumb.10",
+      "w": 120,
+      "h": 120,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+      "atlas": "symbols-thumb",
+      "frame": "10",
+      "note": "the paytable's picture of a symbol; derived from the symbol by pack.py, never drawn by hand"
+    },
+    {
+      "id": "symbol.thumb.9",
+      "w": 120,
+      "h": 120,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+      "atlas": "symbols-thumb",
+      "frame": "9",
+      "note": "the paytable's picture of a symbol; derived from the symbol by pack.py, never drawn by hand"
     },
     {
       "id": "game.bg",
