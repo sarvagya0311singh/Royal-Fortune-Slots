@@ -189,7 +189,7 @@
       "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "topbar.menu",
-      "note": "inert in v1; logs a click"
+      "note": "opens SETTINGS (step 57)"
     },
     {
       "id": "topbar.menu.hover",

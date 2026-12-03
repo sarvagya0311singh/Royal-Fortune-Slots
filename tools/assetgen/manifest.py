@@ -61,7 +61,7 @@ SHELL_IDS = [
  ("bar.bg","bottombar-bg.png",1180,78,(0,0),"file","bottom bar background at (0,722)"),
  ("lobby.bg","lobby-bg.jpg",1180,800,(0,0),"file",""),
  ("topbar.home",None,44,44,(0.5,0.5),"atlas","live; disabled while in the lobby"),
- ("topbar.menu",None,44,44,(0.5,0.5),"atlas","inert in v1; logs a click"),
+ ("topbar.menu",None,44,44,(0.5,0.5),"atlas","opens SETTINGS (step 57)"),
  ("topbar.profile.ring",None,68,68,(0.5,0.5),"atlas","decorative ring around the avatar"),
  ("topbar.avatar.default",None,56,56,(0.5,0.5),"atlas","default avatar"),
  ("topbar.coin",None,34,34,(0.5,0.5),"atlas","sits inside the balance pill, left"),

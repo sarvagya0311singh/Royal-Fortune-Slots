@@ -118,7 +118,7 @@ AUTO, STORE, MOST POPULAR and PLAY are live text.
 | `bar.bg` → `bottombar-bg.png` | 1180 × 78 | 2360 × 156 | bottom bar background at (0,722) |
 | `lobby.bg` → `lobby-bg.jpg` | 1180 × 800 | 2360 × 1600 |  |
 | `topbar.home` | 44 × 44 | 88 × 88 | live; disabled while in the lobby |
-| `topbar.menu` | 44 × 44 | 88 × 88 | inert in v1; logs a click |
+| `topbar.menu` | 44 × 44 | 88 × 88 | opens SETTINGS (step 57; inert until then) |
 | `topbar.profile.ring` | 68 × 68 | 136 × 136 | decorative ring around the avatar |
 | `topbar.avatar.default` | 56 × 56 | 112 × 112 | default avatar |
 | `topbar.coin` | 34 × 34 | 68 × 68 | sits inside the balance pill, left |

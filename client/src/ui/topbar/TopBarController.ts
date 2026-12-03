@@ -54,6 +54,8 @@ export class TopBarController implements TopBarIntents, TopBarViewHost {
   readonly #onHome: () => void;
   /** STEP 31: what pressing the profile ring does — open the profile panel. */
   readonly #onProfile: () => void;
+  /** STEP 57: what ☰ means — open SETTINGS. */
+  readonly #onMenu: () => void;
 
   /**
    * The view that belongs to the PAGE. Built here, destroyed only by `destroy`.
@@ -97,10 +99,12 @@ export class TopBarController implements TopBarIntents, TopBarViewHost {
     onHome: () => void,
     /** STEP 31: what "profile" means — the panel `main.ts` built. Same reason as `onHome` for being a function. */
     onProfile: () => void,
+    onMenu: () => void,
   ) {
     this.#model = model;
     this.#onHome = onHome;
     this.#onProfile = onProfile;
+    this.#onMenu = onMenu;
     this.#pageView = makeView(this);
     this.#unsubscribe = model.subscribe((state) => {
       this.#renderAll(state);
@@ -181,7 +185,9 @@ export class TopBarController implements TopBarIntents, TopBarViewHost {
   }
 
   menu(): void {
-    if (import.meta.env.DEV) log.input(() => '[topbar] menu pressed — inert in v1 (ERRATA §1.8)');
+    // STEP 57: ☰ opens SETTINGS, in the lobby and in any game (it was inert since v1).
+    if (import.meta.env.DEV) log.input(() => '[topbar] menu pressed → SETTINGS');
+    this.#onMenu();
   }
 
   /**

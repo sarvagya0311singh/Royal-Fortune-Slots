@@ -96,6 +96,9 @@ import { createConnectionOverlay } from './ui/ConnectionOverlay';
 import { createOutOfCoinsPopup } from './ui/OutOfCoinsPopup';
 import type { OutOfCoinsPopup } from './ui/OutOfCoinsPopup';
 import { createProfilePanel } from './ui/ProfilePanel';
+import { createSettingsPopup } from './ui/SettingsPopup';
+import type { SettingsPopup } from './ui/SettingsPopup';
+import { createSettings } from './core/settings';
 import type { ProfilePanel } from './ui/ProfilePanel';
 import { createDeleteAccountPopup } from './ui/DeleteAccountPopup';
 import type { DeleteAccountPopup } from './ui/DeleteAccountPopup';
@@ -345,6 +348,8 @@ if (import.meta.env.DEV) {
     // STEP 31: the profile panel's state, and the three layers' node counts.
     profile: () => profile.read(),
     profileNodes: () => profile.nodeCount(),
+    // STEP 57: SETTINGS's state (shown, the switch's art, the setting).
+    settings: () => settingsPopup.read(),
     // STEP 47: the DELETE ACCOUNT popup's state, and every kit button on screen
     // (so a test can set `disabled` and screenshot the state).
     deleteAccount: () => deleteAccount.read(),
@@ -586,6 +591,11 @@ connection.onChange((to) => {
 // and outlives every screen, which is step 06's decision unchanged. The game
 // screen's view is attached and detached by the screen; the model and this
 // controller never learn that a screen exists.
+// STEP 57: THE DEVICE's SETTINGS (sound; localStorage) and the popup that shows
+// them. One of each for the page, like the profile panel.
+const settings = createSettings();
+const settingsPopup: SettingsPopup = createSettingsPopup(mount, assets, settings);
+
 const controller = new TopBarController(
   model,
   (intents) => new TopBarDomView(mount, assets, intents),
@@ -596,6 +606,10 @@ const controller = new TopBarController(
   // `profileEnabled` is false, so this runs only when the ring is lit.
   () => {
     profile.open();
+  },
+  // STEP 57: what ☰ MEANS — SETTINGS, over the lobby or any game.
+  () => {
+    settingsPopup.open();
   },
 );
 
@@ -639,6 +653,7 @@ declare global {
       readonly outOfCoins: () => ReturnType<OutOfCoinsPopup['read']>;
       readonly profile: () => ReturnType<ProfilePanel['read']>;
       readonly profileNodes: () => number;
+      readonly settings: () => ReturnType<SettingsPopup['read']>;
       readonly deleteAccount: () => ReturnType<DeleteAccountPopup['read']>;
       readonly accountDeleted: () => ReturnType<AccountDeletedNotice['read']> & { readonly reports: number };
       readonly levelUp: () => ReturnType<LevelUpPopup['read']>;

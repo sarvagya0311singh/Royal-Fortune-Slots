@@ -1341,6 +1341,35 @@ export const modal = {
 } as const;
 
 /**
+ * STEP 57 — THE SETTINGS POPUP (☰), from the owner's approved wireframe. It sits on
+ * `modal.plate` at the modal's usual place; everything here is PLATE-relative.
+ *
+ *   title    SETTINGS, centred in the band's visible part like every popup's, but
+ *            narrowed to 60 … 500 so it ends where the close button starts (the
+ *            usual 32 … 528 would run under the X): (560 − 440) / 2 = 60
+ *   close    `ui.button.close` 48 × 48 at (500, 12)
+ *   rows     480 × 56 at (40, 96), (40, 164), (40, 232) — row 1 is SOUND (`ui.row`),
+ *            rows 2 and 3 are RESERVED: held, audited, drawn by nothing
+ *   toggle   `ui.toggle.off` / `.on` 96 × 44 at (412, 102): inside row 1, 6 px from its
+ *            top and 12 px from its right end (40 + 480 − 412 − 96 = 12)
+ *   label    SOUND, ROW-relative: 20 px in, up to 20 px before the toggle
+ *            (412 − 40 − 20 = 352), the row's full height; it only shrinks
+ */
+const SETTINGS_ROW = (y: number): Rect => ({ x: 40, y, width: 480, height: 56 });
+
+export const settingsPopup = {
+  title: { x: 60, y: 10, width: 440, height: 62 },
+  close: { x: 500, y: 12, width: 48, height: 48 },
+  rows: [SETTINGS_ROW(96), SETTINGS_ROW(164), SETTINGS_ROW(232)] as readonly Rect[],
+  /** Plate-relative, as the wireframe gives it. */
+  toggle: { x: 412, y: 102, width: 96, height: 44 },
+  /** ROW-relative. */
+  label: { x: 20, y: 0, width: 332, height: 56 },
+  /** The type sizes the lines START at; they only shrink. The title is `modal.type.title`. */
+  type: { label: 20 },
+} as const;
+
+/**
  * A GROUP CLOSES — checked at load, from the numbers above, like the game's
  * `GRID_CLOSES`: every rectangle sits inside its container, and no two overlap.
  * A region that leaks out of its card, or two that collide, is a layout defect,
@@ -1349,17 +1378,17 @@ export const modal = {
  * with its children, the header with its two, the plate with its five).
  * `ui/profileRegions.ts` re-checks the same groups against the ART's sizes.
  */
-export function rectsClose(body: Rect, rects: readonly (readonly [string, Rect])[]): void {
+export function rectsClose(body: Rect, rects: readonly (readonly [string, Rect])[], group = 'profile panel'): void {
   const inside = (r: Rect): boolean =>
     r.x >= body.x && r.y >= body.y && r.x + r.width <= body.x + body.width && r.y + r.height <= body.y + body.height;
   const overlap = (a: Rect, b: Rect): boolean =>
     a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
   for (const [name, r] of rects) {
-    if (!inside(r)) throw new Error(`layout: the profile panel's '${name}' (${JSON.stringify(r)}) leaves the body ${JSON.stringify(body)}.`);
+    if (!inside(r)) throw new Error(`layout: the ${group}'s '${name}' (${JSON.stringify(r)}) leaves the body ${JSON.stringify(body)}.`);
   }
   rects.forEach(([an, a], i) => {
     rects.slice(i + 1).forEach(([bn, b]) => {
-      if (overlap(a, b)) throw new Error(`layout: the profile panel's '${an}' and '${bn}' overlap — reserved space that collides is not reserved.`);
+      if (overlap(a, b)) throw new Error(`layout: the ${group}'s '${an}' and '${bn}' overlap — reserved space that collides is not reserved.`);
     });
   });
 }
@@ -1404,6 +1433,19 @@ export function profileGroups(): readonly { readonly name: string; readonly box:
     // STEP 52: the two-line and level-up shapes, and the small single button.
     { name: 'popup (two lines)', box: atZero(modal.plate), rects: [['icon', modal.icon], ['line 1', modal.lines[0]], ['line 2', modal.lines[1]], ['singleSmall', modal.singleSmall]] },
     { name: 'popup (level up)', box: atZero(modal.plate), rects: [['title', modal.title], ['icon', modal.icon], ['big', modal.levelUp.big], ['line 1', modal.levelUp.line1], ['line 2', modal.levelUp.line2], ['singleSmall', modal.singleSmall]] },
+    // STEP 57: SETTINGS — the plate's five, then row 1's two (the toggle moved into
+    // the row's coordinates, so it is checked inside the row it sits in).
+    {
+      name: 'settings',
+      box: atZero(modal.plate),
+      rects: [['title', settingsPopup.title], ['close', settingsPopup.close], ['row 1 (SOUND)', settingsPopup.rows[0]], ['row 2 (reserved)', settingsPopup.rows[1]], ['row 3 (reserved)', settingsPopup.rows[2]]],
+    },
+    {
+      name: 'settings row 1',
+      box: atZero(settingsPopup.rows[0]),
+      rects: [['label', settingsPopup.label], ['toggle', { ...settingsPopup.toggle, x: settingsPopup.toggle.x - settingsPopup.rows[0].x, y: settingsPopup.toggle.y - settingsPopup.rows[0].y }]],
+    },
   ];
 }
-for (const group of profileGroups()) rectsClose(group.box, group.rects);
+// STEP 57: the group's name in the message (it said "the profile panel" for every group).
+for (const group of profileGroups()) rectsClose(group.box, group.rects, `'${group.name}' group`);

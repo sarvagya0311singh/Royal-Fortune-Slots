@@ -45,8 +45,10 @@ import { applySprite } from './domAssets';
  *   popup       999  `Modal.ts` — DELETE ACCOUNT and its deleted screen (later popups too)
  *   outOfCoins  998  shown only on a spin press, which the profile's scrim covers anyway
  *   profile     997  the profile panel
+ *   settings    996  STEP 57: SETTINGS (☰) — below everything that can arrive on its own
+ *                    (a level-up, a lost connection), which must show over it
  */
-export const LAYER = { accountDeleted: 1001, connection: 1000, popup: 999, outOfCoins: 998, profile: 997 } as const;
+export const LAYER = { accountDeleted: 1001, connection: 1000, popup: 999, outOfCoins: 998, profile: 997, settings: 996 } as const;
 
 // STEP 50: the scrim colour that lived here (`rgba(8, 6, 20, 0.66)`, also copied
 // into `Modal.ts`) is now `COVER` in `cover.ts`, defined once for every overlay.
