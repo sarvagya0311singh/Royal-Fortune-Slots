@@ -80,8 +80,11 @@ export function createAvatarChooser(tab: HTMLElement, assets: Assets, choose: (a
       el.dataset.state = state;
       el.setAttribute('aria-pressed', String(selected === n));
     };
-    el.addEventListener('pointerenter', () => {
-      inside = true;
+    el.addEventListener('pointerenter', (e) => {
+      // STEP 61: hover NEVER on touch — the shared rule's line (`buttonStates.ts`),
+      // as the paytable's tabs already do. A finger "enters" when it lands and
+      // nothing on a touch screen ever leaves, so the ring stuck lit after a tap.
+      inside = e.pointerType !== 'touch';
       draw();
     });
     el.addEventListener('pointerleave', () => {

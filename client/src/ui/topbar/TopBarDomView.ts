@@ -34,8 +34,10 @@ import type { TopBarIntents, TopBarView } from './TopBarView';
 import type { TopBarState } from './TopBarModel';
 import { readLevel } from './levelProgress';
 import { TEXT } from '../Panel';
-import { createButtonLook } from '../buttonStates';
-import type { ButtonLook, ButtonLookControl } from '../buttonStates';
+import type { ButtonLookControl } from '../buttonStates';
+// STEP 61: the DOM glue for the shared state rule now lives beside the kit's
+// button, which uses it too (it was this file's private `withStates`).
+import { domStateButton } from '../Button';
 
 // Type colours, sampled from docs/reference/mock-lobby.png. Not art: these are
 // the colours of live text drawn on top of the art, which is exactly why the
@@ -114,33 +116,6 @@ function label(
   el.style.color = colour;
   el.style.pointerEvents = 'none'; // labels sit on buttons; never eat the click
   return el;
-}
-
-/**
- * STEP 56: give a sprite button its declared states by the shared rule
- * (`buttonStates.ts`): the DOM's pointer events in, a sprite swap out. A disabled
- * <button> gets no pointer events and no click, so it ignores presses.
- */
-function withStates(el: HTMLButtonElement, assets: Assets, base: string, declared: readonly ButtonLook[]): ButtonLookControl {
-  const look = createButtonLook(base, declared, (id) => assets.hasFrame(id), (id) => {
-    applySprite(el, assets, id);
-  });
-  el.addEventListener('pointerenter', (e) => {
-    look.enter(e.pointerType);
-  });
-  el.addEventListener('pointerleave', () => {
-    look.leave();
-  });
-  el.addEventListener('pointerdown', () => {
-    look.down();
-  });
-  el.addEventListener('pointerup', () => {
-    look.up();
-  });
-  el.addEventListener('pointercancel', () => {
-    look.up();
-  });
-  return look;
 }
 
 /** A <button> wrapping one sprite, so it is focusable and keyboard-operable. */
@@ -238,7 +213,7 @@ export class TopBarDomView implements TopBarView {
       intents.home();
     });
     root.appendChild(this.#home);
-    this.#homeLook = withStates(this.#home, assets, 'topbar.home', ['normal', 'hover', 'pressed', 'disabled']); // step 56
+    this.#homeLook = domStateButton(this.#home, assets, 'topbar.home', ['normal', 'hover', 'pressed', 'disabled']); // step 56
 
     // --- profile: ring + avatar, one button ------------------------------
     this.#profile = spriteButton(assets, 'topbar.profile.ring', topBar.profileRing, 'Profile', () => {
@@ -268,7 +243,7 @@ export class TopBarDomView implements TopBarView {
       intents.store();
     });
     root.appendChild(store);
-    withStates(store, assets, 'topbar.store', ['normal', 'hover', 'pressed']); // step 56
+    domStateButton(store, assets, 'topbar.store', ['normal', 'hover', 'pressed']); // step 56
     const storeIcon = sprite(assets, 'topbar.store.icon', topBar.storeIcon);
     storeIcon.style.pointerEvents = 'none';
     root.appendChild(storeIcon);
@@ -316,7 +291,7 @@ export class TopBarDomView implements TopBarView {
       intents.menu();
     });
     root.appendChild(menu);
-    withStates(menu, assets, 'topbar.menu', ['normal', 'hover', 'pressed']); // step 56
+    domStateButton(menu, assets, 'topbar.menu', ['normal', 'hover', 'pressed']); // step 56
 
     mount.appendChild(root);
 

@@ -14,23 +14,66 @@
 // THE FOUR STATES ARE A SPRITE SWAP, never a CSS filter, opacity or transform
 // (the owner's ruling): `normal` is the id itself, and `.hover`, `.pressed`,
 // `.disabled` are the art's own frames, the same size (ART-BRIEF: states share
-// geometry). Hover on pointer enter; pressed while a pointer is down on it;
-// disabled when the caller says so — a disabled button is a disabled <button>,
-// which the browser sends no pointer or click event to. A press is a `click`,
-// so a pointer that goes down on the button and up elsewhere presses nothing.
+// geometry). WHICH state shows is NOT decided here: since step 61 (debt 137) it
+// is the ONE shared rule, `buttonStates.ts` — hover never on touch, pressed
+// until up or leave, disabled ignores presses — fed by `domStateButton` below,
+// the DOM half of that rule (the Pixi half is `pixiButton.ts`). Step 47's own
+// copy of the four states is gone. A disabled button is also a disabled
+// <button>, which the browser sends no click to. A press is a `click`, so a
+// pointer that goes down on the button and up elsewhere presses nothing.
+//
+// `domStateButton` LIVES HERE rather than in a file of its own: it is the DOM
+// button's state glue, and both DOM users import it from here — this file's
+// `createButton` and the lobby's top bar (`TopBarDomView`, which had it as a
+// private `withStates` since step 56).
 //
 // THE LABEL IS LIVE TEXT that shrinks to fit its room (§1.5; ART-BRIEF: no text
 // in art) — since step 48 in the display face, RFS Display (Orbitron). Nothing here knows any copy or any coordinate:
 // both arrive from the caller, the rectangles from `core/layout.ts`.
 import type { Assets } from '../core/assets';
 import type { Rect } from '../core/layout';
+import { createButtonLook } from './buttonStates';
+import type { ButtonLook, ButtonLookControl } from './buttonStates';
 import { applySprite } from './domAssets';
 import { fitLine, TEXT, textCss } from './Panel';
 
-export type ButtonState = 'normal' | 'hover' | 'pressed' | 'disabled';
+/** Every kit button has all four states' art (`ui.button.*` in the manifest). */
+const KIT_LOOKS: readonly ButtonLook[] = ['normal', 'hover', 'pressed', 'disabled'];
 
-/** The suffix each state adds to the art id. `normal` is the id itself. */
-const SUFFIX: Record<ButtonState, string> = { normal: '', hover: '.hover', pressed: '.pressed', disabled: '.disabled' };
+/**
+ * STEP 56 (as `TopBarDomView`'s `withStates`), shared since step 61: give a DOM
+ * sprite button its declared states by the shared rule (`buttonStates.ts`) —
+ * the DOM's pointer events in, a sprite swap out. `paint` is called with the
+ * art id whenever it changes (default: the sprite swap alone). The caller sets
+ * `el.disabled` beside `setDisabled`: a disabled <button> gets no click.
+ */
+export function domStateButton(
+  el: HTMLElement,
+  assets: Assets,
+  base: string,
+  declared: readonly ButtonLook[],
+  paint: (artId: string) => void = (id) => {
+    applySprite(el, assets, id);
+  },
+): ButtonLookControl {
+  const look = createButtonLook(base, declared, (id) => assets.hasFrame(id), paint);
+  el.addEventListener('pointerenter', (e) => {
+    look.enter(e.pointerType);
+  });
+  el.addEventListener('pointerleave', () => {
+    look.leave();
+  });
+  el.addEventListener('pointerdown', () => {
+    look.down();
+  });
+  el.addEventListener('pointerup', () => {
+    look.up();
+  });
+  el.addEventListener('pointercancel', () => {
+    look.up();
+  });
+  return look;
+}
 
 export interface ButtonOptions {
   /** The label, or none (the close X carries its glyph in its art). */
@@ -51,7 +94,7 @@ export interface KitButton {
   readonly el: HTMLButtonElement;
   /** The art id of the normal state — `ui.button.wide.danger`. */
   readonly art: string;
-  readonly state: ButtonState;
+  readonly state: ButtonLook;
   disabled: boolean;
   /** Replace the label, re-fitted. */
   label(copy: string): void;
@@ -121,42 +164,15 @@ export function createButton(parent: HTMLElement, assets: Assets, art: string, r
   el.append(span);
   parent.append(el);
 
-  let state: ButtonState = 'normal';
-  let disabled = false;
-  let inside = false;
-  let down = false;
   let press: (() => void) | null = null;
-
-  const draw = (next: ButtonState): void => {
-    state = next;
-    applySprite(el, assets, art + SUFFIX[next]);
-    el.dataset.state = next;
-  };
-  const settle = (): void => {
-    draw(disabled ? 'disabled' : down && inside ? 'pressed' : inside ? 'hover' : 'normal');
-  };
-
-  el.addEventListener('pointerenter', () => {
-    inside = true;
-    settle();
+  // THE SHARED RULE decides the look; this only paints it, and marks it on the
+  // element (`data-state`, read by the DEV handles and the proofs).
+  const look = domStateButton(el, assets, art, KIT_LOOKS, (id) => {
+    applySprite(el, assets, id);
+    el.dataset.state = id === art ? 'normal' : id.slice(art.length + 1);
   });
-  el.addEventListener('pointerleave', () => {
-    inside = false;
-    down = false;
-    settle();
-  });
-  el.addEventListener('pointerdown', () => {
-    down = true;
-    settle();
-  });
-  const up = (): void => {
-    down = false;
-    settle();
-  };
-  el.addEventListener('pointerup', up);
-  el.addEventListener('pointercancel', up);
   el.addEventListener('click', () => {
-    if (!disabled) press?.();
+    if (!look.disabled) press?.();
   });
 
   const write = (copy: string): void => {
@@ -164,22 +180,19 @@ export function createButton(parent: HTMLElement, assets: Assets, art: string, r
     span.style.fontSize = `${String(fitLine(copy, room.width, labelSize, TEXT.button))}px`;
   };
   write(options.label ?? '');
-  draw('normal');
 
   return {
     el,
     art,
-    get state(): ButtonState {
-      return state;
+    get state(): ButtonLook {
+      return look.look;
     },
     get disabled(): boolean {
-      return disabled;
+      return look.disabled;
     },
     set disabled(value: boolean) {
-      disabled = value;
       el.disabled = value;
-      if (value) down = false;
-      settle();
+      look.setDisabled(value);
     },
     label: write,
     get text(): string {

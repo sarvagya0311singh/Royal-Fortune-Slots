@@ -4,7 +4,8 @@
 // Today: the top bar's home, menu and store (in the lobby's DOM bar and the
 // game's Pixi bar), and the game bar's info, minus, plus, spin and turbo. Each
 // asks this rule which art to show; the DOM bar paints the answer with a sprite
-// swap (`TopBarDomView`), the Pixi screens with a texture swap (`pixiButton.ts`).
+// swap (`domStateButton` in `Button.ts`), the Pixi screens with a texture swap
+// (`pixiButton.ts`).
 // Later: any chrome button with state art (PLAY, the paytable's arrows and tabs).
 //
 // THE RULE (the owner's brief):
@@ -23,8 +24,9 @@
 // both renderers, and the Pixi chunk must not import DOM code (nor the lobby
 // Pixi). The renderer glue is two small functions in the renderers' own files.
 //
-// NOT USED (yet) BY THE KIT's `Button.ts` (step 47), which keeps its own copy of
-// the same states — debt 137.
+// SINCE STEP 61 (debt 137 closed) ALSO THE KIT's `Button.ts` (step 47: the
+// profile's and every popup's buttons), whose own copy of the four states was
+// deleted; its DOM glue, `domStateButton`, is now shared with the lobby's bar.
 
 /** A button's look: its normal art, or one of the three state suffixes. */
 export type ButtonLook = 'normal' | 'hover' | 'pressed' | 'disabled';
