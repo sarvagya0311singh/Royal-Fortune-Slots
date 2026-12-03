@@ -64,7 +64,7 @@ import type { SpinFsm } from '../core/fsm/SpinFsm';
 export interface Autoplay {
   /** Is it running? What the button's face and the intent table's precedence read. */
   running(): boolean;
-  /** Turn it on. Fires immediately if the machine is already `IDLE`. */
+  /** Turn it on. Fires immediately if the machine is already `IDLE` or `PRESENTING` (step 59). */
   start(): void;
   /**
    * Turn it off. §10.4: "tap during autoplay → autoplay stops AFTER the current
@@ -126,12 +126,20 @@ export function createAutoplay(fsm: SpinFsm, mayPress: () => boolean): Autoplay 
       if (on) return;
       on = true;
       // ARMED FROM WHEREVER THE MACHINE ALREADY IS. §10.4 says it fires
-      // "whenever the machine returns to `IDLE`", and a hold in `IDLE` is the
-      // only way to turn it on — so the machine is already there and no
+      // "whenever the machine returns to `IDLE`", and a hold is the only way to
+      // turn it on — so the machine is already where the hold was, and no
       // transition is coming to trigger the subscription. Without this line,
       // turning autoplay on would do nothing until the player spun by hand,
       // which is the opposite of what they asked for.
-      if (fsm.state === 'IDLE') fire();
+      //
+      // STEP 59 (the owner's ruling, 2026-12-03): A HOLD IN `PRESENTING` TURNS IT
+      // ON TOO, so it fires from there as well. After a manual win Stage B loops
+      // until the player presses; `PRESENTING` accepts `SPIN_PRESSED` (→
+      // `SPINNING`), so the first autoplay spin ends Stage B exactly as a tap
+      // there does. Through `fire`, so `mayPress` is still asked first. The
+      // subscription above still fires on `IDLE` only: during a run the machine
+      // reaches `PRESENTING` on every win and must play the autoplay variant.
+      if (fsm.state === 'IDLE' || fsm.state === 'PRESENTING') fire();
     },
     stop(): void {
       on = false;

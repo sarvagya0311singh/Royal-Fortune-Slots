@@ -2,20 +2,26 @@
   "name": "@rfs/client",
   "version": "0.0.0",
   "private": true,
-  "description": "The web app: one bundle, two screens (ARCHITECTURE \u00a76). Its src/core is Tier 1 \u2014 the kernel. Boots at step 01: Vite + Pixi v8, one centred rectangle.",
+  "description": "The web app: one bundle, two screens (ARCHITECTURE §6). Its src/core is Tier 1 — the kernel. Boots at step 01: Vite + Pixi v8, one centred rectangle.",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "//typecheck": "Step 59. The tests, typechecked (tsconfig.test.json), as the other packages do: --experimental-strip-types erases types without checking them.",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "//test": "Step 59: the client's first tests, run by Node's own node:test like the other four packages, with no test runner added (debt 127). test/extensionless.mjs lets Node resolve the source's extensionless imports, which Vite resolves at build. The root's `pnpm -r test` picks this up with no root edit.",
+    "test": "pnpm typecheck && node --disable-warning=ExperimentalWarning --experimental-strip-types --import ./test/extensionless.mjs --test test/*.test.ts"
   },
-  "//@rfs/math-engine": "ADDED AT STEP 13, and it replaces a REIMPLEMENTATION rather than a library. The client has to turn five reel stops into fifteen symbol ids (\u00a78.2), and the alternative was fifteen lines of `strip[(offset + row) % n]` written a second time in client/src. That second copy is the thing this dependency removes: \u00a78.2's `% n` is per-reel and never a shared constant, the engine enforces that and is tested for it, and two implementations of one rule are two things that can drift. It is a WORKSPACE package (Tier 2), not a third-party one, so it adds nothing to node_modules and the dependency arrow points inward (client/src \u2192 packages/). What the client must NOT gain is `evaluateSpin` \u2014 measured in docs/steps/13-static-reels.md, which greps the built bundle for it.",
+  "//@rfs/math-engine": "ADDED AT STEP 13, and it replaces a REIMPLEMENTATION rather than a library. The client has to turn five reel stops into fifteen symbol ids (§8.2), and the alternative was fifteen lines of `strip[(offset + row) % n]` written a second time in client/src. That second copy is the thing this dependency removes: §8.2's `% n` is per-reel and never a shared constant, the engine enforces that and is tested for it, and two implementations of one rule are two things that can drift. It is a WORKSPACE package (Tier 2), not a third-party one, so it adds nothing to node_modules and the dependency arrow points inward (client/src → packages/). What the client must NOT gain is `evaluateSpin` — measured in docs/steps/13-static-reels.md, which greps the built bundle for it.",
   "dependencies": {
     "@rfs/contracts": "workspace:*",
     "@rfs/math-engine": "workspace:*",
     "pixi.js": "^8.20.1"
   },
+  "//devDependencies": "@types/node ADDED at step 59, the same range the other packages use: types only, for the tests' node:test and node:assert imports (tsconfig.test.json). It replaces nothing and adds no runtime code; the client's src does not use it (its own tsconfig still names only vite/client).",
   "devDependencies": {
+    "@types/node": "^22.10.2",
     "vite": "^8.2.2"
   }
 }

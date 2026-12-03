@@ -1,0 +1,10 @@
+{
+  "// what this is": "Step 59. The client's TESTS (test/*.test.ts), typechecked but never emitted: the same arrangement as packages/contracts/tsconfig.test.json. It extends the client's own config, so the source the tests import is checked exactly as the build checks it, and adds Node's types for node:test and node:assert. allowImportingTsExtensions because a test imports '../src/x.ts' by its real file name, which Node needs.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["vite/client", "node"]
+  },
+  "include": ["src", "test"]
+}

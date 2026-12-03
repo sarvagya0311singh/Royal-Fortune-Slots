@@ -1327,8 +1327,15 @@ And in part 2, gated additionally on the connection machine being `READY`.
 | tap in `IDLE` or `PRESENTING` | `SPIN_PRESSED` — reels start immediately |
 | tap in `SPINNING` or `STOPPING` | `STOP_PRESSED` — button goes disabled, reels stop as soon as the result lands |
 | tap in `SPINNING` or `STOPPING` again | ignored; the button is already disabled |
-| hold 600 ms in `IDLE` | autoplay on |
+| hold 600 ms in `IDLE` or `PRESENTING` | autoplay on (from `PRESENTING` it ends Stage B and starts the first autoplay spin) |
 | tap during autoplay | autoplay stops after the current spin |
+
+> **Row 4 AMENDED 2026-12-03 — the owner's ruling (step 59, option a).** It read
+> *"hold 600 ms in `IDLE` | autoplay on"*. After a manual win the machine stays in `PRESENTING`
+> (Stage B loops until spin is pressed), so a hold there swept the fill and did nothing — the owner's
+> report "autoplay does not work". A hold in `PRESENTING` now means autoplay, exactly as a tap there
+> means one spin. Record: `docs/steps/59-autoplay-fix.md`; `ERRATA-design-brief.md` (the brief's
+> §10 table said "in `IDLE`").
 
 - **A hold is invisible** unless the pill shows a fill sweeping across it while held.
 - On touch, a long press opens the browser context menu unless you use **pointer events**
@@ -1896,6 +1903,7 @@ Begins only when the owner says part 1 is finished.
 | **56** | The chrome buttons' states | ONE state rule for both renderers (`ui/buttonStates.ts`: disabled → `.disabled` and no presses; pressed while a pointer is down until up or leave; hover while over, never on touch; else the normal art), and only the states a button declares, each checked against the manifest. The DOM bar paints it with a sprite swap, the Pixi screens with a texture swap (`ui/pixiButton.ts`). Home (its `.disabled` replaces the filter and tint), menu, store, info, minus and plus (`.disabled` at the ladder's ends, by the existing rule), SPIN (`.disabled` by the existing rule; STOP and AUTO keep the dim, having no disabled art), turbo (hover only). | Every button hovered with a real mouse and pressed; touch never hovers; minus disabled at the minimum; SPIN through a round; a missing state frame and an undeclared disable both throw; in and out of the game with the shared sheets intact; golden unchanged |
 | **57** | The SETTINGS popup (☰) | `topbar.menu` opens SETTINGS in the lobby and in any game: kit 1's `modal.plate` on the shared dark cover (pressing the cover does nothing; only the close X closes it), SETTINGS live in the band, one row — SOUND, live text, with `ui.toggle.off/on`, which flips AT ONCE — and two reserved rows, held and audited, not drawn. The setting lives ON THE DEVICE (`core/settings.ts`: one localStorage key `rfs.sound`, default ON, get / set / subscribe, in memory for the page if storage throws). No server, contract or migration change. | Opened from the lobby and the game; flipped, reloaded, remembered; the cover pressed and nothing closes; cleared storage defaults to ON; a throwing storage still works for the page; the group refused at load when the close button meets the title; golden unchanged |
 | **58** | The PAYTABLE's frame (`i`) | `bar.info` opens the PAYTABLE over the game: `ui.panel` 800 × 600 at (190, 100) on the shared dark cover (only the close X closes it); PAYTABLE live, left-aligned; three `ui.tab`s (PAYS · LINES · RULES, live labels; the pressed one `.selected`, PAYS on open) and a reserved fourth; `ui.panel.inset`, EMPTY; the pager's two arrows `.disabled` (one page) and "PAGE 1 / 1". `i` is disabled while a round runs (anything but IDLE or PRESENTING, or autoplay on). Platform UI: no game named. The content (pays from the server's config, the lines, the rules) is a later step. | Opened by `i`; tabs switch; the cover pressed and nothing closes; reopened on PAYS; `i` dead mid-spin and in autoplay, live after; a long title shrinks; the group refused at load when the reserved tab meets RULES; golden unchanged |
+| **59** | A hold in PRESENTING turns autoplay on | The owner's ruling (2026-12-03, option a), an AMENDMENT of §10.4: `SPIN_BUTTON_INTENTS.hold.PRESENTING` `null` → `'AUTOPLAY'`; `Autoplay.start` fires from `PRESENTING` as from `IDLE` (through `mayPress`), so a hold during Stage B ends it and starts the first autoplay spin, as a tap there spins once. Nothing else follows: the face and the enablement already read the table. The client's first tests (`client/test`, Node's `node:test`, no runner added). No bisect: not a regression (`92a17f3`, 2026-09-26). | `intentFor('hold', 'PRESENTING')` → autoplay, failing before the change; in the browser: hold from a win and from IDLE (mouse and touch) runs five rounds, a tap stops it, turbo toggles mid-run, a tap in PRESENTING spins once, `i` grey throughout |
 | **61** | One button rule for the kit (debt 137) | The kit's DOM buttons (`ui/Button.ts`, step 47: the profile's close X and DELETE ACCOUNT, every popup's buttons, the paytable's X and arrows, SETTINGS' X) take their look from the ONE shared rule (`ui/buttonStates.ts`, step 56), through `domStateButton` (step 56's DOM glue, moved from `TopBarDomView` into `Button.ts` and used by both): hover never on touch, pressed until up or leave, disabled ignores presses. Step 47's own copy of the four states is deleted. The avatar chooser's ring hovers only under a mouse, as the paytable's tabs already did. Same art ids; nothing moves. **Rows 59, 60 and 62 of the same brief were not built in this session** (`docs/run-59-62-close.md`). |
 
 <a name="row34-note"></a>
@@ -2052,7 +2060,7 @@ Reels start       ON THE PRESS.  The result only decides where they stop.
 READY_TO_STOP     fires when minSpin has elapsed AND the result has arrived
 minSpin           1400 ms — doubles as the network budget
 Spin button       tap = spin · tap again = stop (button disables, reels keep turning
-                  until the result lands) · hold 600 ms = auto
+                  until the result lands) · hold 600 ms = auto (IDLE or PRESENTING)
 Reel stops        normal & turbo: one by one (3.5 s / 2.5 s) · STOP: all five together
 Turbo             a pure time scale, including on the presentation and the counters
 Presentation      Stage A 900 ms — all winning icons + both counters on one 500 ms clock

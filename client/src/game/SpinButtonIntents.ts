@@ -64,9 +64,17 @@ import { timing } from '../core/timing';
  *   tap in IDLE or PRESENTING       → SPIN_PRESSED           ← rows 1
  *   tap in SPINNING or STOPPING     → STOP_PRESSED           ← row 2
  *   tap in SPINNING/STOPPING again  → the button is DISABLED ← row 3, see below
- *   hold 600 ms in IDLE         → autoplay on            ← row 4
+ *   hold 600 ms in IDLE or PRESENTING → autoplay on      ← row 4, see below
  *   tap during autoplay         → autoplay stops         ← row 5, see `intentFor`
  *                                 AND row 2 still holds  ← the 2026-09-25 reading
+ *
+ * **ROW 4 WAS AMENDED ON 2026-12-03** (the owner's ruling, step 59, option a).
+ * It read "hold 600 ms in `IDLE` → autoplay on", and `hold.PRESENTING` was
+ * `null`. After a MANUAL win the game stays in `PRESENTING` (Stage B loops until
+ * the player presses), so a hold there swept the fill to full and did nothing —
+ * reported by the owner as "autoplay does not work". A hold in `PRESENTING` now
+ * means autoplay: it ends Stage B and starts the first autoplay spin, exactly
+ * as a tap there ends it and spins once (`Autoplay.start`). docs/steps/59.
  *
  * **ROW 3 IS NOT IN THIS TABLE, AND THAT IS CORRECT.** "tap in `SPINNING` or
  * `STOPPING` again; ignored, the button is already disabled" is enforced by the
@@ -96,7 +104,8 @@ export const SPIN_BUTTON_INTENTS: Readonly<
   },
   hold: {
     IDLE: 'AUTOPLAY',
-    PRESENTING: null,
+    // AMENDED 2026-12-03 (step 59, the owner's ruling): was `null`. See row 4 above.
+    PRESENTING: 'AUTOPLAY',
     SPINNING: null,
     STOPPING: null,
     EVALUATING: null,

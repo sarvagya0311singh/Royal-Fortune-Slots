@@ -595,6 +595,22 @@ the layout follows the art, guarded by `assertReelFrameSize` and `GRID_CLOSES` i
 
 ---
 
+### §7 · A hold in `PRESENTING` turns autoplay on — 2026-12-03, step 59 (an AMENDMENT)
+
+**Brief:** §7's table: *"hold 600 ms (in `IDLE`) | autoplay on; label becomes `AUTO`"*.
+`ARCHITECTURE.md` §10.4 said the same ("hold 600 ms in `IDLE`") until this date.
+
+**Now:** *"hold 600 ms in `IDLE` or `PRESENTING`"*. From `PRESENTING` the hold ends Stage B and
+starts the first autoplay spin, exactly as a tap there ends it and spins once.
+
+**Why — the owner's ruling (step 59, option a), like the 2026-09-25 `STOPPING` amendment above an
+AMENDMENT, not a clarification.** After a manual win the machine stays in `PRESENTING` (Stage B
+loops until spin is pressed), and a hold there swept the fill to full and did nothing. The owner
+reported it as "autoplay does not work". It was not a regression: the row dates from `92a17f3`
+(2026-09-26). `docs/steps/59-autoplay-fix.md`.
+
+---
+
 ### Nothing below has changed
 
 Recorded so it is clear these were checked, not overlooked.
