@@ -51,10 +51,10 @@ no game named: grep for the game's name and id in the new files → nothing
 build, lint, test (7, 8, 58, 3), math:validate, golden (same)
 ```
 
-One honest gap: **this run's last screenshots of the frame came back cropped** (the in-app browser
-pane's zoom, not the page, which measured 1180 × 800 at scale 1). The frame was checked by its
-state and by element positions. The owner's own look, beside `docs/art/kit3/mocks/mock-5-paytable.png`,
-is the first item to try in section 4.
+**Seen whole beside `docs/art/kit3/mocks/mock-5-paytable.png`** (corrected at the run's close):
+panel, title, close, tabs, empty well, grey arrows and caption, where the mock has them. The first
+screenshots this step took came back cropped by the in-app browser pane's zoom, not by the page,
+which measured 1180 × 800 at scale 1. A later one, at the close, showed the whole frame.
 
 ## DECIDED IN THE STEP
 
