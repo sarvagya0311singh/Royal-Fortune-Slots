@@ -128,7 +128,7 @@ AUTO, STORE, MOST POPULAR and PLAY are live text.
 | `topbar.levelBadge` | 44 × 44 | 88 × 88 | shows the level number as text |
 | `topbar.levelTrack` | 200 × 14 | 400 × 28 |  |
 | `topbar.levelFill` | 200 × 14 | 400 × 28 | clipped horizontally by the code; never stretched |
-| `bar.info` | 44 × 46 | 88 × 92 | inert in v1; logs a click |
+| `bar.info` | 44 × 46 | 88 × 92 | opens the PAYTABLE (step 58); disabled while a round runs |
 | `bar.betMinus` | 44 × 46 | 88 × 92 |  |
 | `bar.betPlus` | 44 × 46 | 88 × 92 |  |
 | `bar.betValue` | 140 × 46 | 280 × 92 | FIXED SIZE - text shrinks to fit |

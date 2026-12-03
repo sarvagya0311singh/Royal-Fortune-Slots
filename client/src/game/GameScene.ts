@@ -242,6 +242,12 @@ export interface GameScene {
    */
   setHoldProgress(progress: number | null): void;
 
+  /**
+   * STEP 58: is `i` live? Its `.disabled` art and no presses while a round is
+   * running — the SCREEN decides when (the same place it decides the spin button).
+   */
+  setInfoEnabled(enabled: boolean): void;
+
   /** Which of the two turbo frames the toggle shows. Step 18. */
   setTurbo(on: boolean): void;
 
@@ -436,6 +442,11 @@ export async function createGameScene(
    * never sees the ladder.
    */
   onBet: (delta: -1 | 1) => void,
+  /**
+   * STEP 58: the info button (`i`) was pressed. A CALLBACK, like `onTurbo`: the
+   * scene reports the press; the screen owns the paytable and when it may open.
+   */
+  onInfo: () => void = () => {},
 ): Promise<GameScene> {
   const booted: BootedApp = await createApp(host);
   const { app } = booted;
@@ -741,7 +752,9 @@ export async function createGameScene(
   infoButton.eventMode = 'static';
   infoButton.cursor = 'pointer';
   infoButton.on('pointertap', () => {
-    if (import.meta.env.DEV) log.input(() => '[bar] info pressed — inert until the paytable (step 58)');
+    // STEP 58: the paytable. A disabled `i` has `eventMode 'none'` and never gets here.
+    if (import.meta.env.DEV) log.input(() => '[bar] info pressed → PAYTABLE');
+    onInfo();
   });
   root.addChild(infoButton);
   // STEP 56: its states (hover, pressed; disabled from step 58).
@@ -912,6 +925,10 @@ export async function createGameScene(
       betValueText.text = text;
       const size = betFitter.fit(text);
       if (size !== betValueText.style.fontSize) betValueText.style.fontSize = size;
+    },
+
+    setInfoEnabled(enabled): void {
+      if (infoLook.disabled === enabled) infoLook.setDisabled(!enabled); // step 58
     },
 
     setBetEnabled(minus, plus): void {

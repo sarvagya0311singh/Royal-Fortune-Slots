@@ -810,6 +810,8 @@ export class GameScreen implements Screen {
    * the config's own gate; this screen still decides nothing about XP.
    */
   readonly #onLevelUp: (up: { from: number; to: number; unlockedBets: readonly number[] }) => void;
+  /** STEP 58: open the PAYTABLE (the page's popup). Called only while `i` is live. */
+  readonly #onInfo: () => void;
   /** STEP 52: the ladder and its gate, from the config, for "which bets did that level open". */
   #gate: { readonly ladder: readonly number[]; readonly minPlayerLevels: readonly number[] } | null = null;
 
@@ -851,6 +853,7 @@ export class GameScreen implements Screen {
     playerLevel: () => number,
     onProfileAllowed: (allowed: boolean) => void,
     onLevelUp: (up: { from: number; to: number; unlockedBets: readonly number[] }) => void = () => {},
+    onInfo: () => void = () => {},
   ) {
     this.#gameId = gameId;
     this.#shell = shell;
@@ -866,6 +869,7 @@ export class GameScreen implements Screen {
     this.#playerLevel = playerLevel;
     this.#onProfileAllowed = onProfileAllowed;
     this.#onLevelUp = onLevelUp;
+    this.#onInfo = onInfo;
   }
 
   /**
@@ -1178,6 +1182,11 @@ export class GameScreen implements Screen {
         (delta) => {
           stepBet?.(delta);
         },
+        // STEP 58: `i` → the PAYTABLE. The scene only reports; `i` is dead while
+        // a round runs (`applyEnablement`), so this opens only between rounds.
+        () => {
+          this.#onInfo();
+        },
       );
       if (this.#host !== host) {
         // LEFT WHILE THE RENDERER WAS BOOTING. Not a return: a renderer exists
@@ -1396,6 +1405,13 @@ export class GameScreen implements Screen {
         // player can no longer stop, because the scrim covers the button that
         // stops it. The connection half is the model's (`connectionReady`).
         this.#onProfileAllowed(bet && !(autoplay?.running() ?? false));
+        // STEP 58 — `i` (the PAYTABLE) IS DEAD WHILE A ROUND IS RUNNING: live only
+        // in IDLE or PRESENTING (a round's result is in and shown) and with
+        // autoplay off, so the paytable never opens over a spin. Every other state
+        // — SPINNING, STOPPING, and an unresolved round (ERROR, RECOVERING) — is a
+        // round still running. The connection is NOT an input (the brief names
+        // only the round).
+        scene.setInfoEnabled((state === 'IDLE' || state === 'PRESENTING') && !(autoplay?.running() ?? false));
       };
 
       /**

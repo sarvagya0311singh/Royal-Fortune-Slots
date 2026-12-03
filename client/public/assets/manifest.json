@@ -397,7 +397,7 @@
       "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "bar.info",
-      "note": "inert in v1; logs a click"
+      "note": "opens the PAYTABLE (step 58); disabled while a round runs"
     },
     {
       "id": "bar.info.hover",

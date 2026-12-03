@@ -71,7 +71,7 @@ SHELL_IDS = [
  ("topbar.levelBadge",None,44,44,(0.5,0.5),"atlas","shows the level number as text"),
  ("topbar.levelTrack",None,200,14,(0,0.5),"atlas",""),
  ("topbar.levelFill",None,200,14,(0,0.5),"atlas","clipped horizontally by the code; never stretched"),
- ("bar.info",None,44,46,(0.5,0.5),"atlas","inert in v1; logs a click"),
+ ("bar.info",None,44,46,(0.5,0.5),"atlas","opens the PAYTABLE (step 58); disabled while a round runs"),
  ("bar.betMinus",None,44,46,(0.5,0.5),"atlas",""),
  ("bar.betPlus",None,44,46,(0.5,0.5),"atlas",""),
  ("bar.betValue",None,140,46,(0.5,0.5),"atlas","FIXED SIZE - text shrinks to fit"),

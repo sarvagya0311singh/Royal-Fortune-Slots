@@ -47,8 +47,9 @@ import { applySprite } from './domAssets';
  *   profile     997  the profile panel
  *   settings    996  STEP 57: SETTINGS (☰) — below everything that can arrive on its own
  *                    (a level-up, a lost connection), which must show over it
+ *   paytable    995  STEP 58: the PAYTABLE (the game bar's `i`) — the same reason
  */
-export const LAYER = { accountDeleted: 1001, connection: 1000, popup: 999, outOfCoins: 998, profile: 997, settings: 996 } as const;
+export const LAYER = { accountDeleted: 1001, connection: 1000, popup: 999, outOfCoins: 998, profile: 997, settings: 996, paytable: 995 } as const;
 
 // STEP 50: the scrim colour that lived here (`rgba(8, 6, 20, 0.66)`, also copied
 // into `Modal.ts`) is now `COVER` in `cover.ts`, defined once for every overlay.

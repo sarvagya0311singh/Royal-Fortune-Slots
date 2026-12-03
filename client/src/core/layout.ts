@@ -1370,6 +1370,43 @@ export const settingsPopup = {
 } as const;
 
 /**
+ * STEP 58 — THE PAYTABLE's FRAME (the `i` button), from the owner's approved
+ * wireframe. PLATFORM UI: it names no game; the game's content is a later step.
+ * `ui.panel` (800 × 600) at (190, 100) on the stage — the profile panel's body,
+ * centred: (1180 − 800) / 2, (800 − 600) / 2. Everything else BODY-relative:
+ *
+ *   title    PAYTABLE, live, LEFT-aligned in 32 … 712 × 10 … 72 (the band's visible
+ *            part, as the profile's title; 32 px before the close)
+ *   close    `ui.button.close` 48 × 48 at (744, 12) — 12 px in from the top and right
+ *   tabs     `ui.tab` 160 × 44 at y 88: PAYS x 40, LINES 216, RULES 392 (16 px apart)
+ *   reserved a fourth tab region, 192 × 44 at (568, 88): held, not drawn (40 + 720 = 760)
+ *   inset    `ui.panel.inset` 720 × 372 at (40, 148) — EMPTY until its content step
+ *   pager    `ui.button.arrow.left` at (40, 536), `.right` at (712, 536), 48 × 48;
+ *            the caption between them, 240 × 48 at (280, 536): "PAGE 1 / 1"
+ */
+const PAYTABLE_TAB = (x: number): Rect => ({ x, y: 88, width: 160, height: 44 });
+
+export const paytable = {
+  /** On the stage. */
+  body: { x: (stage.width - 800) / 2, y: (stage.height - 600) / 2, width: 800, height: 600 } as Rect,
+  title: { x: 32, y: 10, width: 680, height: 62 },
+  close: { x: 744, y: 12, width: 48, height: 48 },
+  tabs: { pays: PAYTABLE_TAB(40), lines: PAYTABLE_TAB(216), rules: PAYTABLE_TAB(392) },
+  reservedTab: { x: 568, y: 88, width: 192, height: 44 },
+  inset: { x: 40, y: 148, width: 720, height: 372 },
+  arrowLeft: { x: 40, y: 536, width: 48, height: 48 },
+  arrowRight: { x: 712, y: 536, width: 48, height: 48 },
+  caption: { x: 280, y: 536, width: 240, height: 48 },
+  /** TAB-relative: a tab's label room, the tab less `modal.buttonInset` (16) each side. */
+  tabLabel: { x: 16, y: 0, width: 128, height: 44 },
+  /** The sizes the lines START at (measured from kit 3's `mock-5-paytable.png`); they only shrink. */
+  type: { title: 30, tab: 18, caption: 18 },
+} as const;
+
+/** STEP 58: the paytable's tabs, in order. PAYS is selected on open. */
+export const PAYTABLE_TABS = ['pays', 'lines', 'rules'] as const;
+
+/**
  * A GROUP CLOSES — checked at load, from the numbers above, like the game's
  * `GRID_CLOSES`: every rectangle sits inside its container, and no two overlap.
  * A region that leaks out of its card, or two that collide, is a layout defect,
@@ -1440,6 +1477,17 @@ export function profileGroups(): readonly { readonly name: string; readonly box:
       box: atZero(modal.plate),
       rects: [['title', settingsPopup.title], ['close', settingsPopup.close], ['row 1 (SOUND)', settingsPopup.rows[0]], ['row 2 (reserved)', settingsPopup.rows[1]], ['row 3 (reserved)', settingsPopup.rows[2]]],
     },
+    // STEP 58: the PAYTABLE — the body's ten rectangles, then one tab's label.
+    {
+      name: 'paytable',
+      box: atZero(paytable.body),
+      rects: [
+        ['title', paytable.title], ['close', paytable.close],
+        ['tab PAYS', paytable.tabs.pays], ['tab LINES', paytable.tabs.lines], ['tab RULES', paytable.tabs.rules], ['reserved tab', paytable.reservedTab],
+        ['inset', paytable.inset], ['arrow left', paytable.arrowLeft], ['caption', paytable.caption], ['arrow right', paytable.arrowRight],
+      ],
+    },
+    { name: 'paytable tab', box: atZero(paytable.tabs.pays), rects: [['label', paytable.tabLabel]] },
     {
       name: 'settings row 1',
       box: atZero(settingsPopup.rows[0]),

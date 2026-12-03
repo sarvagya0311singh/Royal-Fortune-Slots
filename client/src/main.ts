@@ -99,6 +99,8 @@ import { createProfilePanel } from './ui/ProfilePanel';
 import { createSettingsPopup } from './ui/SettingsPopup';
 import type { SettingsPopup } from './ui/SettingsPopup';
 import { createSettings } from './core/settings';
+import { createPaytablePopup } from './ui/PaytablePopup';
+import type { PaytablePopup } from './ui/PaytablePopup';
 import type { ProfilePanel } from './ui/ProfilePanel';
 import { createDeleteAccountPopup } from './ui/DeleteAccountPopup';
 import type { DeleteAccountPopup } from './ui/DeleteAccountPopup';
@@ -350,6 +352,8 @@ if (import.meta.env.DEV) {
     profileNodes: () => profile.nodeCount(),
     // STEP 57: SETTINGS's state (shown, the switch's art, the setting).
     settings: () => settingsPopup.read(),
+    // STEP 58: the PAYTABLE's frame.
+    paytable: () => paytablePopup.read(),
     // STEP 47: the DELETE ACCOUNT popup's state, and every kit button on screen
     // (so a test can set `disabled` and screenshot the state).
     deleteAccount: () => deleteAccount.read(),
@@ -469,6 +473,10 @@ const resolve: ResolveScreen = (path, navigate) => {
     // STEP 52 (debt 92): a round's level-up, to the popup that waits for its moment.
     (up) => {
       levelUp.queue(up);
+    },
+    // STEP 58: the game bar's `i` → the PAYTABLE's frame (declared below, like the overlay).
+    () => {
+      paytablePopup.open();
     },
   );
 };
@@ -595,6 +603,8 @@ connection.onChange((to) => {
 // them. One of each for the page, like the profile panel.
 const settings = createSettings();
 const settingsPopup: SettingsPopup = createSettingsPopup(mount, assets, settings);
+// STEP 58: the PAYTABLE's frame, one for the page; the game screen opens it.
+const paytablePopup: PaytablePopup = createPaytablePopup(mount, assets);
 
 const controller = new TopBarController(
   model,
@@ -654,6 +664,7 @@ declare global {
       readonly profile: () => ReturnType<ProfilePanel['read']>;
       readonly profileNodes: () => number;
       readonly settings: () => ReturnType<SettingsPopup['read']>;
+      readonly paytable: () => ReturnType<PaytablePopup['read']>;
       readonly deleteAccount: () => ReturnType<DeleteAccountPopup['read']>;
       readonly accountDeleted: () => ReturnType<AccountDeletedNotice['read']> & { readonly reports: number };
       readonly levelUp: () => ReturnType<LevelUpPopup['read']>;
