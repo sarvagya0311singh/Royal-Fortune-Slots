@@ -111,6 +111,7 @@ import type { ConnectionGate } from '../core/net/connection';
 import type { ConnState } from '../core/net/connectionTransitions';
 import type { ResumeFinding, ResumeNotice } from '../ui/ConnectionOverlay';
 import type { OutOfCoinsPopup } from '../ui/OutOfCoinsPopup';
+import type { PaytableContent } from '../ui/PaytablePopup';
 import { spinSourceStats } from '../core/net/HttpSpinSource';
 import { fitTextCalls, formatCoinsCalls } from '../core/money';
 import { SlotModel, slotModelStats } from './SlotModel';
@@ -810,8 +811,12 @@ export class GameScreen implements Screen {
    * the config's own gate; this screen still decides nothing about XP.
    */
   readonly #onLevelUp: (up: { from: number; to: number; unlockedBets: readonly number[] }) => void;
-  /** STEP 58: open the PAYTABLE (the page's popup). Called only while `i` is live. */
-  readonly #onInfo: () => void;
+  /**
+   * STEP 58: open the PAYTABLE (the page's popup). Called only while `i` is live.
+   * STEP 66: handed what it shows — this entry's config, this game's pack (the
+   * symbols' thumbs) and the bet on the stepper now, in coins off the server's ladder.
+   */
+  readonly #onInfo: (content: PaytableContent) => void;
   /** STEP 52: the ladder and its gate, from the config, for "which bets did that level open". */
   #gate: { readonly ladder: readonly number[]; readonly minPlayerLevels: readonly number[] } | null = null;
 
@@ -853,7 +858,7 @@ export class GameScreen implements Screen {
     playerLevel: () => number,
     onProfileAllowed: (allowed: boolean) => void,
     onLevelUp: (up: { from: number; to: number; unlockedBets: readonly number[] }) => void = () => {},
-    onInfo: () => void = () => {},
+    onInfo: (content: PaytableContent) => void = () => {},
   ) {
     this.#gameId = gameId;
     this.#shell = shell;
@@ -1184,8 +1189,11 @@ export class GameScreen implements Screen {
         },
         // STEP 58: `i` → the PAYTABLE. The scene only reports; `i` is dead while
         // a round runs (`applyEnablement`), so this opens only between rounds.
+        // STEP 66: with the config as the server sent it (R1), this game's pack and
+        // the bet on the stepper at this moment (R2); the cover hides the stepper
+        // until the popup closes, so the bet cannot change under it.
         () => {
-          this.#onInfo();
+          this.#onInfo({ source: config, art: pack, totalBet: ladder[betLevel] });
         },
       );
       if (this.#host !== host) {

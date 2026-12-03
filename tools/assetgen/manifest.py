@@ -199,7 +199,7 @@ KIT_NOTES.update({
 
 KIT_NOTES.update({   # step 54: kit 3's new pieces
     'ui.panel': "the large popup plate (the paytable); 10 px glow margin, 72 px title band; all text is live",
-    'ui.panel.inset': "the paytable's content well; empty until its content step",
+    'ui.panel.inset': "the paytable's content well; the pages are drawn 20 px inside it (step 66)",
     'ui.row': "one settings row's plate; its label and control are separate",
     'ui.tab': "a paytable tab; its label is live text",
     'ui.toggle.off': "a settings switch, off; a press flips it",

@@ -475,8 +475,9 @@ const resolve: ResolveScreen = (path, navigate) => {
       levelUp.queue(up);
     },
     // STEP 58: the game bar's `i` → the PAYTABLE's frame (declared below, like the overlay).
-    () => {
-      paytablePopup.open();
+    // STEP 66: with what it shows — the config, the game's pack, the bet now.
+    (content) => {
+      paytablePopup.open(content);
     },
   );
 };

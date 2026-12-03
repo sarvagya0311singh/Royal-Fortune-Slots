@@ -1894,7 +1894,7 @@
       "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "kit3",
       "frame": "ui.panel.inset",
-      "note": "the paytable's content well; empty until its content step"
+      "note": "the paytable's content well; the pages are drawn 20 px inside it (step 66)"
     },
     {
       "id": "ui.tab",

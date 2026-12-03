@@ -253,7 +253,10 @@ export async function loadShellAssets(): Promise<Assets> {
  * matters more now than it did when it was written. See the guard's own note.
  */
 export async function loadGamePack(gameId: string): Promise<Assets> {
-  return loadPack(gamePackUrl(gameId), ['symbols', 'symbols-blur']);
+  // STEP 66: and `symbols-thumb` (step 65), the paytable's pictures. Only its small
+  // JSON is fetched here; its IMAGE is fetched by the browser when the paytable
+  // first paints a thumb (CSS), and Pixi never loads it.
+  return loadPack(gamePackUrl(gameId), ['symbols', 'symbols-blur', 'symbols-thumb']);
 }
 
 /**

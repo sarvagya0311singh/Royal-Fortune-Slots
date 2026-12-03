@@ -1407,6 +1407,86 @@ export const paytable = {
 export const PAYTABLE_TABS = ['pays', 'lines', 'rules'] as const;
 
 /**
+ * STEP 66 — THE PAYTABLE's CONTENT, inside `paytable.inset` (720 × 372) with 20 px
+ * padding: 680 × 332 usable. `content` is INSET-relative; every rectangle below it
+ * is CONTENT-relative unless it says otherwise. Text is live and only shrinks.
+ *
+ * PAYS (R2, R4)
+ *   caption   0 … 680 × 0 … 32: "WINS AT YOUR TOTAL BET OF 1,000"
+ *   columns   one per symbol, 128 wide, at most 5. "Spread evenly": the 680 is cut
+ *             into n equal slots, floor(680 / n), the slots centred
+ *             ((680 − n × slot) / 2, floored), a column centred in its slot.
+ *             5 columns: slot 136, x = 4 + 136 i. 4 columns: slot 170, x = 21 + 170 i.
+ *             Height 120 (thumb) + 12 + 3 × 32 (rows) = 228, centred in the 300
+ *             below the caption: 32 + (300 − 228) / 2 = 68.
+ *   column    COLUMN-relative: the thumb 120 × 120 at (4, 0); rows 128 × 32 at
+ *             y 132, 164, 196
+ *   row       ROW-relative: the count ("5") 28 wide at x 4 (under the thumb's left
+ *             edge); the coins right-aligned in 36 … 124 (ending under its right edge)
+ * LINES (R4)
+ *   slots     25 of 136 × 66, 5 columns × 5 rows, in reading order: x = 136 c,
+ *             y = 1 + 66 r (5 × 136 = 680; 5 × 66 = 330, centred in 332)
+ *   slot      SLOT-relative: the number 98 × 20 at (19, 2), over the diagram
+ *             98 × 40 at (19, 24): (136 − 98) / 2 = 19; 24 + 40 = 64 ≤ 66
+ *   diagram   DIAGRAM-relative: cell (reel, row) 18 × 12 at (20 reel, 14 row) —
+ *             2 px gaps: 4 × 20 + 18 = 98, 2 × 14 + 12 = 40
+ * RULES (R3)
+ *   thumb     the wild's, 120 × 120 at (40, 40)
+ *   name      456 × 40 at (184, 40): 40 + 120 + 24 = 184, 184 + 456 = 640 (40 from the right)
+ *   sentences 456 × 32 at (184, 96), (184, 136), (184, 176)
+ */
+const PAYTABLE_PAD = 20;
+const PAYS_COLUMN_W = 128;
+const PAYS_ROW = (y: number): Rect => ({ x: 0, y, width: PAYS_COLUMN_W, height: 32 });
+const RULES_LINE = (y: number): Rect => ({ x: 184, y, width: 456, height: 32 });
+
+export const paytableContent = {
+  /** INSET-relative: the inset less 20 px padding each side. */
+  content: { x: PAYTABLE_PAD, y: PAYTABLE_PAD, width: paytable.inset.width - 2 * PAYTABLE_PAD, height: paytable.inset.height - 2 * PAYTABLE_PAD } as Rect,
+  pays: {
+    caption: { x: 0, y: 0, width: 680, height: 32 },
+    columnTop: 68,
+    columnHeight: 228,
+    /** COLUMN-relative. */
+    thumb: { x: 4, y: 0, width: 120, height: 120 },
+    rows: [PAYS_ROW(132), PAYS_ROW(164), PAYS_ROW(196)] as readonly Rect[],
+    /** ROW-relative. */
+    count: { x: 4, y: 0, width: 28, height: 32 },
+    coins: { x: 36, y: 0, width: 88, height: 32 },
+  },
+  lines: {
+    /** SLOT-relative. */
+    number: { x: 19, y: 2, width: 98, height: 20 },
+    diagram: { x: 19, y: 24, width: 98, height: 40 },
+  },
+  rules: {
+    thumb: { x: 40, y: 40, width: 120, height: 120 },
+    name: { x: 184, y: 40, width: 456, height: 40 },
+    sentences: [RULES_LINE(96), RULES_LINE(136), RULES_LINE(176)] as readonly Rect[],
+  },
+  /** The sizes the lines START at; they only shrink. */
+  type: { caption: 18, count: 18, coins: 18, lineNumber: 15, name: 26, sentence: 18 },
+} as const;
+
+/** STEP 66: PAYS column `i` of `n` (n = 1 … 5), CONTENT-relative — spread evenly (above). */
+export function paysColumn(i: number, n: number): Rect {
+  const width = paytableContent.content.width;
+  const slot = Math.floor(width / n);
+  const offset = Math.floor((width - n * slot) / 2);
+  return { x: offset + i * slot + Math.floor((slot - PAYS_COLUMN_W) / 2), y: paytableContent.pays.columnTop, width: PAYS_COLUMN_W, height: paytableContent.pays.columnHeight };
+}
+
+/** STEP 66: LINES slot `i` (0 … 24) on a page, CONTENT-relative, in reading order. */
+export function linesSlot(i: number): Rect {
+  return { x: 136 * (i % 5), y: 1 + 66 * Math.floor(i / 5), width: 136, height: 66 };
+}
+
+/** STEP 66: a diagram's cell at (reel, row), DIAGRAM-relative. */
+export function paylineCell(reel: number, row: number): Rect {
+  return { x: 20 * reel, y: 14 * row, width: 18, height: 12 };
+}
+
+/**
  * A GROUP CLOSES — checked at load, from the numbers above, like the game's
  * `GRID_CLOSES`: every rectangle sits inside its container, and no two overlap.
  * A region that leaks out of its card, or two that collide, is a layout defect,
@@ -1488,6 +1568,33 @@ export function profileGroups(): readonly { readonly name: string; readonly box:
       ],
     },
     { name: 'paytable tab', box: atZero(paytable.tabs.pays), rects: [['label', paytable.tabLabel]] },
+    // STEP 66: the CONTENT — inside the inset, then each page's shape in the content's
+    // coordinates (PAYS at every column count 1 … 5, a column, a row; LINES' 25 slots,
+    // a slot, a diagram's 15 cells; RULES).
+    { name: 'paytable inset', box: atZero(paytable.inset), rects: [['content', paytableContent.content]] },
+    ...[1, 2, 3, 4, 5].map((n) => ({
+      name: `paytable PAYS (${String(n)} columns)`,
+      box: atZero(paytableContent.content),
+      rects: [['caption', paytableContent.pays.caption] as const, ...Array.from({ length: n }, (_, i) => [`column ${String(i + 1)}`, paysColumn(i, n)] as const)],
+    })),
+    {
+      name: 'paytable PAYS column',
+      box: atZero(paysColumn(0, 5)),
+      rects: [['thumb', paytableContent.pays.thumb], ...paytableContent.pays.rows.map((r, i) => [`row ${String(i + 1)}`, r] as const)],
+    },
+    { name: 'paytable PAYS row', box: atZero(paytableContent.pays.rows[0] ?? paytableContent.pays.caption), rects: [['count', paytableContent.pays.count], ['coins', paytableContent.pays.coins]] },
+    { name: 'paytable LINES', box: atZero(paytableContent.content), rects: Array.from({ length: 25 }, (_, i) => [`slot ${String(i + 1)}`, linesSlot(i)] as const) },
+    { name: 'paytable LINES slot', box: atZero(linesSlot(0)), rects: [['number', paytableContent.lines.number], ['diagram', paytableContent.lines.diagram]] },
+    {
+      name: 'paytable LINES diagram',
+      box: atZero(paytableContent.lines.diagram),
+      rects: [0, 1, 2, 3, 4].flatMap((reel) => [0, 1, 2].map((row) => [`cell ${String(reel + 1)},${String(row + 1)}`, paylineCell(reel, row)] as const)),
+    },
+    {
+      name: 'paytable RULES',
+      box: atZero(paytableContent.content),
+      rects: [['thumb', paytableContent.rules.thumb], ['name', paytableContent.rules.name], ...paytableContent.rules.sentences.map((r, i) => [`sentence ${String(i + 1)}`, r] as const)],
+    },
     {
       name: 'settings row 1',
       box: atZero(settingsPopup.rows[0]),
