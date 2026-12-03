@@ -1,122 +1,107 @@
 # The run of steps 59–62 — the close (2026-12-03)
 
-**ONE of the four steps was built. Nothing was pushed. `main` was not touched.**
+**THREE of the four steps are built and committed on `dev`. Step 62 is NOT built.** `main` was not
+touched. Two sessions did the work, both on the Mac:
 
-The run **stopped in step 59**, at the reproduction, before any code change: the bug did not
-reproduce as the brief describes it (§2). The owner then ruled: *do only what can easily be done
-here, and leave the rest to his other account.* So:
+1. **The first session** built step 61. It stopped step 59 at the reproduction (§2) and asked; the
+   owner then ruled *"do only what can easily be done here; leave the rest"*, and the session wrote
+   the handover (`docs/handover-run-59-62.md`). `dev` was pushed at `0eb3b4e` on the owner's word.
+2. **The second session** received the owner's rulings on steps 59 and 60 and built both. **It
+   stopped at step 62:** the rulings say step 62's Compose proofs run "on the owner's Windows PC
+   with Docker Desktop", but this session ran on the Mac, which has no Docker. Running different
+   proofs in their place is a question the rulings do not answer. Nothing of step 62 was written.
 
-| step | state | record |
-|---|---|---|
-| **59** autoplay | **STOPPED at the reproduction** — waits for the owner's ruling or exact steps | §2 below |
-| **60** debt 136, `pnpm chars` on binaries | **not built** — handed over (the owner's choice, after an open question) | §3 below |
-| **61** debt 137, one button rule | **DONE** — `ee26504` | `docs/steps/61-one-button-rule.md` |
-| **62** debt 122, reconnect after a redeploy | **not built** — handed over (needs Docker and Railway) | §4 below |
+| step | state | commit | record |
+|---|---|---|---|
+| **59** a hold in PRESENTING turns autoplay on | **DONE** (the owner's ruling, option a) | `f067317` | `docs/steps/59-autoplay-fix.md` |
+| **60** debt 136, `pnpm chars` on binaries | **DONE** (the owner's ruling: text types always read) | `6044134` | `docs/steps/60-chars-binaries.md` |
+| **61** debt 137, one button rule | **DONE** | `ee26504` | `docs/steps/61-one-button-rule.md` |
+| **62** debt 122, reconnect after a redeploy | **NOT BUILT** — needs the Windows PC (Docker) | — | §4, and the handover |
+| records | the first close `39e6199`, the handover `0eb3b4e`, this update | | |
 
-**Start state, checked:** on `dev`, clean; `docs/releases/2026-12-03-2.md` committed;
-`dev` = `origin/dev` = `dc4ae3d`; `main` = `origin/main` = `cf32591`, an ancestor of `dev`. All true.
+**Start state, checked both times.** First session: `dev` = `origin/dev` = `dc4ae3d`. Second
+session: `dev` = `origin/dev` = `0eb3b4e`. Both times: clean, on `dev`, `main` = `origin/main` =
+`cf32591`, an ancestor of `dev`.
 
 ---
 
-## 1 · EVERY CHECK (step 61, the only step built)
+## 1 · EVERY CHECK, EVERY STEP
 
-| check | 61 |
-|---|---|
-| `pnpm -r build` (typechecks) | pass |
-| `pnpm lint` (chars, covers, eslint) | pass |
-| `pnpm test` (7, 8, 58, 3) | pass |
-| `pnpm math:validate` | pass |
-| golden: spin `1f1cf5f8…b984`, maths `d15b7f71…476f` | same |
-| no `w/mixed` · no secret | yes |
+| check | 59 | 60 | 61 |
+|---|---|---|---|
+| `pnpm -r build` (typechecks) | pass | pass | pass |
+| `pnpm lint` (chars, covers, eslint) | pass | pass | pass |
+| `pnpm test` | pass (7, 8, 58, **7**, 3) | pass (7, 8, 58, 7, 3) | pass (7, 8, 58, 3) |
+| `pnpm math:validate` | pass | pass | pass |
+| golden: spin `1f1cf5f8…b984`, maths `d15b7f71…476f` | same | same | same |
+| no `w/mixed` · no secret | yes | yes | yes |
 
-On this Mac there is no `Claude outputs/` folder, so `pnpm lint` did not meet debt 136 and ran
-whole, with nothing excluded.
+The bold 7 is new: **the client's first tests** (step 59), run by Node's own `node:test` like the
+other packages. **No test runner was added.**
 
-## 2 · STEP 59 — THE REPRODUCTION, AND NO BISECT
+## 2 · STEP 59'S RESULT — THE BISECT AND THE FIX
 
-Run locally on `dc4ae3d` (`pnpm slot`, the platform with in-memory storage, `pnpm dev`). The holds
-were pointer events dispatched by script on the canvas at the SPIN button (`pointerType` mouse and
-touch, 900–1,200 ms). **No real long press or real finger:** the browser tools cannot hold a button.
+**Reproduced** (first session; pointer events dispatched by script, 900–1,200 ms):
 
-| starting state | input | sweep | AUTO face | first spin | carries on |
-|---|---|---|---|---|---|
-| IDLE (the last spin lost) | mouse | yes | yes | yes, 609 ms | yes, several rounds, until STOP |
-| IDLE | touch | yes | yes | yes, 604 ms | yes |
-| **PRESENTING (the last MANUAL spin won)** | mouse | yes, to full | no | **no** | — |
-| **PRESENTING** | touch | yes, to full | no | **no** | — |
+| starting state | input | sweep | AUTO | first spin |
+|---|---|---|---|---|
+| IDLE | mouse / touch | yes | yes | yes |
+| **PRESENTING (after a manual win)** | mouse / touch | yes, to full | **no** | **no** |
 
-**What was found, classified PRODUCT DEFECT (not a regression):** after a manual win the game stays
-in PRESENTING (Stage B cycles the lines "until the player presses spin", §11.2), and
-`SPIN_BUTTON_INTENTS.hold.PRESENTING` is `null` (`client/src/game/SpinButtonIntents.ts`). So the fill
-sweeps across, the hold resolves to nothing, and the button still reads SPIN. It looks exactly like
-"autoplay doesn't work". Synth Run wins often, so the player meets this often.
+**No bisect: there is no bad commit.** `hold.PRESENTING` was `null` from `92a17f3` (2026-09-26),
+and `e0ec44f` behaves as `dev` did. Classified **PRODUCT DEFECT**, not a regression. The brief's
+suspect (step 56 disabling the sprite mid-hold) was rejected: SPIN stays enabled through SPINNING
+and STOPPING.
 
-**The bisect was not run.** The `PRESENTING: null` hold row dates from `92a17f3` (2026-09-26), and
-the file is unchanged since `1f689ea` (2026-10-25). `e0ec44f` behaves the same, so there is no first
-bad commit.
+**Fixed by the owner's ruling (option a):** `hold.PRESENTING` → `'AUTOPLAY'`, plus the one thing
+that followed: `Autoplay.start` fires from `PRESENTING` as from `IDLE`. §10.4 is amended with the
+old words kept, and the errata has an entry. The test failed 3 of 7 before the change and passes
+7 of 7 after. In the browser: a hold on a win starts autoplay (`PRESENTING → SPINNING`), five rounds,
+`i` grey throughout, and a tap stops it; a tap on a win spins once.
 
-**The brief's suspect, rejected for these cases.** During a hold that starts autoplay, SPIN stays
-enabled through SPINNING and STOPPING (`enablementFor` → the tap row is non-null there). It goes dark
-only at EVALUATING, after the gesture has already ended (`intents.cancel()` there is harmless).
-`pixiButton`'s listeners and the recogniser's on the same sprite did not conflict in any run.
-
-**What the owner decides (the run's question, unanswered):**
-- **(a) If that is the case he hit,** the fix is a ruling on §10.4: let a hold in PRESENTING mean
-  autoplay. It is one table cell plus `faceFor` / enablement as they follow. A hold from PRESENTING
-  then ends Stage B and starts the first autoplay spin.
-- **(b) If not,** his exact steps: device, browser, mouse or finger, what the last spin did, and
-  what he saw (did the fill sweep, did AUTO appear, did a spin start).
-
-## 3 · STEP 60 — HANDED OVER, WITH AN OPEN QUESTION
-
-The brief's rule is "a file is BINARY if its first 8,000 bytes contain a NUL; chars skips binaries,
-whatever their extension". **Found before writing code:** `pnpm chars` exists (debt 16, step 31)
-because step 14 left two raw NUL bytes in `spinProxy.ts`. Under the brief's rule, a `.ts` with a
-stray NUL near its top would be skipped as binary and PASS, which is the case the tool was built
-for. Asked; **the owner chose to hand step 60 to his other account.**
-
-The options as put to him:
-- **text types always read:** apply the NUL test only to extensions not known as text, so a `.ts`
-  with a NUL still fails, and the zip is skipped;
-- **the brief's rule exactly:** accept the gap.
-
-The code is `tools/control-chars/index.ts` (the `BINARY` extension set and the `files` filter).
-
-## 4 · STEP 62 — HANDED OVER
-
-Nothing was started. What the other account needs that this machine lacks:
-- **Docker** (`docker compose restart platform` and the other Compose proofs). This Mac has none.
-  Postgres 17 is installed locally (Homebrew), so a stand-in exists: SIGTERM the platform process
-  and start it again. But the brief names Compose.
-- **Railway's docs** for the SIGTERM-to-kill window and draining (cite the page; record it in
-  `docs/steps/40-railway.md`'s table). The Railway dashboard is the owner's.
-- **The old-client proof:** the client from `main` against the new platform.
-
-Read first, as the brief says: steps 26 (the overlay and "never silently"), 27 (`clientRoundId`
-recovery), 29, 41, 40-railway, and debt 122's lines in `docs/decisions.md` (878, 891–921).
-
-## 5 · DECIDED WITHOUT THE OWNER
+## 3 · DECIDED WITHOUT THE OWNER
 
 | # | step | decision | to reverse |
 |---|---|---|---|
-| D61-1 | 61 | `domStateButton` (step 56's DOM glue) lives in `Button.ts`, not a new file, and the lobby's bar imports it from there | move it to its own file |
-| D61-2 | 61 | The avatar chooser's ring hovers only under a mouse (the paytable tabs' line); it keeps its own `draw` because SELECTED is the server's fact | `AvatarChooser.ts`, one line |
-| D61-3 | 61 | Disabling a kit button now also clears its hover (the shared rule's behaviour, step 56's reason) | — |
+| D59-1 | 59 | The client's first tests use Node's own runner: `client/test/*.test.ts`, `client/tsconfig.test.json`, a resolve hook `client/test/extensionless.mjs` (the source's extensionless imports), and `@types/node` as a types-only devDependency (the other packages' range; already in the lockfile). Not a runner (debt 127 left that dependency to the owner) | delete `client/test`, the two scripts and the devDependency |
+| D59-2 | 59 | The test's machine is a fake (`SpinFsm`'s log reads `import.meta.env`, which only Vite provides) | — |
+| D60-1 | 60 | The old picture/font extension list is deleted; those files are found binary by their bytes (all 209 measured) | put the list back in front of the NUL test |
+| D60-2 | 60 | The four tracked files with no extension (Dockerfile, Notes, .gitignore, .dockerignore) get the NUL test, as the ruling's "not a known text type"; they are read today | list them by name |
+| D61-1 | 61 | `domStateButton` lives in `Button.ts`, not a new file; the lobby's bar imports it from there | its own file |
+| D61-2 | 61 | The avatar chooser's ring hovers only under a mouse (the paytable tabs' line) | one line in `AvatarChooser.ts` |
+| D61-3 | 61 | Disabling a kit button also clears its hover (the shared rule) | — |
 
-## 6 · THE DEBTS
+## 4 · STEP 62 — NOT BUILT, AND WHY
+
+The rulings place step 62's proofs on the owner's Windows PC with Docker Desktop:
+`docker compose restart platform`, idle, with a spin in flight, with autoplay running, the
+platform stopped for 60 s, idle past the timeout, and the client from `main` against the new
+platform. The second session ran on the Mac (no Docker, Postgres 17 via Homebrew). A stand-in
+exists (SIGTERM the platform process and start it again), but it is not the proof the owner named,
+so the session stopped rather than choose. **Classified ENVIRONMENT**, not a product defect.
+**Everything for it is in `docs/handover-run-59-62.md`**: the brief unchanged, what to read first,
+and the Railway question.
+
+## 5 · THE DEBTS
 
 | | debts |
 |---|---|
-| **Closed** | **137** (step 61) |
-| **Still open** | **136** (step 60, handed over) · **122** (step 62, handed over; unchanged: a redeploy needs one tap) · **138**, **139** unchanged |
-| **Added** | none. The autoplay finding is step 59's own, waiting for the ruling in §2 |
+| **Closed** | **136** (step 60) · **137** (step 61) |
+| **Still open** | **122** — NOT fixed: step 62 not built; a redeploy still needs one tap · **127** — no test for the reels (`ReelSpin` reads `import.meta.env`); the client now HAS a test arrangement (step 59), so only a way to provide `import.meta.env` in Node is missing · **138**, **139** unchanged |
+| **Added** | none |
 
-## 7 · WHAT TO RUN AND TRY TO BREAK
+## 6 · WHAT TO RUN AND TRY TO BREAK — ONE ORDERED LIST
 
-Step 61 only; the full list is in `docs/steps/61-one-button-rule.md` §4. In short:
+PowerShell, from the repository root. Each step's own document has more.
 
 ```powershell
+pnpm install
+```
+```powershell
 pnpm -r build
+```
+```powershell
+pnpm test
 ```
 ```powershell
 pnpm slot
@@ -128,20 +113,37 @@ pnpm platform
 pnpm dev
 ```
 
-| # | try this | what should happen |
-|---|---|---|
-| 1 | mouse: hover and press the profile's X, DELETE ACCOUNT, NO, YES; drag off a pressed one | hover, then pressed while held; drag off → normal, nothing pressed |
-| 2 | DevTools touch: tap the X, DELETE ACCOUNT, NO, and an avatar choice | pressed while down; never hover, none left after the tap |
-| 3 | delete `if (pointerType === 'touch') return;` in `buttonStates.ts`; repeat #2 | hover returns on the kit AND the top bar at once. Undo it |
-| 4 | **step 59:** play manual spins until one WINS; while the lines cycle, hold SPIN | the fill sweeps and nothing starts. That is the finding in §2; answer (a) or (b) |
+| # | step | try this | what should happen |
+|---|---|---|---|
+| 1 | 59 | `pnpm test` | five packages pass: 7, 8, 58, **7** (the client), 3 |
+| 2 | 59 | spin by hand until one WINS; while the lines cycle, hold SPIN | the fill sweeps; AUTO; the reels start and keep going, wins included |
+| 3 | 59 | during autoplay, try `i`; toggle turbo on and off | `i` grey and dead; turbo changes the speed, autoplay carries on |
+| 4 | 59 | tap during autoplay | the reels stop; no next spin; SPIN back, `i` lit |
+| 5 | 59 | after a win, TAP once | exactly one spin, no autoplay |
+| 6 | 59 | hold from a quiet IDLE, mouse and DevTools touch | autoplay, as before |
+| 7 | 59 | put `PRESENTING: null` back in the hold row of `SpinButtonIntents.ts`; `pnpm --filter @rfs/client test` | test 1 fails; in the game #2 does nothing again. Undo it |
+| 8 | 60 | `pnpm chars` | "… text files read · skipped 209 binary files" |
+| 9 | 60 | put `Claude outputs\kit3-chrome.zip` back; `pnpm lint` | about a second; one more file skipped |
+| 10 | 60 | write `r60\nul.ts` holding `a`, NUL, LF (step 60 §5 #3); `pnpm chars` | FAILS at `r60/nul.ts:1:2  U+0000`. Then `Remove-Item -Recurse r60` |
+| 11 | 61 | mouse: hover and press the profile's X, DELETE ACCOUNT, NO, YES | hover, then pressed; drag off → normal, nothing pressed |
+| 12 | 61 | DevTools touch: tap those and an avatar choice | pressed while down; no hover, ever |
+| 13 | 61 | delete `if (pointerType === 'touch') return;` in `buttonStates.ts`; repeat #12 | hover on touch returns on the kit and the top bar at once. Undo it |
+| 14 | 62 | — | **not built**: no proof to run until step 62 is done on the Windows PC |
 
-## 8 · THE RELEASE NOTES
+## 7 · THE RELEASE NOTES (when the owner releases this `dev`)
 
-Nothing to release from this run yet. If `dev` is released as it stands, **only the client
-changes** (`client/src/ui/*`). There is no server, contract or migration change, so deploy order
-does not matter. The Lambda is unchanged: `git diff --stat dc4ae3d..dev -- games/synth-run/service
-games/synth-run/math` is empty. No Railway setting changes.
+- **No contract, server or migration change**, so deploy order does not matter for THIS release.
+  (Step 62, when built, changes the contract: platform BEFORE client.)
+- **The Lambda is unchanged**, proved: `git diff --stat dc4ae3d..6044134 -- games/synth-run/service
+  games/synth-run/math services packages` is EMPTY.
+- **What changes:** `client/**` (steps 59 and 61), `tools/control-chars` (step 60), the root
+  `package.json` (a note) and **`pnpm-lock.yaml`** (the client's `@types/node`).
+- **SAID, so it is not a surprise: the PLATFORM will redeploy too, with no code change.** Its watch
+  paths include `/package.json` and `/pnpm-lock.yaml` (`docs/steps/40-railway.md`), and both changed.
+  Debt 122 is still open, so **every open game will show CONNECTION LOST and need one tap** (balance
+  kept). Release when that is acceptable, or after step 62.
+- **No Railway setting changes** from these three steps.
 
-**Left on this machine:** three local start entries (`r59-slot`, `r59-platform`, `r59-client`) in
-the git-ignored `.claude/launch.json`; a test log in the session's scratch folder. No server is
-running: :4000, :4100 and :5173 are free.
+**Left on this machine:** three local start entries (`r59-*`) in the git-ignored
+`.claude/launch.json`; scratch logs in the session's temp folder. No server is running (:4000,
+:4100 and :5173 free). The proof files of step 60 were removed.

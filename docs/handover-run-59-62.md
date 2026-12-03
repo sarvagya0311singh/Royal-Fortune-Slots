@@ -1,5 +1,11 @@
 # Handover — run 59–62, the steps left to do (2026-12-03)
 
+> **UPDATE (later on 2026-12-03, the second session): ONLY STEP 62 IS LEFT.** Steps 59 (`f067317`)
+> and 60 (`6044134`) were built to the owner's rulings, on the Mac. Step 62 was not started: its
+> Compose proofs need the owner's Windows PC with Docker Desktop. `docs/run-59-62-close.md` is
+> updated. **The prompt below is the FIRST handover's; for step 62 use the one at the end of this
+> file.** The sections on steps 59 and 60 are kept as the record of what was handed over.
+
 **For the next Claude session.** The owner gave run 59–62 (four steps) to one session. That
 session built ONE step and stopped. This file says what is done, what is not, and exactly how to
 carry on. Read `CLAUDE.md` first; its six rules still hold (one numbered step at a time, explain
@@ -206,3 +212,32 @@ Update `docs/run-59-62-close.md` (do not start a new one):
   `games/synth-run/service` and `games/synth-run/math`); any Railway setting to change.
 
 Then stop.
+
+---
+
+## THE PROMPT FOR STEP 62 (the second handover; the owner pastes this on the Windows PC)
+
+```text
+Read CLAUDE.md, then docs/handover-run-59-62.md (its "STEP 62" section is the brief), then
+docs/run-59-62-close.md.
+
+Run 59–62: steps 59 (f067317), 60 (6044134) and 61 (ee26504) are DONE — do not redo them.
+ONLY STEP 62 is left (debt 122: graceful shutdown on SIGTERM with close code 4003, automatic
+reconnect with backoff, RECONNECTING… in the win box, autoplay stops, 4001/4002 unchanged).
+The brief is the handover's "STEP 62" section, unchanged. This machine is my Windows PC with
+Docker Desktop, so the Compose proofs run here.
+
+Same rules: its own docs/steps/62-reconnect-after-redeploy.md, its own decisions.md lines, every
+check green (pnpm -r build, pnpm lint, pnpm test (now 7, 8, 58, 7, 3), pnpm math:validate, golden
+spin 1f1cf5f8…b984 / maths d15b7f71…476f, no w/mixed, no secret), its own commit on dev. If it fails
+or meets a question the brief does not answer: stop, commit what is complete and green, report.
+Never guess. Commit on dev only; do not push unless I say so; never touch main. Classify every
+failure: PRODUCT DEFECT / WINDOWS / AWS / RAILWAY ENVIRONMENT / HARNESS FAULT. Prove every new
+check can fail before trusting it. Then update docs/run-59-62-close.md: step 62's commit and checks,
+decisions taken without me, debt 122 "fixed on dev, closed by the live proof", step 62's proofs in
+the ordered list, release notes (PLATFORM BEFORE CLIENT now, the Lambda unchanged with the empty
+diff proved, any Railway setting to change). Then stop.
+
+Start state to check, and stop if it is false: on dev, clean tree; dev = origin/dev = the commit
+that updated docs/handover-run-59-62.md for step 62; main = origin/main = cf32591, an ancestor of dev.
+```
