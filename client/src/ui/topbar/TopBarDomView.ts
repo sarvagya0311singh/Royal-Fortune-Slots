@@ -279,7 +279,8 @@ export class TopBarDomView implements TopBarView {
 
     // --- menu -------------------------------------------------------------
     root.appendChild(
-      spriteButton(assets, 'topbar.menu', topBar.menu, 'Menu', () => {
+      // STEP 55: its accessible name is "Settings" — the button opens SETTINGS (step 57).
+      spriteButton(assets, 'topbar.menu', topBar.menu, 'Settings', () => {
         intents.menu();
       }),
     );

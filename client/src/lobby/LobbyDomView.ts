@@ -32,7 +32,7 @@
 // It draws nothing. Every visible thing is a manifest id; every reserved region
 // is an empty div at a rectangle from core/layout.ts, with no background, no
 // border and no content in a production build.
-import { lobby, stage } from '../core/layout';
+import { lobby, stage, topBar } from '../core/layout';
 import type { Rect } from '../core/layout';
 import type { Assets } from '../core/assets';
 import type { GameCatalogEntry } from '@rfs/contracts';
@@ -187,6 +187,15 @@ export class LobbyDomView {
     // No asset, and that is the point: the reserved band is space, and nothing
     // is drawn in it in v1 (design brief §1.6).
     this.#hold(root, 'bottomBar — reserved, empty in v1', lobby.bottomBar, null);
+    // STEP 55: the top bar's two RESERVED SLOTS, in the lobby's audit list (the DOM
+    // bar draws nothing in them). Their `?debug=layout` outlines lie UNDER the DOM
+    // bar — `#lobby` is its own layer (z-index 0) below `#top-bar` (1) — so the game
+    // screen's outline (over the canvas) is where they are seen; the load-time check
+    // in core/layout.ts (CHROME_SLOTS_CLEAR) holds them on both screens. No presses.
+    topBar.reservedSlots.forEach((slot, i) => {
+      this.#hold(root, `top bar reserved slot ${String(i + 1)} — 44×44, empty`, slot, null);
+      this.#regions[this.#regions.length - 1].el.style.pointerEvents = 'none';
+    });
 
     mount.appendChild(root);
     this.#root = root;

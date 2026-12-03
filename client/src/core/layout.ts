@@ -48,6 +48,25 @@ export interface TextBox extends Point {
   readonly maxWidth: number;
 }
 
+/**
+ * STEP 55 — THE BALANCE's GEOMETRY, from the owner's approved wireframe
+ * (2026-12-03, https://claude.ai/artifact/AtQ72dYpyyrsVDnExb3XnA). Two art sizes are
+ * written here because the text's room is DERIVED from them — `topbar.coin` 34 and
+ * `topbar.balancePill` 250 × 52 — and `assertChromeArt` (core/layoutAudit.ts) holds
+ * them to the manifest at boot, the BAND_TOP remedy.
+ *
+ *   pill   centre (269, 33): spans 269 − 125 = 144 … 269 + 125 = 394 (was 261: 136 … 386)
+ *   coin   centre (170, 33): the pill's LEFT rounded end is a 26 px radius (52 / 2) about
+ *          x 144 + 26 = 170, so the coin sits concentric with it (was 160)
+ *   text   room from the coin's right edge + 8 = 170 + 17 + 8 = 195
+ *               to the pill's right end − 16 = 394 − 16 = 378
+ *          → 183 wide, centred at (195 + 378) / 2 = 286.5; it only shrinks to fit
+ */
+const BALANCE_PILL = { x: 269, y: 33, width: 250, height: 52 } as const;
+const COIN = { x: 170, y: 33, size: 34 } as const;
+const BALANCE_TEXT_LEFT = COIN.x + COIN.size / 2 + 8; //                     195
+const BALANCE_TEXT_RIGHT = BALANCE_PILL.x + BALANCE_PILL.width / 2 - 16; //   378
+
 export const topBar = {
   /** Design brief §3: the bar is 1180 × 66 at (0, 0) of the 1180 × 800 stage. */
   width: 1180,
@@ -69,14 +88,14 @@ export const topBar = {
   profileRing: { x: 104, y: 33 },
   avatar: { x: 104, y: 33 },
 
-  balancePill: { x: 261, y: 33 },
+  balancePill: { x: BALANCE_PILL.x, y: BALANCE_PILL.y }, // step 55: 269 (was 261)
   /**
    * STEP 52 (debt 40): `topbar.balance.glow`'s TOP-LEFT, so its 290 x 92 is centred
    * on the 250 x 52 pill above: (261 − 145, 33 − 46). Its centre is transparent; the
    * pill and its number show through.
    */
-  balanceGlow: { x: 261 - 290 / 2, y: 33 - 92 / 2 },
-  coin: { x: 160, y: 33 },
+  balanceGlow: { x: BALANCE_PILL.x - 290 / 2, y: BALANCE_PILL.y - 92 / 2 }, // step 55: follows the pill
+  coin: { x: COIN.x, y: COIN.y }, // step 55: 170 (was 160), concentric with the pill's left end
   // Centred at 301 because that is where the mock puts it: the pill spans
   // 136–386 and the coin sits at its left, so the number is not centred in the
   // pill, it is centred in what the coin leaves behind.
@@ -90,7 +109,16 @@ export const topBar = {
   // pill: 2 × (386 − 301) = 170. It also stays 39 px clear of the coin, which
   // ends at 177. The full-size crossover moves from one trillion to one
   // hundred billion, which is what §9.5 said it would be.
-  balanceText: { x: 301, y: 33, maxWidth: 170 } as TextBox,
+  //
+  // STEP 55 (the owner's approved layout): the room is now DERIVED — from the
+  // coin's right edge + 8 to the pill's right end − 16 (see BALANCE_PILL above):
+  // 195 … 378, 183 wide, the text centred at 286.5. Both bars read this one box, so
+  // the lobby's DOM bar and the game's Pixi bar fit and place it the same way.
+  balanceText: {
+    x: (BALANCE_TEXT_LEFT + BALANCE_TEXT_RIGHT) / 2,
+    y: 33,
+    maxWidth: BALANCE_TEXT_RIGHT - BALANCE_TEXT_LEFT,
+  } as TextBox,
 
   store: { x: 590, y: 33 },
   storeIcon: { x: 528, y: 33 },
@@ -106,6 +134,16 @@ export const topBar = {
   levelCaption: { x: 791, y: 49, maxWidth: 200 } as TextBox,
 
   menu: { x: 1140, y: 33 },
+
+  /**
+   * STEP 55 — TWO RESERVED SLOTS, 44 × 44, centres (438, 33) and (1054, 33): held
+   * open, drawn by nothing, for buttons the platform will add. `CHROME_SLOTS_CLEAR`
+   * below refuses to load if one leaves the bar or touches a neighbour.
+   */
+  reservedSlots: [
+    { x: 438 - 22, y: 33 - 22, width: 44, height: 44 },
+    { x: 1054 - 22, y: 33 - 22, width: 44, height: 44 },
+  ] as readonly Rect[],
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -285,7 +323,12 @@ export const lobby = {
    * The MOST POPULAR badge, at its own anchor point. The asset is 176 × 36
    * anchored [0.5, 0.5], so this is its centre: (32 + 88, 80 + 18).
    */
-  popularBadge: { x: 120, y: 98 },
+  popularBadge: { x: 222, y: 98 },
+  // STEP 55: x 222 (was 120) — 32 + 380 / 2, centred over the hero column (the
+  // owner's approved layout); y unchanged. The step-03 note above gave 32 + 88.
+  //
+  // STEP 55: `lobby.playButton` STAYS UNPLACED. The tiles are empty placeholders
+  // and PLAY would lead nowhere; it goes on a tile when that tile has a real game.
 
   /**
    * STEP 54 — MOST POPULAR IS LIVE TEXT on the badge (kit 3 draws no word). It
@@ -889,6 +932,27 @@ export const game = {
    * Offsets from the centre line, written once each; the centre line itself is
    * the same derived expression again.
    */
+  /**
+   * STEP 55 — THE INFO BUTTON, `bar.info`, centre (40, 761): the wireframe puts it at
+   * the bar's left end, 18 … 62 (18 px from the stage edge, as `topbar.home`), before
+   * the bet stepper (72 …). Inert this step (it logs a click); step 58 gives it the
+   * paytable. The bar's centre line, as every control here.
+   */
+  infoButton: {
+    x: 40,
+    y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2,
+  },
+
+  /**
+   * STEP 55 — TWO RESERVED SLOTS in the bar, 64 × 50 (the turbo toggle's size),
+   * centres (365, 761) and (789, 761): held open, drawn by nothing. Checked by
+   * `CHROME_SLOTS_CLEAR` below, and outlined by `?debug=layout` (gameRegions.ts).
+   */
+  reservedSlots: [
+    { x: 365 - 32, y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2 - 25, width: 64, height: 50 },
+    { x: 789 - 32, y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2 - 25, width: 64, height: 50 },
+  ] as readonly Rect[],
+
   betValueText: {
     x: 186,
     y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2 - 6,
@@ -985,6 +1049,105 @@ export const game = {
    */
   guarded: { bottomBarHeight: GAME_BOTTOM_BAR_HEIGHT },
 } as const;
+
+// ---------------------------------------------------------------------------
+// STEP 55 — THE CHROME's RESERVED SLOTS ARE CLEAR, or this module refuses to load.
+//
+// Each bar's slots must sit inside the bar and touch NOTHING: no neighbour, no other
+// slot. The neighbours are the bars' elements at their layout positions with their
+// ART sizes — declared here (`CHROME_ART`), because this file must stay synchronous,
+// and held to the manifest at boot by `assertChromeArt` (core/layoutAudit.ts), the
+// BAND_TOP remedy. Text boxes are rectangles too (the balance's room, the level
+// caption's line). A slot moved onto a neighbour fails the page at load with both
+// rectangles in the message.
+// ---------------------------------------------------------------------------
+
+/** The bars' elements' ART sizes and anchors, declared for the check below; `assertChromeArt` holds them to the manifest. */
+export const CHROME_ART: Readonly<Record<string, { readonly width: number; readonly height: number; readonly anchor: readonly [number, number] }>> = {
+  'topbar.home': { width: 44, height: 44, anchor: [0.5, 0.5] },
+  'topbar.profile.ring': { width: 68, height: 68, anchor: [0.5, 0.5] },
+  'topbar.balancePill': { width: BALANCE_PILL.width, height: BALANCE_PILL.height, anchor: [0.5, 0.5] },
+  'topbar.coin': { width: COIN.size, height: COIN.size, anchor: [0.5, 0.5] },
+  'topbar.store': { width: 200, height: 52, anchor: [0.5, 0.5] },
+  'topbar.levelBadge': { width: 44, height: 44, anchor: [0.5, 0.5] },
+  'topbar.levelTrack': { width: 200, height: 14, anchor: [0, 0.5] },
+  'topbar.menu': { width: 44, height: 44, anchor: [0.5, 0.5] },
+  'bar.info': { width: 44, height: 46, anchor: [0.5, 0.5] },
+  'bar.betMinus': { width: 44, height: 46, anchor: [0.5, 0.5] },
+  'bar.betValue': { width: 140, height: 46, anchor: [0.5, 0.5] },
+  'bar.betPlus': { width: 44, height: 46, anchor: [0.5, 0.5] },
+  'bar.winBox': { width: 320, height: 50, anchor: [0.5, 0.5] },
+  'bar.turbo.off': { width: 64, height: 50, anchor: [0.5, 0.5] },
+  'bar.spin.idle': { width: 180, height: 56, anchor: [0.5, 0.5] },
+};
+
+/** An element's rectangle: its art (declared above) placed at its anchor point. */
+function artRect(id: string, at: Point): Rect {
+  const a = CHROME_ART[id];
+  return { x: at.x - a.anchor[0] * a.width, y: at.y - a.anchor[1] * a.height, width: a.width, height: a.height };
+}
+
+/** Each bar's slots and the neighbours they must not touch, in STAGE coordinates. */
+export function chromeSlotGroups(): readonly { readonly name: string; readonly bar: Rect; readonly slots: readonly Rect[]; readonly neighbours: readonly (readonly [string, Rect])[] }[] {
+  const t = topBar;
+  return [
+    {
+      name: 'top bar',
+      bar: { x: 0, y: 0, width: t.width, height: t.height },
+      slots: t.reservedSlots,
+      neighbours: [
+        ['home', artRect('topbar.home', t.home)],
+        ['profile ring', artRect('topbar.profile.ring', t.profileRing)],
+        ['balance pill', artRect('topbar.balancePill', t.balancePill)],
+        ['store', artRect('topbar.store', t.store)],
+        ['level badge', artRect('topbar.levelBadge', t.levelBadge)],
+        ['level track', artRect('topbar.levelTrack', t.levelTrack)],
+        // The caption's line: left-aligned from its x, as wide as its room, 14 tall about its y.
+        ['level caption', { x: t.levelCaption.x, y: t.levelCaption.y - 7, width: t.levelCaption.maxWidth, height: 14 }],
+        ['menu', artRect('topbar.menu', t.menu)],
+      ],
+    },
+    {
+      name: 'game bottom bar',
+      bar: game.bottomBar,
+      slots: game.reservedSlots,
+      neighbours: [
+        ['info', artRect('bar.info', game.infoButton)],
+        ['bet minus', artRect('bar.betMinus', game.betMinus)],
+        ['bet value', artRect('bar.betValue', game.betValue)],
+        ['bet plus', artRect('bar.betPlus', game.betPlus)],
+        ['win box', artRect('bar.winBox', game.winBox)],
+        ['turbo', artRect('bar.turbo.off', game.turboToggle)],
+        ['spin', artRect('bar.spin.idle', game.spinButton)],
+      ],
+    },
+  ];
+}
+
+/** STEP 55: what the check proved — each slot's gaps to its nearest neighbours, for the debug view and the step doc. */
+export const CHROME_SLOTS_CLEAR = (() => {
+  const overlap = (a: Rect, b: Rect): boolean =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  const inside = (r: Rect, box: Rect): boolean =>
+    r.x >= box.x && r.y >= box.y && r.x + r.width <= box.x + box.width && r.y + r.height <= box.y + box.height;
+  const gaps: string[] = [];
+  for (const group of chromeSlotGroups()) {
+    group.slots.forEach((slot, i) => {
+      const name = `${group.name} reserved slot ${String(i + 1)}`;
+      if (!inside(slot, group.bar)) throw new Error(`layout: the ${name} ${JSON.stringify(slot)} leaves the bar ${JSON.stringify(group.bar)}.`);
+      const others: (readonly [string, Rect])[] = [...group.neighbours, ...group.slots.filter((_, j) => j !== i).map((r, j) => [`reserved slot ${String(j + 1)}`, r] as const)];
+      for (const [other, rect] of others) {
+        if (overlap(slot, rect)) {
+          throw new Error(`layout: the ${name} ${JSON.stringify(slot)} overlaps the ${other} ${JSON.stringify(rect)} — reserved space that collides is not reserved.`);
+        }
+      }
+      const left = Math.max(...others.filter(([, r]) => r.x + r.width <= slot.x).map(([, r]) => r.x + r.width));
+      const right = Math.min(...others.filter(([, r]) => r.x >= slot.x + slot.width).map(([, r]) => r.x));
+      gaps.push(`${name}: x ${String(slot.x)}…${String(slot.x + slot.width)}, ${String(slot.x - left)} px clear on the left, ${String(right - slot.x - slot.width)} on the right`);
+    });
+  }
+  return gaps;
+})();
 
 // STEP 52: `connectionOverlay` and `outOfCoinsPopup` (their win-box positions since
 // steps 26 and 29) were removed here: both overlays are built on the kit now and

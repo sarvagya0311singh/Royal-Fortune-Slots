@@ -31,7 +31,7 @@
 // WHY THE ART IDS ARE HERE AND NOT IN core/layout.ts. Same rule as
 // `LobbyDomView`: which picture goes in which rectangle is a SCREEN's decision,
 // and layout.ts holds no art ids at all.
-import { game } from '../core/layout';
+import { game, topBar } from '../core/layout';
 import type { Rect } from '../core/layout';
 import type { Assets } from '../core/assets';
 import type { ReservedRegion } from '../core/layoutAudit';
@@ -150,6 +150,17 @@ export function gameRegions(shell: Assets): ReservedRegion[] {
   // core/layout.ts from `stage` and GAME_BOTTOM_BAR_HEIGHT. Audited against
   // `bar.bg`, which is the same question `assertGameBarHeight` throws on.
   add('bottomBar', game.bottomBar, 'bar.bg');
+
+  // STEP 55: the chrome's four RESERVED SLOTS — space, not pictures, so no art to
+  // check (`core/layout.ts`'s CHROME_SLOTS_CLEAR has already proved at load that
+  // none touches a neighbour). Two in this bar, and the top bar's two, which the
+  // game's Pixi bar holds open exactly as the lobby's DOM bar does.
+  game.reservedSlots.forEach((slot, i) => {
+    add(`bottom bar reserved slot ${String(i + 1)} — 64×50, empty`, slot, null);
+  });
+  topBar.reservedSlots.forEach((slot, i) => {
+    add(`top bar reserved slot ${String(i + 1)} — 44×44, empty`, slot, null);
+  });
 
   // §1.5's, not §3's, and the one region whose rectangle comes from the art —
   // so `artId` is null. See `rectFromArt` for why that is honesty rather than

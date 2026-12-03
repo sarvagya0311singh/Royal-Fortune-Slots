@@ -35,7 +35,7 @@
 // It defines the shape it consumes (`ReservedRegion`) rather than importing one
 // from a screen, so dependencies still point inward: a view supplies regions to
 // the kernel, never the other way round.
-import { topBar, lobby, game } from './layout';
+import { topBar, lobby, game, CHROME_ART } from './layout';
 import type { Rect } from './layout';
 import type { Assets } from './assets';
 
@@ -94,6 +94,37 @@ export function assertLayoutAnchors(assets: Assets): void {
 
   assertGameBarHeight(assets);
   assertReelFrameSize(assets);
+  assertChromeArt(assets);
+}
+
+/**
+ * STEP 55 — THE BARS' DECLARED ART SIZES AGAINST THE MANIFEST.
+ *
+ * `core/layout.ts` writes the bars' elements' sizes and anchors (`CHROME_ART`)
+ * because two things are derived from them in a file that must stay synchronous:
+ * the balance text's room (from the coin and the pill) and the reserved slots'
+ * clearance check (`CHROME_SLOTS_CLEAR`). The BAND_TOP remedy: re-do it here
+ * against the real manifest and THROW on any difference, so an artist who redraws
+ * the store pill wider cannot quietly push it onto a reserved slot.
+ */
+export function assertChromeArt(assets: Assets): void {
+  const wrong: string[] = [];
+  for (const [id, declared] of Object.entries(CHROME_ART)) {
+    const art = assets.frameFor(id);
+    if (art.width !== declared.width || art.height !== declared.height || art.anchor[0] !== declared.anchor[0] || art.anchor[1] !== declared.anchor[1]) {
+      wrong.push(
+        `  ${id}: core/layout.ts says ${String(declared.width)}×${String(declared.height)} anchored [${declared.anchor.join(', ')}], ` +
+          `the manifest ${String(art.width)}×${String(art.height)} anchored [${art.anchor.join(', ')}]`,
+      );
+    }
+  }
+  if (wrong.length > 0) {
+    throw new Error(
+      "layout: CHROME_ART has gone stale against the manifest (the bars' art changed):\n" +
+        wrong.join('\n') +
+        '\nUpdate CHROME_ART, then re-check the balance room and the reserved slots it feeds.',
+    );
+  }
 }
 
 /**

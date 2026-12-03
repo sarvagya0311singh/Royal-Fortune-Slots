@@ -76,6 +76,7 @@ import type { ReelView } from './ReelView';
 import { createWinOverlay } from './WinOverlay';
 import type { WinOverlay } from './WinOverlay';
 import type { PresentationSurface } from './WinPresentation';
+import { log } from '../core/log';
 
 /**
  * The message the win box carries before anything has been spun.
@@ -704,6 +705,18 @@ export async function createGameScene(
   // no hold, no second meaning, nothing to measure. The screen decides whether
   // a tap may change the level; a dead button also has `eventMode 'none'`, so a
   // tap on it never reaches the screen at all.
+  // STEP 55 — THE INFO BUTTON, `bar.info`, at `game.infoButton` (the owner's
+  // approved layout): the bar's left end. INERT this step — a press logs and does
+  // nothing else; step 58 gives it the paytable.
+  const infoButton = await pixiSprite(shell, 'bar.info', game.infoButton);
+  infoButton.label = 'bar.info';
+  infoButton.eventMode = 'static';
+  infoButton.cursor = 'pointer';
+  infoButton.on('pointertap', () => {
+    if (import.meta.env.DEV) log.input(() => '[bar] info pressed — inert until the paytable (step 58)');
+  });
+  root.addChild(infoButton);
+
   const betMinus = await pixiSprite(shell, 'bar.betMinus', game.betMinus);
   betMinus.label = 'bar.betMinus';
   betMinus.eventMode = 'static';
