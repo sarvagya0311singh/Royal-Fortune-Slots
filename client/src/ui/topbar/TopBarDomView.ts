@@ -33,6 +33,7 @@ import { topBarAvatarId } from '../avatarArt';
 import type { TopBarIntents, TopBarView } from './TopBarView';
 import type { TopBarState } from './TopBarModel';
 import { readLevel } from './levelProgress';
+import { TEXT } from '../Panel';
 
 // Type colours, sampled from docs/reference/mock-lobby.png. Not art: these are
 // the colours of live text drawn on top of the art, which is exactly why the
@@ -44,7 +45,10 @@ import { readLevel } from './levelProgress';
 // no letter-spacing. Guessing from the ink HEIGHT gives the wrong answer,
 // because the mock's text carries a glow that inflates it by several pixels.
 const INK_BALANCE = '#ffecba';
-const INK_STORE = '#462402';
+// STEP 54: STORE IS WHITE in the display face (RFS Display), as kit 3's mocks show
+// (the owner's ruling). It was #462402, a dark brown chosen for the old GOLD pill;
+// on kit 3's dark-glass pill that brown is all but invisible.
+const INK_STORE = '#ffffff';
 const INK_CAPTION = '#c4b4e0';
 const INK_BADGE = '#ffffff';
 
@@ -92,6 +96,7 @@ function label(
   weight: 500 | 700,
   colour: string,
   align: 'centre' | 'left' = 'centre',
+  family: string = FONT_STACK,
 ): HTMLDivElement {
   const el = document.createElement('div');
   el.style.position = 'absolute';
@@ -101,7 +106,7 @@ function label(
   // until it is laid out, and step 21's fitText will change it again.
   el.style.transform = align === 'centre' ? 'translate(-50%, -50%)' : 'translate(0, -50%)';
   el.style.whiteSpace = 'nowrap';
-  el.style.fontFamily = FONT_STACK;
+  el.style.fontFamily = family; // step 54: STORE passes the display face
   el.style.fontWeight = String(weight);
   el.style.fontSize = `${String(size)}px`;
   el.style.color = colour;
@@ -236,7 +241,8 @@ export class TopBarDomView implements TopBarView {
     root.appendChild(storeIcon);
     // Text, never baked into the art, so the word can change or be translated
     // without anybody redrawing a pill.
-    const storeLabel = label(topBar.storeLabel, 18, 700, INK_STORE);
+    // STEP 54: in the display face (`TEXT.button`'s RFS Display), white.
+    const storeLabel = label(topBar.storeLabel, 18, 700, INK_STORE, 'centre', TEXT.button.family);
     storeLabel.textContent = 'STORE';
     root.appendChild(storeLabel);
 

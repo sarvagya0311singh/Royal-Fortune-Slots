@@ -105,6 +105,13 @@ Every symbol is drawn on a 180 × 180 square (360 × 360 at @2x) and the rendere
 
 ### Shell UI — `client/public/assets/v1/shell@2x.png`
 
+**Since step 54 every id below is the owner's FINAL ART — kit 3, "Dark glass"** (drawn procedurally by
+`tools/assetgen/chrome.py`, no image model; source record `docs/art/kit3-README.md`, mocks in
+`docs/art/kit3/`), with the buttons' states beside them in the same sheet (kit 3, below). Licence
+"original work of this project" — except `topbar.avatar.default`, kit 1's `profile.avatar.default`
+downscaled by `chrome.py`, which keeps kit 1's. **No word is in any of it any more**: SPIN / STOP /
+AUTO, STORE, MOST POPULAR and PLAY are live text.
+
 | id | @1x | @2x | what it is |
 |---|---|---|---|
 | `topbar.bg` → `topbar-bg.png` | 1180 × 66 | 2360 × 132 | top bar background at (0,0) |
@@ -128,13 +135,13 @@ Every symbol is drawn on a 180 × 180 square (360 × 360 at @2x) and the rendere
 | `bar.winBox` | 320 × 50 | 640 × 100 | FIXED SIZE - one line of text only |
 | `bar.turbo.off` | 64 × 50 | 128 × 100 |  |
 | `bar.turbo.on` | 64 × 50 | 128 × 100 |  |
-| `bar.spin.idle` | 180 × 56 | 360 × 112 | label baked in |
-| `bar.spin.stop` | 180 × 56 | 360 × 112 | label baked in |
-| `bar.spin.auto` | 180 × 56 | 360 × 112 | label baked in |
+| `bar.spin.idle` | 180 × 56 | 360 × 112 | no label: SPIN / STOP / AUTO are live text (step 54; was "label baked in") |
+| `bar.spin.stop` | 180 × 56 | 360 × 112 | no label (step 54) |
+| `bar.spin.auto` | 180 × 56 | 360 × 112 | no label (step 54) |
 | `bar.spin.holdFill` | 180 × 56 | 360 × 112 | white overlay revealed left-to-right during a 600ms hold |
 | `overlay.winFrame` | 178 × 180 | 356 × 360 | drawn over a winning cell; centre is transparent |
-| `lobby.playButton` | 140 × 48 | 280 × 96 |  |
-| `lobby.badge.popular` | 176 × 36 | 352 × 72 |  |
+| `lobby.playButton` | 140 × 48 | 280 × 96 | no label: PLAY is live text (step 54) |
+| `lobby.badge.popular` | 176 × 36 | 352 × 72 | no label: MOST POPULAR is live text (step 54) |
 | `lobby.tile.placeholder` | 348 × 270 | 696 × 540 | thumbnail for a game with no art yet; 348 × 270 is what makes the lobby band close with a single 20px gap (step 03) |
 
 ### Shell (platform) — the popup and button kit (step 47)
@@ -188,6 +195,33 @@ every frame where step 48 put it), and one loose file. Same rules as kit 1, belo
 Source: ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as
 style references, processed by the art chat's own Python (licence as kit 1's). The burst: drawn
 procedurally by the art chat's own Python, licence "original work of this project".
+
+### Shell (platform) — kit 3: the chrome's final art, its states, settings and paytable (step 54)
+
+The owner's FINAL art for the whole chrome (`docs/art/kit3-README.md`; mocks and a contact sheet in
+`docs/art/kit3/`), drawn procedurally by `tools/assetgen/chrome.py` (Pillow 12.2.0, NumPy 2.4.4) —
+which reproduces every file pixel for pixel from kit 1's `profile.avatar.default`. Licence "original
+work of this project". The 29 shell ids above take it through `replace/`; their STATES go in `shell`
+beside them (it is repacked anyway); the NEW pieces go in a FOURTH atlas `kit3`, so `kit` and `kit2`
+are not repacked; `ui.panel` is loose, like the other plates. Same rules as kit 1, below.
+
+| id | @1x | @2x | states | where | what it is |
+|---|---|---|---|---|---|
+| `topbar.home` | 44 × 44 | 88 × 88 | `.hover`, `.pressed`, `.disabled` | `shell` | disabled in the lobby |
+| `topbar.menu` | 44 × 44 | 88 × 88 | `.hover`, `.pressed` | `shell` | SETTINGS (step 57) |
+| `topbar.store` | 200 × 52 | 400 × 104 | `.hover`, `.pressed` | `shell` | STORE is live text |
+| `bar.info`, `bar.betMinus`, `bar.betPlus` | 44 × 46 | 88 × 92 | `.hover`, `.pressed`, `.disabled` | `shell` | the bottom bar's small buttons |
+| `bar.spin.idle` | 180 × 56 | 360 × 112 | `.hover`, `.pressed`, `.disabled` | `shell` | SPIN is live text |
+| `bar.turbo.off`, `bar.turbo.on` | 64 × 50 | 128 × 100 | `.hover` | `shell` | |
+| `lobby.playButton` | 140 × 48 | 280 × 96 | `.hover`, `.pressed` | `shell` | PLAY is live text; unplaced |
+| `ui.panel` | 800 × 600 | 1600 × 1200 | — | loose `ui-panel.png` | the large popup plate (PAYTABLE); 10 px glow margin, title band its top 72 px |
+| `ui.panel.inset` | 720 × 372 | 1440 × 744 | — | `kit3` | the paytable's content well |
+| `ui.tab` | 160 × 44 | 320 × 88 | normal, `.hover`, `.selected` | `kit3` | PAYS · LINES · RULES; the label is live text |
+| `ui.button.arrow.left` / `.right` | 48 × 48 | 96 × 96 | normal, `.hover`, `.pressed`, `.disabled` | `kit3` | the paytable's pager |
+| `ui.row` | 480 × 56 | 960 × 112 | — | `kit3` | one settings row's plate |
+| `ui.toggle.off` / `ui.toggle.on` | 96 × 44 | 192 × 88 | — | `kit3` | the SOUND switch |
+
+The kit's optional dark-glass `modal.plate` was NOT taken: the owner kept kit 1's.
 
 **A state is its own file**, named by the id plus its suffix: `ui.button.wide.danger.hover.png`,
 `ui.field.error.png`. The id without a suffix is the normal state. A missing state file keeps that

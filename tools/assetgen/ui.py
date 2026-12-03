@@ -159,17 +159,19 @@ def build():
     A['bar.turbo.off'] = btn(64,50,14, (58,26,104), (26,11,54), glyph="bolt", gsize=0.30)
     A['bar.turbo.on']  = btn(64,50,14, P['amber'], (176,86,4), glyph="bolt", gsize=0.30, glyph_bright=True)
 
-    A['bar.spin.idle'] = btn(180,56,28, P['green'], P['green_d'], label="SPIN", lsize=24, lcol=(10,58,26,255))
-    A['bar.spin.stop'] = btn(180,56,28, P['red'],   P['red_d'],   label="STOP", lsize=24, lcol=(64,8,10,255))
-    A['bar.spin.auto'] = btn(180,56,28, P['amber'], (168,84,4),   label="AUTO", lsize=24, lcol=(74,34,2,255))
+    # STEP 54: NO LABEL. SPIN / STOP / AUTO are live text on the button since kit 3
+    # (the final art draws no word), so the placeholders draw none either.
+    A['bar.spin.idle'] = btn(180,56,28, P['green'], P['green_d'])
+    A['bar.spin.stop'] = btn(180,56,28, P['red'],   P['red_d'])
+    A['bar.spin.auto'] = btn(180,56,28, P['amber'], (168,84,4))
     hf = (M(180), M(56)); hm = rr_mask(hf, M(28))
     h = Image.new("RGBA", hf, (0,0,0,0))
     h.paste(Image.new("RGBA", hf, (255,255,255,132)), (0,0), hm)
     A['bar.spin.holdFill'] = h
 
-    A['lobby.playButton']  = btn(140,48,24, P['green'], P['green_d'], label="PLAY", lsize=21, lcol=(10,58,26,255))
-    A['lobby.badge.popular'] = btn(176,36,18, P['pink'], P['magenta'], label="MOST POPULAR", lsize=12,
-                                   lcol=(255,255,255,255))
+    # STEP 54: no label here either — PLAY and MOST POPULAR are live text (kit 3).
+    A['lobby.playButton']  = btn(140,48,24, P['green'], P['green_d'])
+    A['lobby.badge.popular'] = btn(176,36,18, P['pink'], P['magenta'])
 
     wf = (M(178), M(180)); wm = rr_mask(wf, M(14))
     w = Image.new("RGBA", wf, (0,0,0,0))
@@ -179,7 +181,40 @@ def build():
     w.paste(lin(wf, [(0.0, P['gold_l']+(255,)), (0.5, P['gold']+(255,)), (1.0, P['gold_l']+(255,))]),
             (0,0), ringm)
     A['overlay.winFrame'] = w
+
+    # STEP 54 — the chrome buttons' STATES (kit 3), placeholders derived from the
+    # normal frame so each state is the same size and told apart by brightness.
+    for base, states in SHELL_STATES.items():
+        for st in states:
+            A[base + st] = shell_state(A[base], st)
     return A
+
+# STEP 54 — KIT 3: the states the chrome buttons have, in the `shell` atlas beside
+# their normal frame (manifest.py reads this table too). The id without a suffix
+# is the normal state; every state shares its base's size.
+SHELL_STATES = {
+    'topbar.home':      ('.hover', '.pressed', '.disabled'),
+    'topbar.menu':      ('.hover', '.pressed'),
+    'topbar.store':     ('.hover', '.pressed'),
+    'bar.info':         ('.hover', '.pressed', '.disabled'),
+    'bar.betMinus':     ('.hover', '.pressed', '.disabled'),
+    'bar.betPlus':      ('.hover', '.pressed', '.disabled'),
+    'bar.spin.idle':    ('.hover', '.pressed', '.disabled'),
+    'bar.turbo.off':    ('.hover',),
+    'bar.turbo.on':     ('.hover',),
+    'lobby.playButton': ('.hover', '.pressed'),
+}
+
+def shell_state(img, st):
+    """A state placeholder: hover brighter, pressed darker, disabled grey. Alpha kept."""
+    import numpy as np
+    a = np.asarray(img).astype(np.float64)
+    rgb = a[..., :3]
+    if st == '.hover':     rgb = np.minimum(255, rgb * 1.25 + 12)
+    elif st == '.pressed': rgb = rgb * 0.68
+    else:                  rgb = rgb.mean(axis=2, keepdims=True).repeat(3, axis=2) * 0.75
+    out = np.dstack([rgb, a[..., 3:]])
+    return Image.fromarray(np.round(np.clip(out, 0, 255)).astype(np.uint8), 'RGBA')
 
 # ---------------------------------------------------------------------------
 # STEP 47 — THE PLATFORM'S POPUP AND BUTTON KIT (placeholders).
@@ -208,6 +243,7 @@ def build():
 BUTTON_STATES = ('', '.hover', '.pressed', '.disabled')
 FIELD_STATES  = ('', '.focus', '.error')
 CHOICE_STATES = ('', '.hover', '.selected')   # step 51: the avatar chooser's ring
+TAB_STATES    = ('', '.hover', '.selected')   # step 54: kit 3's paytable tab
 
 # id -> (@1x w, @1x h, states, where)  where: 'kit' (the kit atlas) | 'file' (loose)
 KIT_SIZES = {
@@ -240,6 +276,18 @@ KIT_SIZES = {
     **{f'profile.avatar.0{n}':       (136, 136, ('',), 'kit2') for n in range(1, 9)},
     **{f'profile.avatar.0{n}.thumb': ( 64,  64, ('',), 'kit2') for n in range(1, 9)},
     **{f'topbar.avatar.0{n}':        ( 56,  56, ('',), 'kit2') for n in range(1, 9)},
+    # STEP 54 — KIT 3's NEW pieces (the SETTINGS and PAYTABLE popups). A FOURTH
+    # shell atlas, `kit3`, so `kit` and `kit2` are not repacked (the step 47/51
+    # precedent); `ui.panel` is LOOSE like the other plates (10 px glow margin,
+    # 72 px title band, like modal.plate).
+    'ui.panel':                  (800, 600, ('',),          'file'),
+    'ui.toggle.off':             ( 96,  44, ('',),          'kit3'),
+    'ui.toggle.on':              ( 96,  44, ('',),          'kit3'),
+    'ui.row':                    (480,  56, ('',),          'kit3'),
+    'ui.panel.inset':            (720, 372, ('',),          'kit3'),
+    'ui.tab':                    (160,  44, TAB_STATES,     'kit3'),
+    'ui.button.arrow.left':      ( 48,  48, BUTTON_STATES,  'kit3'),
+    'ui.button.arrow.right':     ( 48,  48, BUTTON_STATES,  'kit3'),
 }
 
 def kit_base(id):
@@ -256,6 +304,7 @@ KIT_FILES = {
     'profile.card.right': 'profile-card-right.png',
     'modal.plate':        'modal-plate.png',
     'ui.levelup.burst':   'levelup-burst.png',   # step 51
+    'ui.panel':           'ui-panel.png',        # step 54
 }
 
 # Each family's two gradient stops. The state changes them (below).
@@ -332,7 +381,7 @@ def kit_panel(w, h, r, top, bot, band=None):
 
 def build_kit():
     """-> (atlas items, loose files), both {id: @2x image}. Sizes come from KIT_SIZES."""
-    atlases, loose = {'kit': {}, 'kit2': {}}, {}   # step 51: a second atlas, `kit2`
+    atlases, loose = {'kit': {}, 'kit2': {}, 'kit3': {}}, {}   # step 51: `kit2`; step 54: `kit3`
     def put(id, img):
         w, h, _, where = KIT_SIZES[kit_base(id)]
         assert img.size == (M(w), M(h)), (id, img.size)
@@ -399,11 +448,12 @@ def build_kit():
     put('ui.icon.success', suc)
 
     build_kit2(put)
+    build_kit3(put)
 
     expect = sum(len(v[2]) for v in KIT_SIZES.values())
     got = sum(len(d) for d in atlases.values()) + len(loose)
     assert got == expect, (got, expect)
-    return atlases['kit'], atlases['kit2'], loose
+    return atlases['kit'], atlases['kit2'], atlases['kit3'], loose
 
 # STEP 51 — KIT 2's PLACEHOLDERS. What stands in when a replace/ file is missing:
 # each the exact size, each piece told apart by colour or shape, no words.
@@ -502,3 +552,30 @@ if __name__ == "__main__":
         d.text((x+cell//2, y+cell-22), k, font=fnt, fill=(226,216,246), anchor="mm")
     PREVIEW.mkdir(exist_ok=True)
     sheet.save(PREVIEW / 'ui.png'); print("assets:", len(keys))
+
+# STEP 54 — KIT 3's PLACEHOLDERS: what stands in when a replace/ file is missing.
+# Each the exact size, told apart by colour or shape, no words.
+def build_kit3(put):
+    put('ui.panel', kit_panel(800, 600, 24, (40, 18, 78), (16, 8, 34), band=72))
+    for on in (False, True):
+        t = inset_box((M(96), M(44)), M(22), ring_w=M(2))
+        k = Image.new("L", t.size, 0)
+        kx = t.size[0] - M(22) if on else M(22)
+        ImageDraw.Draw(k).ellipse([kx - M(15), M(7), kx + M(15), M(37)], fill=255)
+        knob = Image.new("RGBA", t.size, (0, 0, 0, 0))
+        knob.paste(Image.new("RGBA", t.size, (P['cyan'] if on else (150, 146, 196)) + (255,)), (0, 0), k)
+        over(t, knob)
+        put('ui.toggle.' + ('on' if on else 'off'), t)
+    put('ui.row', inset_box((M(480), M(56)), M(12), ring_w=M(1)))
+    put('ui.panel.inset', inset_box((M(720), M(372)), M(14), ring_w=M(1)))
+    for st in TAB_STATES:
+        put('ui.tab' + st, kit_button(160, 44, 'primary' if st == '.selected' else 'secondary',
+                                      '.hover' if st == '.hover' else ''))
+    for side in ('left', 'right'):
+        for st in BUTTON_STATES:
+            img = kit_button(48, 48, 'close', st)
+            m = Image.new("L", img.size, 0); c = img.size[0] / 2; s = M(9)
+            pts = [(c + s, c - s), (c - s, c), (c + s, c + s)] if side == 'left' else [(c - s, c - s), (c + s, c), (c - s, c + s)]
+            ImageDraw.Draw(m).polygon(pts, fill=255)
+            over(img, gold_fill(img.size, m, st != '.disabled'))
+            put(f'ui.button.arrow.{side}{st}', img)

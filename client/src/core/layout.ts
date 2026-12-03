@@ -288,6 +288,15 @@ export const lobby = {
   popularBadge: { x: 120, y: 98 },
 
   /**
+   * STEP 54 — MOST POPULAR IS LIVE TEXT on the badge (kit 3 draws no word). It
+   * starts at `size` px (RFS Display, measured from kit 3's `mock-1-lobby.png`:
+   * capitals about 9 px tall at @1x) and only shrinks, to the badge's width (the
+   * manifest's 176) less `inset` each side — 144 today. A size and a padding, not a
+   * rectangle: the badge's art is the box.
+   */
+  popularBadgeLabel: { size: 13, inset: 16 },
+
+  /**
    * The featured / MOST POPULAR region — 380 × 560. EMPTY from step 04 until
    * step 39, which puts the first catalog entry's key art in it.
    *
@@ -809,6 +818,16 @@ export const game = {
    * FILLED rather than reserved. The game screen declares TWENTY (twenty-one before step 38)
    * regions.
    */
+  /**
+   * STEP 54 — THE SPIN BUTTON's LABEL SIZE. Kit 3's spin art draws no word, so
+   * SPIN / STOP / AUTO are live text (`bitmapfont.bold`) centred on `spinButton`.
+   * 26 is the size it STARTS at, measured from kit 3's `mock-2-game-idle.png`
+   * (SPIN's capitals are about 18 px tall at @1x, Poppins Bold's cap height is
+   * 0.7 em). It only ever shrinks: to the button's width (the manifest's 180)
+   * less `modal.buttonInset` each side — 148 today.
+   */
+  spinLabelSize: 26,
+
   turboToggle: {
     x: 860,
     y: stage.height - GAME_BOTTOM_BAR_HEIGHT / 2,

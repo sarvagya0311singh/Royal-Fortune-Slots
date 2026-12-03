@@ -42,7 +42,7 @@
 // NOTHING AN ARTIST WILL DRAW IS A `Graphics` CALL, and there is no `Graphics`
 // in this file. In particular the level fill is CLIPPED by narrowing its own
 // texture frame, not by a mask and not by a scale — see the level fill below.
-import { BitmapText, Container, Sprite } from 'pixi.js';
+import { BitmapText, Container, Sprite, Text } from 'pixi.js';
 import type { Assets } from '../../core/assets';
 import { topBar } from '../../core/layout';
 import { createCounter } from '../../core/counter';
@@ -61,7 +61,8 @@ import { log } from '../../core/log';
 // from docs/reference/mock-lobby.png; see that file's header for how the type
 // SIZES below were solved rather than guessed.
 const INK_BALANCE = 0xffecba;
-const INK_STORE = 0x462402;
+// STEP 54: white, in the display face — the DOM bar's ruling (see INK_STORE there).
+const INK_STORE = 0xffffff;
 const INK_CAPTION = 0xc4b4e0;
 const INK_BADGE = 0xffffff;
 
@@ -283,7 +284,17 @@ export async function createTopBarPixiView(
   root.addChild(await pixiSprite(assets, 'topbar.store.icon', topBar.storeIcon));
   // Text, never baked into the art, so the word can change or be translated
   // without anybody redrawing a pill.
-  const storeLabel = label(bold, topBar.storeLabel, 18, INK_STORE);
+  // STEP 54: STORE IS A CANVAS `Text` IN THE DISPLAY FACE, not a BitmapText. The
+  // owner's ruling puts it in RFS Display, white, as kit 3's mocks show; the only
+  // bitmap font is Poppins, so the Pixi bar uses the SAME web font the DOM bar
+  // does (`font.display`, found by its manifest id, installed at boot by
+  // `installFonts`), rasterised by the browser in both bars.
+  const storeLabel = new Text({
+    text: '',
+    style: { fontFamily: [displayFamily(assets), 'Poppins'], fontWeight: '700', fontSize: 18, fill: INK_STORE },
+  });
+  storeLabel.anchor.set(0.5, 0.5);
+  storeLabel.position.set(topBar.storeLabel.x, topBar.storeLabel.y);
   storeLabel.label = 'topbar.storeLabel';
   storeLabel.text = 'STORE';
   root.addChild(storeLabel);
@@ -568,6 +579,16 @@ export async function createTopBarPixiView(
       ruler.destroy();
     },
   };
+}
+
+/**
+ * STEP 54: the display face's family name, by its manifest id (`font.display`) —
+ * never a name written here, so the font is found the way every asset is.
+ */
+function displayFamily(assets: Assets): string {
+  const font = assets.fontsFor('woff2').find((f) => f.id === 'font.display');
+  if (font === undefined) throw new Error("TopBarPixiView: the manifest has no 'font.display' — the display face is missing.");
+  return font.family;
 }
 
 /** Two decimals. Text bounds are fractional; sprite bounds are not. */

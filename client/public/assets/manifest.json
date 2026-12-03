@@ -14,6 +14,10 @@
     "kit2": {
       "json": "kit2.json",
       "json@2x": "kit2@2x.json"
+    },
+    "kit3": {
+      "json": "kit3.json",
+      "json@2x": "kit3@2x.json"
     }
   },
   "fonts": [
@@ -80,8 +84,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "path": "topbar-bg.png",
       "note": "top bar background at (0,0)"
     },
@@ -94,8 +98,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "path": "bottombar-bg.png",
       "note": "bottom bar background at (0,722)"
     },
@@ -108,8 +112,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "path": "lobby-bg.jpg"
     },
     {
@@ -121,11 +125,56 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "topbar.home",
       "note": "live; disabled while in the lobby"
+    },
+    {
+      "id": "topbar.home.hover",
+      "w": 44,
+      "h": 44,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "topbar.home.hover",
+      "note": "the hover state of topbar.home; same size"
+    },
+    {
+      "id": "topbar.home.pressed",
+      "w": 44,
+      "h": 44,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "topbar.home.pressed",
+      "note": "the pressed state of topbar.home; same size"
+    },
+    {
+      "id": "topbar.home.disabled",
+      "w": 44,
+      "h": 44,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "topbar.home.disabled",
+      "note": "the disabled state of topbar.home; same size"
     },
     {
       "id": "topbar.menu",
@@ -136,11 +185,41 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "topbar.menu",
       "note": "inert in v1; logs a click"
+    },
+    {
+      "id": "topbar.menu.hover",
+      "w": 44,
+      "h": 44,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "topbar.menu.hover",
+      "note": "the hover state of topbar.menu; same size"
+    },
+    {
+      "id": "topbar.menu.pressed",
+      "w": 44,
+      "h": 44,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "topbar.menu.pressed",
+      "note": "the pressed state of topbar.menu; same size"
     },
     {
       "id": "topbar.profile.ring",
@@ -151,8 +230,8 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "topbar.profile.ring",
       "note": "decorative ring around the avatar"
@@ -166,11 +245,11 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
       "atlas": "shell",
       "frame": "topbar.avatar.default",
-      "note": "default avatar"
+      "note": "default avatar: kit 1's profile.avatar.default downscaled to 56 x 56 by tools/assetgen/chrome.py (kit 3); licence and source are kit 1's"
     },
     {
       "id": "topbar.coin",
@@ -181,8 +260,8 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "topbar.coin",
       "note": "sits inside the balance pill, left"
@@ -196,8 +275,8 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "topbar.balancePill",
       "note": "FIXED SIZE - text shrinks to fit, box never grows"
@@ -211,11 +290,41 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "topbar.store",
       "note": "inert in v1; STORE label is drawn as text"
+    },
+    {
+      "id": "topbar.store.hover",
+      "w": 200,
+      "h": 52,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "topbar.store.hover",
+      "note": "the hover state of topbar.store; same size"
+    },
+    {
+      "id": "topbar.store.pressed",
+      "w": 200,
+      "h": 52,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "topbar.store.pressed",
+      "note": "the pressed state of topbar.store; same size"
     },
     {
       "id": "topbar.store.icon",
@@ -226,8 +335,8 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "topbar.store.icon"
     },
@@ -240,8 +349,8 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "topbar.levelBadge",
       "note": "shows the level number as text"
@@ -255,8 +364,8 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "topbar.levelTrack"
     },
@@ -269,8 +378,8 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "topbar.levelFill",
       "note": "clipped horizontally by the code; never stretched"
@@ -284,11 +393,56 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "bar.info",
       "note": "inert in v1; logs a click"
+    },
+    {
+      "id": "bar.info.hover",
+      "w": 44,
+      "h": 46,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "bar.info.hover",
+      "note": "the hover state of bar.info; same size"
+    },
+    {
+      "id": "bar.info.pressed",
+      "w": 44,
+      "h": 46,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "bar.info.pressed",
+      "note": "the pressed state of bar.info; same size"
+    },
+    {
+      "id": "bar.info.disabled",
+      "w": 44,
+      "h": 46,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "bar.info.disabled",
+      "note": "the disabled state of bar.info; same size"
     },
     {
       "id": "bar.betMinus",
@@ -299,10 +453,55 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "bar.betMinus"
+    },
+    {
+      "id": "bar.betMinus.hover",
+      "w": 44,
+      "h": 46,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "bar.betMinus.hover",
+      "note": "the hover state of bar.betMinus; same size"
+    },
+    {
+      "id": "bar.betMinus.pressed",
+      "w": 44,
+      "h": 46,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "bar.betMinus.pressed",
+      "note": "the pressed state of bar.betMinus; same size"
+    },
+    {
+      "id": "bar.betMinus.disabled",
+      "w": 44,
+      "h": 46,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "bar.betMinus.disabled",
+      "note": "the disabled state of bar.betMinus; same size"
     },
     {
       "id": "bar.betPlus",
@@ -313,10 +512,55 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "bar.betPlus"
+    },
+    {
+      "id": "bar.betPlus.hover",
+      "w": 44,
+      "h": 46,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "bar.betPlus.hover",
+      "note": "the hover state of bar.betPlus; same size"
+    },
+    {
+      "id": "bar.betPlus.pressed",
+      "w": 44,
+      "h": 46,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "bar.betPlus.pressed",
+      "note": "the pressed state of bar.betPlus; same size"
+    },
+    {
+      "id": "bar.betPlus.disabled",
+      "w": 44,
+      "h": 46,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "bar.betPlus.disabled",
+      "note": "the disabled state of bar.betPlus; same size"
     },
     {
       "id": "bar.betValue",
@@ -327,8 +571,8 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "bar.betValue",
       "note": "FIXED SIZE - text shrinks to fit"
@@ -342,8 +586,8 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "bar.winBox",
       "note": "FIXED SIZE - one line of text only"
@@ -357,10 +601,25 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "bar.turbo.off"
+    },
+    {
+      "id": "bar.turbo.off.hover",
+      "w": 64,
+      "h": 50,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "bar.turbo.off.hover",
+      "note": "the hover state of bar.turbo.off; same size"
     },
     {
       "id": "bar.turbo.on",
@@ -371,10 +630,25 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "bar.turbo.on"
+    },
+    {
+      "id": "bar.turbo.on.hover",
+      "w": 64,
+      "h": 50,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "bar.turbo.on.hover",
+      "note": "the hover state of bar.turbo.on; same size"
     },
     {
       "id": "bar.spin.idle",
@@ -385,11 +659,56 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "bar.spin.idle",
-      "note": "label baked in"
+      "note": "no label: SPIN / STOP / AUTO are live text"
+    },
+    {
+      "id": "bar.spin.idle.hover",
+      "w": 180,
+      "h": 56,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "bar.spin.idle.hover",
+      "note": "the hover state of bar.spin.idle; same size"
+    },
+    {
+      "id": "bar.spin.idle.pressed",
+      "w": 180,
+      "h": 56,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "bar.spin.idle.pressed",
+      "note": "the pressed state of bar.spin.idle; same size"
+    },
+    {
+      "id": "bar.spin.idle.disabled",
+      "w": 180,
+      "h": 56,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "bar.spin.idle.disabled",
+      "note": "the disabled state of bar.spin.idle; same size"
     },
     {
       "id": "bar.spin.stop",
@@ -400,11 +719,11 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "bar.spin.stop",
-      "note": "label baked in"
+      "note": "no label: SPIN / STOP / AUTO are live text"
     },
     {
       "id": "bar.spin.auto",
@@ -415,11 +734,11 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "bar.spin.auto",
-      "note": "label baked in"
+      "note": "no label: SPIN / STOP / AUTO are live text"
     },
     {
       "id": "bar.spin.holdFill",
@@ -430,8 +749,8 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "bar.spin.holdFill",
       "note": "white overlay revealed left-to-right during a 600ms hold"
@@ -445,8 +764,8 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "overlay.winFrame",
       "note": "drawn over a winning cell; centre is transparent"
@@ -460,10 +779,41 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
-      "frame": "lobby.playButton"
+      "frame": "lobby.playButton",
+      "note": "no label: PLAY is live text"
+    },
+    {
+      "id": "lobby.playButton.hover",
+      "w": 140,
+      "h": 48,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "lobby.playButton.hover",
+      "note": "the hover state of lobby.playButton; same size"
+    },
+    {
+      "id": "lobby.playButton.pressed",
+      "w": 140,
+      "h": 48,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "shell",
+      "frame": "lobby.playButton.pressed",
+      "note": "the pressed state of lobby.playButton; same size"
     },
     {
       "id": "lobby.badge.popular",
@@ -474,10 +824,11 @@
         0.5
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
-      "frame": "lobby.badge.popular"
+      "frame": "lobby.badge.popular",
+      "note": "no label: MOST POPULAR is live text"
     },
     {
       "id": "lobby.tile.placeholder",
@@ -488,8 +839,8 @@
         0
       ],
       "frames": 1,
-      "licence": "placeholder-generated",
-      "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
       "atlas": "shell",
       "frame": "lobby.tile.placeholder",
       "note": "thumbnail for a game with no art yet; 348x270 makes the lobby band close with a single 20px gap (step 03)"
@@ -1470,6 +1821,245 @@
       "source": "ChatGPT image generation (OpenAI), model '6 luna medium', 2 December 2026, with kit 1 as style references; processed by the art chat's own Python; supplied by the owner 2026-12-02",
       "atlas": "kit2",
       "frame": "topbar.avatar.08"
+    },
+    {
+      "id": "ui.panel",
+      "w": 800,
+      "h": 600,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "path": "ui-panel.png",
+      "note": "the large popup plate (the paytable); 10 px glow margin, 72 px title band; all text is live"
+    },
+    {
+      "id": "ui.toggle.off",
+      "w": 96,
+      "h": 44,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "kit3",
+      "frame": "ui.toggle.off",
+      "note": "a settings switch, off; a press flips it"
+    },
+    {
+      "id": "ui.toggle.on",
+      "w": 96,
+      "h": 44,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "kit3",
+      "frame": "ui.toggle.on",
+      "note": "a settings switch, on; a press flips it"
+    },
+    {
+      "id": "ui.row",
+      "w": 480,
+      "h": 56,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "kit3",
+      "frame": "ui.row",
+      "note": "one settings row's plate; its label and control are separate"
+    },
+    {
+      "id": "ui.panel.inset",
+      "w": 720,
+      "h": 372,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "kit3",
+      "frame": "ui.panel.inset",
+      "note": "the paytable's content well; empty until its content step"
+    },
+    {
+      "id": "ui.tab",
+      "w": 160,
+      "h": 44,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "kit3",
+      "frame": "ui.tab",
+      "note": "a paytable tab; its label is live text"
+    },
+    {
+      "id": "ui.tab.hover",
+      "w": 160,
+      "h": 44,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "kit3",
+      "frame": "ui.tab.hover",
+      "note": "the hover state of ui.tab; same size"
+    },
+    {
+      "id": "ui.tab.selected",
+      "w": 160,
+      "h": 44,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "kit3",
+      "frame": "ui.tab.selected",
+      "note": "the selected state of ui.tab; same size"
+    },
+    {
+      "id": "ui.button.arrow.left",
+      "w": 48,
+      "h": 48,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "kit3",
+      "frame": "ui.button.arrow.left",
+      "note": "the paytable pager, previous page"
+    },
+    {
+      "id": "ui.button.arrow.left.hover",
+      "w": 48,
+      "h": 48,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "kit3",
+      "frame": "ui.button.arrow.left.hover",
+      "note": "the hover state of ui.button.arrow.left; same size"
+    },
+    {
+      "id": "ui.button.arrow.left.pressed",
+      "w": 48,
+      "h": 48,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "kit3",
+      "frame": "ui.button.arrow.left.pressed",
+      "note": "the pressed state of ui.button.arrow.left; same size"
+    },
+    {
+      "id": "ui.button.arrow.left.disabled",
+      "w": 48,
+      "h": 48,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "kit3",
+      "frame": "ui.button.arrow.left.disabled",
+      "note": "the disabled state of ui.button.arrow.left; same size"
+    },
+    {
+      "id": "ui.button.arrow.right",
+      "w": 48,
+      "h": 48,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "kit3",
+      "frame": "ui.button.arrow.right",
+      "note": "the paytable pager, next page"
+    },
+    {
+      "id": "ui.button.arrow.right.hover",
+      "w": 48,
+      "h": 48,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "kit3",
+      "frame": "ui.button.arrow.right.hover",
+      "note": "the hover state of ui.button.arrow.right; same size"
+    },
+    {
+      "id": "ui.button.arrow.right.pressed",
+      "w": 48,
+      "h": 48,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "kit3",
+      "frame": "ui.button.arrow.right.pressed",
+      "note": "the pressed state of ui.button.arrow.right; same size"
+    },
+    {
+      "id": "ui.button.arrow.right.disabled",
+      "w": 48,
+      "h": 48,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
+      "atlas": "kit3",
+      "frame": "ui.button.arrow.right.disabled",
+      "note": "the disabled state of ui.button.arrow.right; same size"
     }
   ]
 }

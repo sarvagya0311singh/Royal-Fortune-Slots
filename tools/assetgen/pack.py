@@ -145,9 +145,9 @@ def save_pair(img2x, outdir, base, jpg=False):
 syms  = SY.all_symbols()
 uiA   = UI.build()
 scA   = SC.build()
-kitA, kit2A, kitL = UI.build_kit()   # step 47: the kit; step 51: kit 2's own atlas
+kitA, kit2A, kit3A, kitL = UI.build_kit()   # step 47: the kit; step 51: kit 2's atlas; step 54: kit 3's
 
-overridden = apply_overrides(syms, uiA, scA, kitA, kit2A, kitL)
+overridden = apply_overrides(syms, uiA, scA, kitA, kit2A, kit3A, kitL)
 if overridden:
     print('replaced with real art:', ', '.join(overridden))
 else:
@@ -160,15 +160,20 @@ blur  = {k: motion_blur(v) for k, v in syms.items()}
 sym_at  = write_atlas('symbols',      syms,  GAME)
 blur_at = write_atlas('symbols-blur', blur,  GAME)
 
+# STEP 54: `lobby.playButton` by PREFIX now, so its kit-3 states (.hover .pressed)
+# are packed too. By exact name they were accepted from replace/ and then left out
+# of the sheet while the manifest declared them (found by the frame check).
 shell_items = {k: v for k, v in uiA.items()
-               if k.startswith(('topbar.', 'bar.', 'overlay.')) or k in
-               ('lobby.playButton', 'lobby.badge.popular')}
+               if k.startswith(('topbar.', 'bar.', 'overlay.', 'lobby.playButton')) or k in
+               ('lobby.badge.popular',)}
 shell_items['lobby.tile.placeholder'] = scA['lobby.tile.placeholder']
 shell_at = write_atlas('shell', shell_items, SHELL)
 # STEP 47: a SECOND shell atlas, so `shell` is not repacked (ui.py says why).
 kit_at = write_atlas('kit', kitA, SHELL)
 # STEP 51: kit 2's frames in a THIRD atlas, so `kit` keeps every frame where it was.
 kit2_at = write_atlas('kit2', kit2A, SHELL)
+# STEP 54: kit 3's new pieces in a FOURTH atlas, so `kit` and `kit2` are not repacked.
+kit3_at = write_atlas('kit3', kit3A, SHELL)
 
 files = {}
 files['lobby.bg']    = save_pair(scA['lobby.bg'],   SHELL, 'lobby-bg', jpg=True)
@@ -211,6 +216,7 @@ print('blur atlas   ', blur_at)
 print('shell atlas  ', shell_at)
 print('kit atlas    ', kit_at)
 print('kit2 atlas   ', kit2_at)
+print('kit3 atlas   ', kit3_at)
 for k, v in files.items(): print(' ', k, v)
 
 PREVIEW.mkdir(exist_ok=True)

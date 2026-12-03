@@ -64,7 +64,7 @@ import { Assets as PixiAssets, BitmapText, Container, Graphics, Sprite, Texture 
 import { createApp } from '../core/app';
 import type { BootedApp } from '../core/app';
 import type { Assets } from '../core/assets';
-import { game } from '../core/layout';
+import { game, modal } from '../core/layout';
 import { createTextFitter, formatCoins } from '../core/money';
 import { bitmapFontFamily, frameTexture, pixiSprite } from '../ui/pixiAssets';
 import { createTopBarPixiView } from '../ui/topbar/TopBarPixiView';
@@ -128,6 +128,14 @@ const INK_BET_CAPTION = 0xb2a0d4;
  * nobody chose.
  */
 const DISABLED_ALPHA = 0.45;
+
+/**
+ * STEP 54 — THE SPIN BUTTON's WORDS, live text since kit 3 (the art draws none).
+ * One per face, so the label follows whichever frame the button shows. Full words,
+ * like every string in the game; the size is `game.spinLabelSize` in core/layout.ts.
+ */
+const SPIN_LABEL: Readonly<Record<SpinFace, string>> = { idle: 'SPIN', stop: 'STOP', auto: 'AUTO' };
+const INK_SPIN_LABEL = 0xffffff;
 
 /**
  * What the reels need in order to exist, handed in by `GameScreen`.
@@ -239,6 +247,9 @@ export interface GameScene {
    * exactly as it computes `setSpinEnabled`'s one.
    */
   setBetEnabled(minus: boolean, plus: boolean): void;
+
+  /** TEMPORARY DEBUG, step 54: the spin button's live label — its words, fitted size and room. */
+  spinLabel(): { text: string; fontSize: number; width: number; maxWidth: number; x: number; y: number };
 
   /** TEMPORARY DEBUG, step 22: what the stepper shows, measured off its display objects. */
   betStepper(): {
@@ -592,6 +603,40 @@ export async function createGameScene(
   root.addChild(holdMask);
   root.addChild(holdFill);
 
+  // ---------------------------------------------------------------------
+  // STEP 54 — THE LABEL IS LIVE TEXT. Kit 3's spin art draws no word (the house
+  // rule: no text in art), so SPIN / STOP / AUTO are a `BitmapText` over the
+  // button, in `bitmapfont.bold`, centred on `game.spinButton`, changed by
+  // `setSpinFace` with the frame. It starts at `game.spinLabelSize` and only ever
+  // SHRINKS, to the button's own width (the manifest's) less `modal.buttonInset`
+  // each side — the kit's button rule. Above the hold sweep, and it takes no
+  // presses (`eventMode 'none'`): the button under it is what the player presses.
+  const spinBold = await bitmapFontFamily(shell, 700);
+  const spinLabel = new BitmapText({
+    text: '',
+    style: { fontFamily: spinBold, fontSize: game.spinLabelSize, fill: INK_SPIN_LABEL },
+  });
+  spinLabel.label = 'bar.spinButton.label';
+  spinLabel.anchor.set(0.5, 0.5);
+  spinLabel.position.set(game.spinButton.x, game.spinButton.y);
+  spinLabel.eventMode = 'none';
+  root.addChild(spinLabel);
+  const spinRoom = spinButton.width - 2 * modal.buttonInset;
+  const spinRuler = new BitmapText({ text: '', style: { fontFamily: spinBold, fontSize: game.spinLabelSize } });
+  const spinFitter = createTextFitter(spinRoom, game.spinLabelSize, (text, size) => {
+    spinRuler.text = text;
+    spinRuler.style.fontSize = size;
+    return spinRuler.width;
+  });
+  const setSpinLabel = (face: SpinFace): void => {
+    const text = SPIN_LABEL[face];
+    if (text === spinLabel.text) return;
+    spinLabel.text = text;
+    const size = spinFitter.fit(text);
+    if (size !== spinLabel.style.fontSize) spinLabel.style.fontSize = size;
+  };
+  setSpinLabel('idle');
+
   /**
    * 0 → 1 across the pill, or `null` for "no hold". Redrawn rather than
    * scaled: a mask whose `scale.x` is animated would be a stretched mask, and
@@ -797,6 +842,7 @@ export async function createGameScene(
 
     setSpinFace(face): void {
       spinButton.texture = spinFaces[face];
+      setSpinLabel(face); // step 54: the words follow the frame
     },
 
     setHoldProgress(progress): void {
@@ -899,6 +945,18 @@ export async function createGameScene(
       spinButton.eventMode = enabled ? 'static' : 'none';
       spinButton.cursor = enabled ? 'pointer' : 'default';
       spinButton.alpha = enabled ? 1 : 0.45;
+      spinLabel.alpha = spinButton.alpha; // step 54: the words dim with the button
+    },
+
+    spinLabel() {
+      return {
+        text: spinLabel.text,
+        fontSize: spinLabel.style.fontSize,
+        width: round2(spinLabel.width),
+        maxWidth: spinRoom,
+        x: spinLabel.x,
+        y: spinLabel.y,
+      };
     },
 
     measure() {
@@ -1008,6 +1066,7 @@ export async function createGameScene(
       // stepper ruler beside it, for the same reason.
       winRuler.destroy();
       betRuler.destroy();
+      spinRuler.destroy(); // step 54
 
       reels.destroy();
 

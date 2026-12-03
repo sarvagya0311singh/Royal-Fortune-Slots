@@ -221,7 +221,7 @@ export async function loadShellAssets(): Promise<Assets> {
   // Its small JSON is fetched here; its IMAGE only when a kit element is first
   // painted (the profile panel), so the lobby's first load pays nothing for it.
   // STEP 52: and `kit2` (step 51's sheet: the popups' icons, the credit glow, the avatars).
-  return loadPack(MANIFEST_URL, ['shell', 'kit', 'kit2']);
+  return loadPack(MANIFEST_URL, ['shell', 'kit', 'kit2', 'kit3']);
 }
 
 /**

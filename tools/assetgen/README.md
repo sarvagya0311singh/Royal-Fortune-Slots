@@ -1,3 +1,12 @@
+> **2026-12-03 · Step 54 · Kit 3, the chrome's FINAL ART.** `chrome.py` (new, the owner's, verbatim) draws
+> every piece of the chrome procedurally; `python chrome.py replace/profile.avatar.default.png <dir>`
+> reproduces the 68 files in `replace/` PIXEL for pixel (66 PNGs byte-different: the zlib finding).
+> `ui.py`'s `SHELL_STATES` adds the chrome buttons' states to `shell` (with placeholders derived from the
+> normal frame); its `KIT_SIZES` adds kit 3's new pieces to a FOURTH atlas `kit3` and a loose `ui.panel`
+> (`ui-panel.png`). `pack.py` packs `lobby.playButton*` by prefix (its states were left out of the sheet
+> at first; found by the frame check). The spin, PLAY and MOST POPULAR placeholders no longer draw a
+> word: those are live text. Every shell id now has final art (no `placeholder-generated` left).
+>
 > **2026-12-02 · Step 48 · The kit's FINAL ART and a display face.** `replace/` now also holds the
 > owner's 36 kit files (@2x, named by id); the control run on an LF clone reproduced step 47's pack
 > exactly first. `fonts.py` now ALSO writes `rfs-display-bold.woff2` (Orbitron Bold, subset and

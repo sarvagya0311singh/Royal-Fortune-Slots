@@ -2,6 +2,7 @@ import json, os, datetime, sys
 sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))
 from kit import SHELL_DIR, GAME_DIR
 from ui import KIT_SIZES, KIT_FILES   # step 47: the kit's sizes, written once, in the generator
+from ui import SHELL_STATES           # step 54: the chrome buttons' states (kit 3)
 SHELL=str(SHELL_DIR); GAME=str(GAME_DIR)
 GEN = "generated 2026-08-28 by assetgen/kit.py — placeholder, replace with final art"
 LIC = "placeholder-generated"
@@ -77,13 +78,13 @@ SHELL_IDS = [
  ("bar.winBox",None,320,50,(0.5,0.5),"atlas","FIXED SIZE - one line of text only"),
  ("bar.turbo.off",None,64,50,(0.5,0.5),"atlas",""),
  ("bar.turbo.on",None,64,50,(0.5,0.5),"atlas",""),
- ("bar.spin.idle",None,180,56,(0.5,0.5),"atlas","label baked in"),
- ("bar.spin.stop",None,180,56,(0.5,0.5),"atlas","label baked in"),
- ("bar.spin.auto",None,180,56,(0.5,0.5),"atlas","label baked in"),
+ ("bar.spin.idle",None,180,56,(0.5,0.5),"atlas","no label: SPIN / STOP / AUTO are live text"),
+ ("bar.spin.stop",None,180,56,(0.5,0.5),"atlas","no label: SPIN / STOP / AUTO are live text"),
+ ("bar.spin.auto",None,180,56,(0.5,0.5),"atlas","no label: SPIN / STOP / AUTO are live text"),
  ("bar.spin.holdFill",None,180,56,(0.5,0.5),"atlas","white overlay revealed left-to-right during a 600ms hold"),
  ("overlay.winFrame",None,178,180,(0.5,0.5),"atlas","drawn over a winning cell; centre is transparent"),
- ("lobby.playButton",None,140,48,(0.5,0.5),"atlas",""),
- ("lobby.badge.popular",None,176,36,(0.5,0.5),"atlas",""),
+ ("lobby.playButton",None,140,48,(0.5,0.5),"atlas","no label: PLAY is live text"),
+ ("lobby.badge.popular",None,176,36,(0.5,0.5),"atlas","no label: MOST POPULAR is live text"),
  ("lobby.tile.placeholder",None,348,270,(0,0),"atlas","thumbnail for a game with no art yet; 348x270 makes the lobby band close with a single 20px gap (step 03)"),
 ]
 LIC_FONT = "SIL Open Font License 1.1"
@@ -96,7 +97,9 @@ shell = dict(manifestVersion=1, scope="shell", basePath="assets/v1/",
            # STEP 47: the platform's popup and button kit, its own sheet (ui.py says why).
            "kit":{"json":"kit.json","json@2x":"kit@2x.json"},
            # STEP 51: kit 2's frames, a third sheet, so `kit` is not repacked.
-           "kit2":{"json":"kit2.json","json@2x":"kit2@2x.json"}},
+           "kit2":{"json":"kit2.json","json@2x":"kit2@2x.json"},
+           # STEP 54: kit 3's new pieces, a fourth sheet, so `kit` and `kit2` are not repacked.
+           "kit3":{"json":"kit3.json","json@2x":"kit3@2x.json"}},
   fonts=[
     dict(id="font.bold",         path="fonts/poppins-bold.woff2",   format="woff2",
          family="Poppins", weight=700, use="DOM — lobby and the DOM top bar",
@@ -122,9 +125,37 @@ shell = dict(manifestVersion=1, scope="shell", basePath="assets/v1/",
                  "clause 3 requires of a Modified Version. Licence: fonts/OFL-RFS-Display.txt.")),
   ],
   assets=[])
+# STEP 54 — KIT 3, THE CHROME's FINAL ART: the owner's @2x files through replace/,
+# drawn procedurally by tools/assetgen/chrome.py (its README: docs/art/kit3-README.md).
+# Every one of the 29 ids above and its states carries this source and licence —
+# except topbar.avatar.default, which is kit 1's profile.avatar.default downscaled by
+# chrome.py, and so keeps kit 1's (KIT_LIC / KIT_SRC, below).
+# STEP 48's kit source and licence (moved up at step 54: the shell loop below uses them).
+KIT_LIC = ("AI-generated for this personal, non-commercial project; used under OpenAI's "
+           "Terms of Use")
+KIT_SRC = ("ChatGPT image generation (OpenAI) with the owner's approved mocks as style "
+           "references; edges, states and lengths processed by the art chat's own Python; "
+           "supplied by the owner 2026-12-01")
+CHROME_LIC = "original work of this project"
+CHROME_SRC = ("drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image "
+              "model, no third-party content; supplied by the owner 2026-12-03")
+AVATAR_DEFAULT_NOTE = ("default avatar: kit 1's profile.avatar.default downscaled to 56 x 56 by "
+                       "tools/assetgen/chrome.py (kit 3); licence and source are kit 1's")
+
+def shell_source(id):
+    if id == "topbar.avatar.default": return KIT_LIC, KIT_SRC
+    return CHROME_LIC, CHROME_SRC
+
 for id, path, w, h, anc, kind, note in SHELL_IDS:
+    lic, src = shell_source(id)
+    if id == "topbar.avatar.default": note = AVATAR_DEFAULT_NOTE
     shell["assets"].append(A(id, path, w, h, anc,
-        atlas=("shell" if kind=="atlas" else None), frame=(id if kind=="atlas" else None), note=note))
+        atlas=("shell" if kind=="atlas" else None), frame=(id if kind=="atlas" else None), note=note,
+        licence=lic, source=src))
+    # STEP 54: the button's states (kit 3), each the base's size and anchor, in `shell`.
+    for st in SHELL_STATES.get(id, ()):
+        shell["assets"].append(A(id + st, None, w, h, anc, atlas="shell", frame=id + st,
+            note=f"the {st[1:]} state of {id}; same size", licence=lic, source=src))
 
 # STEP 47 — THE PLATFORM'S POPUP AND BUTTON KIT (the profile panel, the DELETE
 # ACCOUNT popup, and every later popup). Shell art, generic ids, no game named.
@@ -133,11 +164,7 @@ for id, path, w, h, anc, kind, note in SHELL_IDS:
 # without one is the normal state, and every state of one id shares its size.
 # STEP 48 — the kit's FINAL ART: the owner's 36 @2x files, entering through
 # replace/ (pack.py derives @1x). Its source record is docs/art/profile-kit-README.md.
-KIT_LIC = ("AI-generated for this personal, non-commercial project; used under OpenAI's "
-           "Terms of Use")
-KIT_SRC = ("ChatGPT image generation (OpenAI) with the owner's approved mocks as style "
-           "references; edges, states and lengths processed by the art chat's own Python; "
-           "supplied by the owner 2026-12-01")
+# KIT_LIC and KIT_SRC: defined above the shell loop since step 54 (the default avatar uses them).
 KIT_NOTES = {
     'profile.header': "the profile panel's title band; the title is live text",
     'modal.plate': "every popup's plate; the title band is its top 72 px; all text is live",
@@ -160,7 +187,19 @@ KIT_NOTES.update({
     'ui.avatar.choice': "the chooser's ring around a 64 x 64 thumb; its centre is transparent",
 })
 
+KIT_NOTES.update({   # step 54: kit 3's new pieces
+    'ui.panel': "the large popup plate (the paytable); 10 px glow margin, 72 px title band; all text is live",
+    'ui.panel.inset': "the paytable's content well; empty until its content step",
+    'ui.row': "one settings row's plate; its label and control are separate",
+    'ui.tab': "a paytable tab; its label is live text",
+    'ui.toggle.off': "a settings switch, off; a press flips it",
+    'ui.toggle.on': "a settings switch, on; a press flips it",
+    'ui.button.arrow.left': "the paytable pager, previous page",
+    'ui.button.arrow.right': "the paytable pager, next page",
+})
+
 def source_of(base, where):
+    if where == 'kit3' or base == 'ui.panel': return CHROME_LIC, CHROME_SRC   # step 54
     if base == 'ui.levelup.burst': return BURST_LIC, BURST_SRC
     if where == 'kit2' or base in KIT_FILES and base not in ('profile.header', 'profile.card.left', 'profile.card.right', 'modal.plate'):
         return KIT_LIC, KIT2_SRC

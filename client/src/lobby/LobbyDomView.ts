@@ -40,6 +40,10 @@ import type { ReservedRegion } from '../core/layoutAudit';
 import { applyBackground, applySprite } from '../ui/domAssets';
 import { log } from '../core/log';
 import { textOrDash } from '../core/serverText';
+import { createLine, TEXT } from '../ui/Panel';
+
+/** STEP 54: the badge's words — live text since kit 3 (the art draws none). */
+const POPULAR_COPY = 'MOST POPULAR';
 
 /**
  * A region the layout holds open, the element holding it, and the art that will
@@ -136,6 +140,21 @@ export class LobbyDomView {
     const badge = document.createElement('div');
     applySprite(badge, assets, 'lobby.badge.popular');
     placeSprite(badge, assets, 'lobby.badge.popular', lobby.popularBadge);
+    // STEP 54: THE WORDS ARE LIVE TEXT. Kit 3's badge draws none (the house rule),
+    // so MOST POPULAR is a line in the badge, in the display face, white, as the
+    // kit's lobby mock shows (the owner's ruling). It starts at
+    // `lobby.popularBadgeLabel.size` and only shrinks, to the badge's width (the
+    // manifest's) less `lobby.popularBadgeLabel.inset` each side.
+    const badgeArt = assets.frameFor('lobby.badge.popular');
+    const badgeLabel = createLine(
+      badge,
+      { x: lobby.popularBadgeLabel.inset, y: 0, width: badgeArt.width - 2 * lobby.popularBadgeLabel.inset, height: badgeArt.height },
+      lobby.popularBadgeLabel.size,
+      'center',
+      POPULAR_COPY,
+      TEXT.button,
+    );
+    badgeLabel.el.dataset.part = 'popular-label';
     root.appendChild(badge);
 
     // ---------------------------------------------------------------------
