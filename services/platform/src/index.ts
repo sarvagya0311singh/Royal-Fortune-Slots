@@ -81,11 +81,12 @@ import {
   PING_INTERVAL_MS,
   PING_MISSES_ALLOWED,
   PORT,
+  SHUTDOWN_LIMIT_MS,
   STARTING_BANKROLL,
 } from './config.js';
 import { LEVELS_SUMMARY } from './levels.js';
 import { SESSION_HEADER } from './slot/configProxy.js';
-import { attachSocket } from './socket.js';
+import { attachSocket, closeSocketsForRestart } from './socket.js';
 import { openStorage } from './storage/index.js';
 import { describeSigning, SLOT_SIGNING } from './slot/sigv4.js';
 // THE LOGGER (logging pass): `http` for every request in and out, `boot` for the
@@ -530,6 +531,55 @@ async function serveBalance(response: ServerResponse, sessionId: string | null):
 // socket is an ordinary session in the same storage, so `curl -H "x-session-id:
 // …" /balance` still reads it.
 attachSocket(server, storage);
+
+// STEP 62 (debt 122) — A GRACEFUL SHUTDOWN, on SIGTERM (a redeploy: Railway,
+// `docker compose restart`) and SIGINT (Ctrl+C locally). Until now neither had
+// a handler, so the process died where it stood and every open game saw an
+// abnormal close and CONNECTION LOST. In order:
+//   1. stop accepting: the HTTP server stops listening (no new request, no new
+//      socket upgrade; `socket.ts` also refuses upgrades from now on);
+//   2. close every socket with CLOSE_SERVER_RESTART — each one as soon as the
+//      frames it is working on are answered, so an in-flight spin settles and
+//      its reply reaches the page before the close (`closeSocketsForRestart`);
+//   3. wait for those connections' sessions to be released, and for any HTTP
+//      request still running to finish — never leave money half-done;
+//   4. close storage; exit 0.
+// The whole of it is bounded by SHUTDOWN_LIMIT_MS: past that it exits 1, said
+// loudly, whatever is still hanging (a round left OPEN by a kill is the
+// existing rules' business: the client's recovery and the boot sweep).
+let shuttingDown = false;
+async function shutdown(signal: NodeJS.Signals): Promise<void> {
+  if (shuttingDown) {
+    log.boot(() => `${signal} again — already shutting down`);
+    return;
+  }
+  shuttingDown = true;
+  const started = performance.now();
+  const since = (): string => `${String(Math.round(performance.now() - started))} ms`;
+  log.boot(() => `${signal} → shutting down gracefully (hard limit ${SHUTDOWN_LIMIT_MS.toLocaleString('en-US')} ms)`);
+  setTimeout(() => {
+    log.error(`[platform] shutdown did not finish within ${SHUTDOWN_LIMIT_MS.toLocaleString('en-US')} ms — exiting 1 with work unfinished`);
+    process.exit(1);
+  }, SHUTDOWN_LIMIT_MS).unref();
+  const httpDone = new Promise<void>((resolve) => {
+    server.close(() => {
+      resolve();
+    });
+  });
+  const sockets = await closeSocketsForRestart();
+  log.boot(() => `shutdown: ${String(sockets.connections)} socket(s) closed with 4003 and their sessions released (${String(sockets.working)} frame(s) were answered first) · ${since()}`);
+  await httpDone;
+  log.boot(() => `shutdown: HTTP server closed · ${since()}`);
+  await storage.close();
+  log.boot(() => `shutdown: storage closed · exiting 0 after ${since()}`);
+  process.exit(0);
+}
+process.on('SIGTERM', (signal) => {
+  void shutdown(signal);
+});
+process.on('SIGINT', (signal) => {
+  void shutdown(signal);
+});
 
 server.listen(PORT, () => {
   log.boot(() => `listening on http://localhost:${String(PORT)}`);

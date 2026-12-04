@@ -336,6 +336,14 @@ export interface GameScene {
   winBoxText(): { text: string; width: number; boxWidth: number };
 
   /**
+   * STEP 62 (debt 122): a note about the CONNECTION that the win box shows
+   * instead of whatever the round put there ("RECONNECTING..."), or `null` to
+   * show the round's text again. While a note is up, the presentation's own
+   * writes are kept, not shown, so clearing it shows the LATEST of them.
+   */
+  setConnectionNote(note: string | null): void;
+
+  /**
    * The two things `SpinButtonIntents` needs to attach itself, and nothing
    * more. Step 18.
    *
@@ -527,11 +535,18 @@ export async function createGameScene(
     winRuler.style.fontSize = size;
     return winRuler.width;
   });
-  const setWinText = (text: string): void => {
+  const showWinText = (text: string): void => {
     if (text === winMessage.text) return;
     winMessage.text = text;
     const size = winFitter.fit(text);
     if (size !== winMessage.style.fontSize) winMessage.style.fontSize = size;
+  };
+  // STEP 62: the connection's note outranks the round's text (`setConnectionNote`).
+  let connectionNote: string | null = null;
+  let roundText = winMessage.text;
+  const setWinText = (text: string): void => {
+    roundText = text;
+    if (connectionNote === null) showWinText(text);
   };
 
 
@@ -1000,6 +1015,11 @@ export async function createGameScene(
 
     winBoxText() {
       return { text: winMessage.text, width: round2(winMessage.width), boxWidth: winBox.width };
+    },
+
+    setConnectionNote(note): void {
+      connectionNote = note;
+      showWinText(note ?? roundText);
     },
 
     spinButtonHost() {

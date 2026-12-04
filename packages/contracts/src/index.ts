@@ -968,6 +968,19 @@ export const CLOSE_IDLE_EXPIRED = 4001;
  */
 export const CLOSE_ACCOUNT_DELETED = 4002;
 
+/**
+ * STEP 62 (debt 122). The platform process is SHUTTING DOWN — a redeploy, a
+ * restart — and closed this connection on purpose, after answering whatever it
+ * was still working on. Reason "server restarting". It is the platform's doing,
+ * not the player's, so a client that knows this code RECONNECTS BY ITSELF (with
+ * backoff, for a bounded window) instead of asking for a tap; the same is done
+ * for an abnormal close (1006: no close frame — a killed process, an older
+ * platform). A client that predates this code treats it as any other close:
+ * CONNECTION LOST, one tap to reconnect — which is why adding it is safe in
+ * either deployment order.
+ */
+export const CLOSE_SERVER_RESTART = 4003;
+
 /** Which gesture reset the idle timer — for the log line, not for a decision. */
 export type InputKind = 'tap' | 'hold' | 'bet' | 'enter' | 'continue';
 

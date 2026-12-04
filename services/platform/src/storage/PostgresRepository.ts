@@ -608,7 +608,7 @@ export async function openPostgresStorage(databaseUrl: string): Promise<{ storag
   // does; `unref` so it never holds a stopping process open.
   await renewLease(s);
   const swept = await sweepOrphanedSockets(s);
-  setInterval(() => {
+  const renewal = setInterval(() => {
     void renewLease(s)
       .then(() => sweepOrphanedSockets(s))
       .catch((error: unknown) => {
@@ -632,6 +632,14 @@ export async function openPostgresStorage(databaseUrl: string): Promise<{ storag
       sessions: new PostgresSessionRepository(s),
       wallets: new PostgresWalletRepository(s),
       rounds: new PostgresRoundRepository(s),
+      // STEP 62 (debt 122): the end of a graceful shutdown. The renewal stops
+      // first, so no renewal runs on an ended pool. The lease row is left to
+      // expire as a killed process's would: this process's sockets were all
+      // released before this is called, so another process's sweep finds none.
+      close: async () => {
+        clearInterval(renewal);
+        await pool.end();
+      },
     },
     describe:
       `postgres ${redact(databaseUrl)} · migrations ${recorded.join(', ')} · ` +

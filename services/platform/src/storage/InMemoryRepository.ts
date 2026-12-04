@@ -427,5 +427,7 @@ export function createInMemoryStorage(): Storage {
     sessions,
     wallets: new InMemoryWalletRepository(balances),
     rounds,
+    // STEP 62: nothing to close — the Maps go with the process.
+    close: () => Promise.resolve(),
   };
 }

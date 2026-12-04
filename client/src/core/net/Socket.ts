@@ -2,7 +2,9 @@
 //
 // Today: ONE WebSocket at a time to the platform — opened by `main.ts` when the
 // page loads, and since step 26 opened AGAIN only when the player presses
-// RECONNECT (`connect()`; never silently) — and the PENDING MAP that turns its frames back into
+// RECONNECT (`connect()`; never silently — until step 62, which also lets the
+// connection machine reconnect by itself after a 4003 or a 1006, the owner's
+// ruling on debt 122) — and the PENDING MAP that turns its frames back into
 // request/response: `request(type, payload, abandon?)` returns a promise that
 // settles exactly as `http.ts`'s `requestJson` does — the body on a 2xx, an
 // `Error` otherwise. `SocketSpinSource` and `SocketLobbySource` both talk
@@ -150,10 +152,10 @@ export class Socket {
 
   /**
    * RECONNECT (step 26): open a NEW connection after the last one closed. Only
-   * the connection machine calls it, on entering CONNECTING from LOST or
-   * EXPIRED — which is to say only when the player pressed RECONNECT, or a
-   * silent retry was configured (there are none: the count is 0). A no-op on a
-   * socket that is not closed.
+   * the connection machine calls it: on entering CONNECTING from LOST or
+   * EXPIRED (the player pressed RECONNECT), and since step 62 for each attempt
+   * of an AUTOMATIC reconnect after a 4003 or a 1006 (RECONNECTING). A no-op on
+   * a socket that is not closed.
    */
   connect(): void {
     if (this.#state !== 'closed') return;
@@ -232,10 +234,10 @@ export class Socket {
     if (this.#state === 'closed') {
       this.#refusedClosed += 1;
       const why = this.#closedBecause ?? 'closed';
-      if (import.meta.env.DEV) log.net(() => describeNoReply('WS', label, payload, 0, false, `NOT SENT — the socket is ${why} (reopened only by RECONNECT)`));
+      if (import.meta.env.DEV) log.net(() => describeNoReply('WS', label, payload, 0, false, `NOT SENT — the socket is ${why} (reopened by RECONNECT, or by itself after 4003 / 1006)`));
       return Promise.reject(new Error(
         `platform: WS ${label} could not be sent — the site's socket to ${this.#url} is ${why}.\n` +
-          '  It is reopened only by RECONNECT (step 26), never silently.',
+          '  It is reopened by RECONNECT (step 26), or by itself after a server restart or an abnormal close (step 62).',
       ));
     }
 

@@ -130,6 +130,25 @@ export const IDLE_TIMEOUT_MS = msFromEnv('IDLE_TIMEOUT_MS', 300_000);
  */
 export const INSTANCE_LEASE_MS = msFromEnv('INSTANCE_LEASE_MS', 45_000, 0);
 
+/**
+ * STEP 62 (debt 122) — THE HARD LIMIT ON A GRACEFUL SHUTDOWN. On SIGTERM or
+ * SIGINT the process stops accepting connections, closes every socket with
+ * `CLOSE_SERVER_RESTART` once its in-flight work is answered, waits for those
+ * rounds and session releases, closes storage and exits 0. If that has not
+ * finished in this long, it exits 1 anyway, so a hung upstream or database can
+ * never keep a stopping process alive.
+ *
+ * 8 s: long enough for the slowest legitimate in-flight spin (the slot service's
+ * `UPSTREAM_TIMEOUT_MS`, 5 s, plus its settlement), and shorter than the 10 s
+ * Docker gives `docker compose restart/stop` before SIGKILL — so locally the
+ * process always ends on its own terms. ON RAILWAY the wait before SIGKILL is
+ * `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`, which defaults to 0 (Railway's docs,
+ * recorded in docs/steps/40-railway.md): unless the owner raises it above 8,
+ * Railway kills the process before any of this can run, and the clients see an
+ * abnormal close instead of 4003 — which they also reconnect from.
+ */
+export const SHUTDOWN_LIMIT_MS = msFromEnv('SHUTDOWN_LIMIT_MS', 8_000);
+
 /** Renew (and sweep) three times per lease; never more often than once a second. */
 export const INSTANCE_RENEW_MS = Math.max(1_000, Math.floor(INSTANCE_LEASE_MS / 3));
 

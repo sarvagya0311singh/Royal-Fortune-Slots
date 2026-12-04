@@ -9,6 +9,14 @@
 // are); INPUT tells the server a person did something. What it hands the rest of
 // the client is a `ConnectionGate` — "may a player act now?" — which the game
 // screen reads for §10.3's third input and every gesture asks before it acts.
+// STEP 62 (debt 122): a close with CLOSE_SERVER_RESTART (4003) or an abnormal
+// close (1006) while READY is `DROPPED`: the machine enters RECONNECTING, and
+// THIS FILE reconnects by itself — attempts on `reconnect.ts`'s backoff, each a
+// new connection and a new session for the same player (the resume path a
+// RECONNECT press takes), until a session is bound (READY) or the window runs
+// out (`GAVE_UP` → LOST, step 26's overlay and its tap). The page is told which
+// kind of session it got (`SessionKind`), because an automatic one shows no
+// notice and keeps the screen where it was.
 // Later: step 27 resumed the in-flight round after SESSION_OPENED — and needed
 // nothing from this file. The resume is the game screen's recovery, which
 // watches this gate (asking only while READY) and is kept through the
@@ -31,6 +39,7 @@ import { Machine } from '../fsm/Machine';
 import { log } from '../log';
 import type { ConnEvent, ConnState } from './connectionTransitions';
 import { connectionTransitions } from './connectionTransitions';
+import { delayBefore, RECONNECT, reconnectsAutomatically } from './reconnect';
 import type { Socket } from './Socket';
 
 /**
@@ -79,15 +88,23 @@ export function detachedConnectionMachine(): Machine<ConnState, ConnEvent> {
   return new Machine(SPEC);
 }
 
+/**
+ * STEP 62: which session this is. `first` the page load's; `manual` one the
+ * player asked for by pressing RECONNECT on the overlay; `automatic` one this
+ * file opened by itself after a 4003 or 1006 (no overlay was ever shown).
+ * Until step 62 this was a boolean, `reconnect` (`first` = false).
+ */
+export type SessionKind = 'first' | 'manual' | 'automatic';
+
 export interface ConnectionWiring {
   readonly socket: Socket;
   /**
    * Open a session on the socket that just (re)opened. The first call is the
-   * page load's `openSession`; every later one is a RECONNECT's.
+   * page load's `openSession`; every later one is a reconnect's.
    */
-  readonly openSession: (reconnect: boolean) => Promise<SessionOpenResponse>;
-  /** A session was bound: hand its balance and id to the page. `reconnect` is false only for the page load's. */
-  readonly sessionOpened: (opened: SessionOpenResponse, reconnect: boolean) => void;
+  readonly openSession: (kind: SessionKind) => Promise<SessionOpenResponse>;
+  /** A session was bound: hand its balance and id to the page, and say which kind it was. */
+  readonly sessionOpened: (opened: SessionOpenResponse, kind: SessionKind) => void;
 }
 
 export function createConnection(wiring: ConnectionWiring): ConnectionGate {
@@ -95,18 +112,51 @@ export function createConnection(wiring: ConnectionWiring): ConnectionGate {
   const machine = new Machine(SPEC);
   let retriesUsed = 0;
   let pendingInput: InputKind = 'tap';
-  let firstSession = true;
 
-  const openSession = (): void => {
-    const reconnect = !firstSession;
-    firstSession = false;
-    wiring.openSession(reconnect).then(
+  // STEP 62 — THE AUTOMATIC RECONNECT's STATE. `attempts` counts this window's
+  // attempts; `next` is the timer for the next one (at most one is ever
+  // pending, which is what stops one failed attempt — its socket close AND its
+  // session's rejection — from scheduling two); `deadline` ends the window.
+  let attempts = 0;
+  let windowStarted = 0;
+  let next: ReturnType<typeof setTimeout> | null = null;
+  let deadline: ReturnType<typeof setTimeout> | null = null;
+  const stopTrying = (): void => {
+    if (next !== null) clearTimeout(next);
+    if (deadline !== null) clearTimeout(deadline);
+    next = null;
+    deadline = null;
+  };
+  /** Schedule the next attempt, if one fits in the window; otherwise the deadline will give up. */
+  const scheduleAttempt = (): void => {
+    if (next !== null) return;
+    const wait = delayBefore(attempts + 1);
+    const elapsed = performance.now() - windowStarted;
+    if (elapsed + wait > RECONNECT.windowMs) {
+      if (import.meta.env.DEV) log.conn(() => `reconnect: no attempt fits in the ${String(RECONNECT.windowMs)} ms window any more (${String(Math.round(elapsed))} ms gone) — waiting for it to end`);
+      return;
+    }
+    if (import.meta.env.DEV) log.conn(() => `reconnect: attempt ${String(attempts + 1)} in ${String(wait)} ms (${String(Math.round(elapsed))} ms since the close)`);
+    next = setTimeout(() => {
+      next = null;
+      if (machine.state !== 'RECONNECTING') return;
+      attempts += 1;
+      socket.connect();
+      openSession('automatic');
+    }, wait);
+  };
+
+  const openSession = (kind: SessionKind): void => {
+    wiring.openSession(kind).then(
       (opened) => {
         // READY FIRST, then the page. The page's work on a RECONNECT remounts
         // the screen, and a remounted game screen must find the connection
         // READY — its enablement and its "entering a slot" input both read it.
-        machine.send('SESSION_OPENED');
-        wiring.sessionOpened(opened, reconnect);
+        // STEP 62: an AUTOMATIC session that arrives after the window gave up
+        // (LOST) is not handed to the page: the overlay is up and owns the next
+        // move. Its socket stays open, so the player's RECONNECT reuses it.
+        if (machine.send('SESSION_OPENED') !== 'accepted' && kind === 'automatic') return;
+        wiring.sessionOpened(opened, kind);
       },
       (error: unknown) => {
         // A session that could not be opened is a connection that could not be
@@ -119,10 +169,13 @@ export function createConnection(wiring: ConnectionWiring): ConnectionGate {
     );
   };
 
-  // THE ONLY WAY THE SOCKET CHANGES THE MACHINE: its close code.
+  // THE ONLY WAY THE SOCKET CHANGES THE MACHINE: its close code. STEP 62: a
+  // 4003 or a 1006 while READY is DROPPED (the automatic reconnect); anywhere
+  // else, and any other code, exactly as before.
   socket.onClose((code, reason) => {
-    if (import.meta.env.DEV) log.conn(() => `socket closed · code ${String(code)}${reason === '' ? '' : ` (${reason})`} → ${code === CLOSE_IDLE_EXPIRED ? 'EXPIRED' : 'CLOSED'}`);
-    machine.send(code === CLOSE_IDLE_EXPIRED ? 'EXPIRED' : 'CLOSED');
+    const event = code === CLOSE_IDLE_EXPIRED ? 'EXPIRED' : machine.state === 'READY' && reconnectsAutomatically(code) ? 'DROPPED' : 'CLOSED';
+    if (import.meta.env.DEV) log.conn(() => `socket closed · code ${String(code)}${reason === '' ? '' : ` (${reason})`} → ${event}`);
+    machine.send(event);
   });
 
   // §10.2: ENTERING A STATE STARTS THE WORK.
@@ -132,9 +185,25 @@ export function createConnection(wiring: ConnectionWiring): ConnectionGate {
       return;
     }
     if (to === 'READY') retriesUsed = 0;
+    // STEP 62: leaving RECONNECTING either way ends the window's timers.
+    if (to !== 'RECONNECTING') stopTrying();
+    if (to === 'RECONNECTING') {
+      if (from === 'READY') {
+        // The window opens: the first attempt is scheduled, and the end is set.
+        attempts = 0;
+        windowStarted = performance.now();
+        deadline = setTimeout(() => {
+          deadline = null;
+          if (import.meta.env.DEV) log.conn(() => `reconnect: ${String(RECONNECT.windowMs)} ms and ${String(attempts)} attempt(s) without a session — GIVING UP (the overlay asks the player)`);
+          machine.send('GAVE_UP');
+        }, RECONNECT.windowMs);
+      }
+      scheduleAttempt(); // on entry, and after each failed attempt (CLOSED)
+      return;
+    }
     if (to === 'CONNECTING' && from !== 'CONNECTING') {
       socket.connect();
-      openSession();
+      openSession('manual');
       return;
     }
     if (to === 'LOST' && retriesUsed < SILENT_RETRIES) {
@@ -145,7 +214,7 @@ export function createConnection(wiring: ConnectionWiring): ConnectionGate {
   });
 
   // The page load's session: the machine starts in CONNECTING, so this is that state's work.
-  openSession();
+  openSession('first');
 
   return {
     get state(): ConnState {

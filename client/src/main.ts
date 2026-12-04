@@ -261,9 +261,9 @@ const connection: ConnectionGate =
     ? alwaysReady()
     : createConnection({
         socket,
-        openSession: (reconnect) => (reconnect ? (currentSession = reopenSession(lobbySource)) : currentSession),
-        sessionOpened: (opened, reconnect) => {
-          if (!reconnect) return; // the page load's is written at the bottom of this file, as always
+        openSession: (kind) => (kind === 'first' ? currentSession : (currentSession = reopenSession(lobbySource))),
+        sessionOpened: (opened, kind) => {
+          if (kind === 'first') return; // the page load's is written at the bottom of this file, as always
           // STEP 29: the PLAYER's balance — the same wallet as before the drop,
           // plus whatever settled during it. One number, the server's; step
           // 26's "LAST SEEN x · NOW y" pair described a reset that is gone.
@@ -276,6 +276,14 @@ const connection: ConnectionGate =
           // STEP 53: and their avatar, the server's (null: the default picture).
           model.avatar = opened.avatar;
           window.topBar.sessionId = opened.sessionId;
+          // STEP 62 (debt 122): an AUTOMATIC reconnect (after a 4003 or 1006) says
+          // nothing and remounts nothing — no notice, no tap — and the screen
+          // carries on where it was, with the server's balance written above. A
+          // round that was in flight is the screen's own recovery's (step 27).
+          if (kind === 'automatic') {
+            if (import.meta.env.DEV) log.conn(() => `RECONNECTED by itself · session ${opened.sessionId.slice(0, 8)} · balance ${String(opened.balance)} (the server's) · the screen is kept as it was`);
+            return;
+          }
           overlay?.showNewSession(opened.balance);
           if (router.screen()?.holdsUnresolvedRound?.() === true) {
             if (import.meta.env.DEV) log.conn(() => 'RECONNECT: the screen holds an unresolved round — KEPT, not remounted; its recovery asks on this connection');

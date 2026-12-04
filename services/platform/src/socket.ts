@@ -31,7 +31,7 @@
 import type { IncomingMessage, Server } from 'node:http';
 
 import type { SocketControl, SocketError, SocketReply, SocketRequestType } from '@rfs/contracts';
-import { CLOSE_ACCOUNT_DELETED, CLOSE_IDLE_EXPIRED, SOCKET_PATH } from '@rfs/contracts';
+import { CLOSE_ACCOUNT_DELETED, CLOSE_IDLE_EXPIRED, CLOSE_SERVER_RESTART, SOCKET_PATH } from '@rfs/contracts';
 import { createLogger, rid } from '@rfs/server-log';
 import { WebSocketServer } from 'ws';
 import type { RawData, WebSocket } from 'ws';
@@ -75,6 +75,49 @@ const TYPES: readonly SocketRequestType[] = ['session.open', 'games', 'slot.conf
  */
 const bySession = new Map<string, Connection>();
 
+/**
+ * STEP 62 (debt 122): EVERY live connection in this process, session or not —
+ * what a graceful shutdown has to close. `bySession` holds only those with a
+ * session bound, and a page that opened its socket but not yet its session
+ * must be told "server restarting" too.
+ */
+const connections = new Set<Connection>();
+
+/** STEP 62: set once a shutdown has begun. A new upgrade is then refused (503). */
+let restarting = false;
+
+/**
+ * STEP 62: after `close(4003)` the browser answers with its own close frame; a
+ * page that never does (a frozen tab, a dead pipe) is terminated after this
+ * long, so one silent client cannot hold the shutdown to its hard limit.
+ */
+const CLOSE_HANDSHAKE_MS = 2_000;
+
+/**
+ * STEP 62 (debt 122) — THE SOCKET HALF OF A GRACEFUL SHUTDOWN. Called by
+ * `index.ts` on SIGTERM / SIGINT, after the HTTP server stopped listening.
+ *
+ * 1. No new connection: `restarting` makes `verifyClient` refuse (503).
+ * 2. Every connection closes with `CLOSE_SERVER_RESTART` ("server restarting")
+ *    — at once if it is working on nothing, otherwise THE MOMENT ITS LAST
+ *    IN-FLIGHT FRAME IS ANSWERED. So a spin that was being settled gets its
+ *    reply on the open socket, and the client never needs a recovery for it.
+ * 3. Resolves when every connection has closed AND its session is released
+ *    (`Connection.finished`) — nothing money-related is left half-done, and the
+ *    caller may close storage.
+ *
+ * The caller's hard limit (`SHUTDOWN_LIMIT_MS`) bounds all of it.
+ */
+export async function closeSocketsForRestart(): Promise<{ readonly connections: number; readonly working: number }> {
+  restarting = true;
+  const all = [...connections];
+  const working = all.reduce((n, c) => n + c.working, 0);
+  log.socket(() => `RESTART · closing ${String(all.length)} connection(s) with ${String(CLOSE_SERVER_RESTART)} · ${String(working)} frame(s) in flight, answered first`);
+  for (const conn of all) conn.restart();
+  await Promise.all(all.map((conn) => conn.finished));
+  return { connections: all.length, working };
+}
+
 /** Page-load-independent counters, for the boot banner's neighbours and for test C ("count opens server-side"). */
 let opened = 0;
 let live = 0;
@@ -105,6 +148,12 @@ export function attachSocket(server: Server, storage: Storage): void {
     // The CALLBACK form, because the one-argument form refuses with 401 —
     // measured — and this is not "who are you", it is "not from that page": 403.
     verifyClient: (info: { origin: string; req: IncomingMessage }, done: (ok: boolean, code?: number, message?: string) => void) => {
+      // STEP 62: a process that is shutting down takes no new connection.
+      if (restarting) {
+        log.socket(() => 'REFUSED · this process is shutting down → 503, no connection');
+        done(false, 503, 'server restarting');
+        return;
+      }
       const origin = info.req.headers.origin;
       if (origin === undefined || ALLOWED_ORIGINS.includes(origin)) {
         done(true);
@@ -119,6 +168,7 @@ export function attachSocket(server: Server, storage: Storage): void {
     opened += 1;
     live += 1;
     const conn = new Connection(ws, opened, storage);
+    connections.add(conn); // step 62
     log.socket(() => `OPEN #${String(conn.n)} · origin ${request.headers.origin ?? '(none — not a browser)'} · ${String(live)} live · ${String(opened)} opened since start · ${armed()}`);
 
     ws.on('message', (data: RawData, isBinary: boolean) => {
@@ -134,6 +184,7 @@ export function attachSocket(server: Server, storage: Storage): void {
       );
       // AFTER the line, so it names the session; `closed()` stops both timers
       // and releases the session (now, or when in-flight work drains).
+      connections.delete(conn); // step 62
       conn.closed();
     });
     // `ws` emits `error` and then `close`; the close line says what happened.
@@ -183,10 +234,23 @@ class Connection {
   /** Set by `closed()`. A session still being worked on is released when the work drains. */
   #closed = false;
 
+  /** STEP 62: a shutdown asked this connection to close once its in-flight work is answered. */
+  #restarting = false;
+  /**
+   * STEP 62: settles when this connection is closed AND its session released
+   * (or it never had one) — what a graceful shutdown waits for before it
+   * closes storage.
+   */
+  readonly finished: Promise<void>;
+  #finish: () => void = () => {};
+
   constructor(ws: WebSocket, n: number, storage: Storage) {
     this.#ws = ws;
     this.n = n;
     this.#storage = storage;
+    this.finished = new Promise<void>((resolve) => {
+      this.#finish = resolve;
+    });
     this.#heartbeat = setInterval(() => {
       this.#beat();
     }, PING_INTERVAL_MS);
@@ -270,13 +334,48 @@ class Connection {
    * goes.
    */
   #releaseIfDrained(): void {
-    if (!this.#closed || this.working > 0 || this.session === null) return;
+    if (!this.#closed || this.working > 0) return;
+    if (this.session === null) {
+      this.#finish(); // step 62: nothing to release
+      return;
+    }
     const id = this.session;
     this.session = null;
     if (bySession.get(id) === this) bySession.delete(id);
-    void this.#storage.sessions.release(id).then(() => {
-      log.socket(() => `RELEASED #${String(this.n)} · session ${id.slice(0, 8)} ended · no money touched (step 29: the wallet is the player's, not the session's)`);
-    });
+    this.#storage.sessions.release(id).then(
+      () => {
+        log.socket(() => `RELEASED #${String(this.n)} · session ${id.slice(0, 8)} ended · no money touched (step 29: the wallet is the player's, not the session's)`);
+        this.#finish();
+      },
+      (error: unknown) => {
+        // STEP 62: said, and still finished — a shutdown must not wait for ever on one.
+        log.error(`[platform] socket #${String(this.n)}: session ${id.slice(0, 8)} could not be released:`, describeError(error));
+        this.#finish();
+      },
+    );
+  }
+
+  /**
+   * STEP 62 (debt 122): the process is shutting down. Close with
+   * `CLOSE_SERVER_RESTART` now if nothing is in flight; otherwise `handle` does
+   * it the moment the last in-flight frame is answered.
+   */
+  restart(): void {
+    if (this.#restarting) return;
+    this.#restarting = true;
+    this.#closeIfRestartingAndIdle();
+  }
+
+  #closeIfRestartingAndIdle(): void {
+    if (!this.#restarting || this.working > 0 || this.#closed || this.#ws.readyState !== this.#ws.OPEN) return;
+    log.socket(() => `RESTART #${String(this.n)} · closing with ${String(CLOSE_SERVER_RESTART)} (server restarting) · session ${this.session === null ? 'none' : this.session.slice(0, 8)} · ${String(this.frames)} frame(s) answered`);
+    this.#ws.close(CLOSE_SERVER_RESTART, 'server restarting');
+    setTimeout(() => {
+      if (!this.#closed) {
+        log.socket(() => `RESTART #${String(this.n)} · no close frame back in ${String(CLOSE_HANDSHAKE_MS)} ms · terminating`);
+        this.#ws.terminate();
+      }
+    }, CLOSE_HANDSHAKE_MS).unref();
   }
 
   /**
@@ -367,6 +466,8 @@ class Connection {
     this.#ws.send(JSON.stringify(reply));
     this.frames += 1;
     log.http(() => line(''));
+    // STEP 62: a shutdown waiting on this frame closes the connection now, after the reply.
+    this.#closeIfRestartingAndIdle();
   }
 
   async #answer(type: string, payload: Record<string, unknown>): Promise<Answer> {

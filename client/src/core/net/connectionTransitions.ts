@@ -23,6 +23,19 @@
 //   EXPIRED     the server closed it with CLOSE_IDLE_EXPIRED: five minutes with
 //               no player input. The same overlay, different words — *session
 //               expired*, not *connection lost* (§7.2).
+//   RECONNECTING STEP 62 (debt 122): the socket closed with CLOSE_SERVER_RESTART
+//               (4003) or abnormally (1006) while READY — a redeploy, a killed
+//               process — and the page is reconnecting BY ITSELF, with backoff,
+//               for about 30 s (`reconnect.ts`). No overlay: the win box says
+//               RECONNECTING and every gesture is refused, as in any state but
+//               READY. Each failed attempt is a `CLOSED` self-transition (its work
+//               schedules the next); a session bound is `SESSION_OPENED` → READY;
+//               the window running out is `GAVE_UP` → LOST, step 26's overlay.
+//
+// **`DROPPED` IS ONLY IN `READY`.** A close while CONNECTING — the page load's
+// first connection, or one the player asked for with RECONNECT — is still
+// `CLOSED` → LOST, unchanged: the automatic path is for a connection that was
+// working and was taken away by the platform.
 //
 // **`INPUT` IS A SELF-TRANSITION, LEGAL ONLY IN `READY`** — the same device as
 // the spin table's `STOP_PRESSED`. Every player gesture is sent here before it
@@ -40,7 +53,11 @@ export const connectionTransitions = {
   CONNECTING: { SESSION_OPENED: 'READY', CLOSED: 'LOST' },
   READY:      { INPUT: 'READY',             // legal here, but changes no state
                 CLOSED: 'LOST',
-                EXPIRED: 'EXPIRED' },
+                EXPIRED: 'EXPIRED',
+                DROPPED: 'RECONNECTING' },    // step 62: 4003 or 1006
+  RECONNECTING: { SESSION_OPENED: 'READY',
+                  CLOSED: 'RECONNECTING',     // an attempt failed: its work schedules the next
+                  GAVE_UP: 'LOST' },          // the ~30 s window ran out
   LOST:       { RECONNECT: 'CONNECTING', RETRY: 'CONNECTING' },
   EXPIRED:    { RECONNECT: 'CONNECTING' },
 } as const;

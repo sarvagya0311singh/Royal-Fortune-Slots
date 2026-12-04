@@ -546,4 +546,11 @@ export interface Storage {
   readonly wallets: WalletRepository;
   /** Added at step 14. Step 04 named it here before it existed. */
   readonly rounds: RoundRepository;
+  /**
+   * STEP 62 (debt 122): the last thing a graceful shutdown does, after every
+   * socket is closed and every session released. Postgres stops its lease
+   * renewal and ends its pool; the in-memory Maps have nothing to close. Nothing
+   * may be asked of this storage afterwards.
+   */
+  close(): Promise<void>;
 }

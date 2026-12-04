@@ -533,6 +533,15 @@ const NOTICE_CHECKING = 'CHECKING YOUR SPIN';
 const NOTICE_NOT_TAKEN = 'YOUR BET WAS NOT TAKEN';
 
 /**
+ * STEP 62 (debt 122): the win box while the page reconnects by itself after a
+ * redeploy (4003) or an abnormal close (1006). The brief's text is
+ * "RECONNECTING…", but the win box is a Poppins BITMAP font whose sheets have no
+ * "…" (U+2026; `poppins-bold-64.fnt`), so three full stops stand in. Adding the
+ * glyph means a `fonts.py` run, which rebuilds every Poppins sheet.
+ */
+const RECONNECTING_NOTE = 'RECONNECTING...';
+
+/**
  * What every control on the bar may do right now. §10.3's two columns, plus —
  * since step 22 — the bet column split into its two buttons at the ladder's two
  * ends. ONE shape, returned by ONE function (`enablementFor` in `#boot`).
@@ -1585,6 +1594,11 @@ export class GameScreen implements Screen {
       // for cancelling on `REQUEST_FAILED`, arriving one spin earlier.
       this.#unsubscribeConnection = this.#connection.onChange((to) => {
         if (to !== 'READY') autoplay?.stop();
+        // STEP 62 (debt 122): while the page reconnects by itself, the win box
+        // says so (live text, no cover, no popup) and SPIN is dark (the
+        // enablement below: not READY). Any other state takes the note down —
+        // READY shows the round's text again; LOST has the overlay over it.
+        scene.setConnectionNote(to === 'RECONNECTING' ? RECONNECTING_NOTE : null);
         // STEP 27: the round's session is gone (step 26 releases it on any close).
         if (to !== 'READY' && this.#round !== null && !this.#round.dropped) {
           this.#round.dropped = true;
