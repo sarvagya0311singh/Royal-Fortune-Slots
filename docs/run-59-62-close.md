@@ -17,7 +17,7 @@ The first two sessions, both on the Mac:
 | **59** a hold in PRESENTING turns autoplay on | **DONE** (the owner's ruling, option a) | `f067317` | `docs/steps/59-autoplay-fix.md` |
 | **60** debt 136, `pnpm chars` on binaries | **DONE** (the owner's ruling: text types always read) | `6044134` | `docs/steps/60-chars-binaries.md` |
 | **61** debt 137, one button rule | **DONE** | `ee26504` | `docs/steps/61-one-button-rule.md` |
-| **62** debt 122, reconnect after a redeploy | **DONE** (Windows PC, 2026-12-04) | the commit "Step 62: reconnect after a redeploy" | `docs/steps/62-reconnect-after-redeploy.md` |
+| **62** debt 122, reconnect after a redeploy | **DONE** (Windows PC, 2026-12-04) | `6294e19` | `docs/steps/62-reconnect-after-redeploy.md` |
 | records | the first close `39e6199`, the handover `0eb3b4e`, this update | | |
 
 **Start state, checked both times.** First session: `dev` = `origin/dev` = `dc4ae3d`. Second
@@ -201,3 +201,61 @@ pnpm dev
 **Left on this machine:** three local start entries (`r59-*`) in the git-ignored
 `.claude/launch.json`; scratch logs in the session's temp folder. No server is running (:4000,
 :4100 and :5173 free). The proof files of step 60 were removed.
+
+
+## STEP 63 (ADDED BY THE OWNER) — DEBT 139: NO STALE ART
+
+Added to this run by the owner on 2026-12-04 (run 62–63), built after step 62 in the same session on
+the Windows PC. **The owner's ruling: every response the client's nginx serves carries
+`Cache-Control: no-cache`** (a copy may be kept, but must be revalidated; unchanged files answer 304).
+Content-hashed file names are a later option, not this step. Record:
+`docs/steps/63-no-stale-art.md`; commit "Step 63: no stale art (debt 139)".
+
+- **The change:** one line in `client/nginx.conf`, at server level, `always`; every location
+  inherits it because none has an `add_header` of its own (the trap written beside it).
+- **Measured** on the image built as Railway builds it (`RFS_SERVICE=client`, no `--target`): `/`,
+  `/synth-run`, `/assets/manifest.json`, `shell.png`, `kit3.png`, `kit3@2x.json`, a Vite bundle,
+  the game's manifest, the `symbols-thumb` sheet and a `.fnt` all carry `no-cache` and answer 304 to
+  `If-None-Match`; `/games/does-not-exist/…` still 404 (with `no-cache`). **Able to fail:** the image
+  built from `main` the same way shows no `Cache-Control` on any of them; and a location given its own
+  `add_header` loses it (the trap, proved).
+- **The dev server is not affected** (Vite never reads `nginx.conf`).
+- **Checks:** build, lint, test (7, 58, 11, 16, 8), math:validate pass; golden same; `nginx -t` ok; no
+  `w/mixed`; no secret.
+- **Debt 139: fixed on `dev`, CLOSED ONLY BY THE LIVE PROOF** — the live headers after release.
+- **Decided without the owner:** D63-1 one `add_header` at server level (not one per location);
+  D63-2 the measured image built with the live `VITE_PLATFORM_URL`.
+
+## THE NEXT RELEASE — runs 59–63 and 64–66 together (added 2026-12-04; the same text in both closes)
+
+**The next release ships runs 59–63 and 64–66 together, in this order:**
+
+1. **The Lambda FIRST** — `docs/steps/64-wilds-in-definition.md` §6, the PowerShell there, in a
+   window **WITHOUT** the invoker file loaded. Its last command must show `Status: Successful`.
+2. **Check the live game still plays:** open https://client-production-d98bf824.up.railway.app/,
+   enter Synth Run, spin.
+3. **Then push `dev` and move `main`** — Railway redeploys the platform and the client:
+
+```powershell
+git push origin dev
+```
+```powershell
+git checkout main
+```
+```powershell
+git merge --ff-only dev
+```
+```powershell
+git push origin main
+```
+
+4. **The live proofs:**
+   - **Debt 122** (step 62): first set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` = `15` on the platform
+     service (`docs/steps/40-railway.md`); open the live game; **redeploy the platform from the
+     Railway dashboard**; watch the win box say **RECONNECTING...** and play on **without a tap**,
+     with the same balance.
+   - **Debt 139** (step 63): the live headers —
+     `curl.exe -s -D - -o NUL https://client-production-d98bf824.up.railway.app/assets/manifest.json`
+     and the same for `/assets/v1/shell.png` — each shows `Cache-Control: no-cache`.
+
+**Never open `C:\Users\psarv\.rfs\aws-invoker.ps1`; never print a secret.**

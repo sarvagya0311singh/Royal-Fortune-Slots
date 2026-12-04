@@ -111,6 +111,10 @@ Five packages pass: 7, 58, 10, 13, 8. Then start three windows: `pnpm slot`, `pn
 
 ## 5 · THE RELEASE ORDER — exactly this
 
+> **Superseded on 2026-12-04 by "THE NEXT RELEASE" at the end of this file**: runs 59–63 and 64–66 ship
+> together. The order below is unchanged (the Lambda first), but step 62 removes the "one tap" and adds
+> two live proofs. Kept as written.
+
 **(1) The Lambda FIRST**, with the PowerShell in `docs/steps/64-wilds-in-definition.md` §6, **in a
 window WITHOUT the invoker file loaded** (the `aws` CLI as `rfs-admin`). Its last command must show
 `Status: Successful`.
@@ -149,3 +153,37 @@ before (neither used for writing here: storage was in memory); the LF clone and 
 the session's scratch folder (outside the repository). The `main` worktree used for step 66's
 no-`wilds` proof was removed. No server of this run is running; the owner's own servers on :4000 and
 :5173 were left alone.
+
+## THE NEXT RELEASE — runs 59–63 and 64–66 together (added 2026-12-04; the same text in both closes)
+
+**The next release ships runs 59–63 and 64–66 together, in this order:**
+
+1. **The Lambda FIRST** — `docs/steps/64-wilds-in-definition.md` §6, the PowerShell there, in a
+   window **WITHOUT** the invoker file loaded. Its last command must show `Status: Successful`.
+2. **Check the live game still plays:** open https://client-production-d98bf824.up.railway.app/,
+   enter Synth Run, spin.
+3. **Then push `dev` and move `main`** — Railway redeploys the platform and the client:
+
+```powershell
+git push origin dev
+```
+```powershell
+git checkout main
+```
+```powershell
+git merge --ff-only dev
+```
+```powershell
+git push origin main
+```
+
+4. **The live proofs:**
+   - **Debt 122** (step 62): first set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` = `15` on the platform
+     service (`docs/steps/40-railway.md`); open the live game; **redeploy the platform from the
+     Railway dashboard**; watch the win box say **RECONNECTING...** and play on **without a tap**,
+     with the same balance.
+   - **Debt 139** (step 63): the live headers —
+     `curl.exe -s -D - -o NUL https://client-production-d98bf824.up.railway.app/assets/manifest.json`
+     and the same for `/assets/v1/shell.png` — each shows `Cache-Control: no-cache`.
+
+**Never open `C:\Users\psarv\.rfs\aws-invoker.ps1`; never print a secret.**
