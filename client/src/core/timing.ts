@@ -228,6 +228,15 @@ export const timing = {
   // the overshoot only how far the bounce goes, the threshold only when the
   // texture swaps. That is why they were safe to choose.
   // -------------------------------------------------------------------------
+  /**
+   * STEP 67 (the owner's L7): a picture that fails to download or decode is
+   * tried TWICE MORE, after these waits, before its cover says COULD NOT LOAD.
+   * Wall-clock and about the network, like `recoveryBackoff`. Short: the player
+   * is looking at a cover, and two quick retries cover a dropped packet, not an
+   * outage (an outage is the tap's).
+   */
+  preloadRetryMs: [300, 900],
+
   reel: {
     /**
      * Full speed, in symbol ROWS per second. 20 rows/s over a 186px pitch is

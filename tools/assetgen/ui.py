@@ -293,6 +293,10 @@ KIT_SIZES = {
     # toggle is): `.on` is not a state suffix, so kit_base leaves it alone.
     'ui.payline.cell':           ( 18,  12, ('',),          'kit3'),
     'ui.payline.cell.on':        ( 18,  12, ('',),          'kit3'),
+    # STEP 67 — the covers' progress bar: its track and its fill, one size, so the
+    # fill sits exactly in the track. Kit 3's atlas, as the owner ruled.
+    'ui.loading.track':          (600,  16, ('',),          'kit3'),
+    'ui.loading.fill':           (600,  16, ('',),          'kit3'),
 }
 
 def kit_base(id):
@@ -590,3 +594,9 @@ def build_kit3(put):
     over(lit, Image.composite(Image.new("RGBA", lit.size, P['cyan'] + (255,)),
                               Image.new("RGBA", lit.size, (0, 0, 0, 0)), rr_mask(lit.size, M(3))))
     put('ui.payline.cell.on', lit)
+    # STEP 67: the loading bar — an inset pill, and the same pill filled cyan.
+    put('ui.loading.track', inset_box((M(600), M(16)), M(8), ring_w=M(1)))
+    fill = Image.new("RGBA", (M(600), M(16)), (0, 0, 0, 0))
+    over(fill, Image.composite(Image.new("RGBA", fill.size, P['cyan'] + (255,)),
+                               Image.new("RGBA", fill.size, (0, 0, 0, 0)), rr_mask(fill.size, M(8))))
+    put('ui.loading.fill', fill)

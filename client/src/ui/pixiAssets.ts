@@ -1,5 +1,9 @@
 // client/src/ui/pixiAssets.ts — shared UI, the PIXI side of the asset manifest.
 //
+// STEP 67: a sheet the loader (`core/preload.ts`) has already downloaded and
+// decoded becomes a texture WITHOUT a second download (`sheetSource`), and
+// `uploadToGpu` puts a scene's textures on the GPU before it is shown (L1).
+//
 // Today: turns a manifest id into a positioned `Sprite`, a `SpriteFrame` into a
 // `Texture` at logical size, and a type weight into a loaded bitmap font's usable
 // name. Later:
@@ -27,8 +31,17 @@
 // rule that can protect that — step 03 measured it twice — so the guard is the
 // measurement in every step doc since: `/` fetches two JS files and no renderer
 // chunk.
-import { Assets as PixiAssets, Rectangle, Sprite, Texture } from 'pixi.js';
+import { Assets as PixiAssets, Cache, ImageSource, Rectangle, Sprite, Texture } from 'pixi.js';
+import type { Container, Renderer, TextureSource } from 'pixi.js';
+// STEP 67: Pixi v8's PREPARE SYSTEM — `renderer.prepare.upload(...)`, which puts
+// textures (and text and graphics) on the GPU BEFORE anything draws them. It is
+// an extension Pixi does not install by default; this import installs it (Pixi
+// v8's own way, from its documentation of `PrepareSystem`: "import
+// 'pixi.js/prepare'", then `app.renderer.prepare.upload(...)`). Here, behind the
+// game's dynamic import, so the lobby's bundle does not grow.
+import 'pixi.js/prepare';
 import type { Assets, SpriteFrame } from '../core/assets';
+import { preloader } from '../core/preload';
 
 /**
  * One manifest id → one positioned sprite, at its own size, on any pack.
@@ -107,12 +120,7 @@ export async function pixiSprite(
  *   BOUNDS would keep the old width while the picture changed.
  */
 export async function frameTexture(frame: SpriteFrame, dynamic = false): Promise<Texture> {
-  const source = (
-    await PixiAssets.load<Texture>({
-      src: frame.imageUrl,
-      data: { resolution: frame.scale },
-    })
-  ).source;
+  const source = await sheetSource(frame.imageUrl, frame.scale);
 
   // Divided by `scale` because `core/assets.ts` reports a frame's ORIGIN in
   // sheet pixels (the two lanes are packed independently, so `bar.winBox` is at
@@ -123,6 +131,59 @@ export async function frameTexture(frame: SpriteFrame, dynamic = false): Promise
     frame: new Rectangle(frame.x / frame.scale, frame.y / frame.scale, frame.width, frame.height),
     dynamic,
   });
+}
+
+/**
+ * STEP 67 — ONE `TextureSource` PER SHEET, MADE FROM THE PICTURE THE LOADER
+ * ALREADY DECODED (`core/preload.ts`), so entering the game downloads and decodes
+ * nothing the cover did not (L1, L8).
+ *
+ * It is put in Pixi's own `Cache` under the sheet's URL, exactly where
+ * `PixiAssets.load` puts what it loads, so `PixiAssets.get(url)` — which the
+ * scene's over-destroy check and the reels' read-back use — answers with the same
+ * source the sprites draw. `alphaMode: 'premultiply-alpha-on-upload'` and the
+ * lane's `resolution` are what Pixi's own texture loader sets (`loadTextures`),
+ * so a sheet looks the same whichever way it arrived.
+ *
+ * A sheet the loader does not hold falls back to `PixiAssets.load`, exactly as
+ * before step 67 — which is every sheet until step 69 puts the game behind its
+ * cover and loads its list first.
+ */
+async function sheetSource(url: string, scale: number): Promise<TextureSource> {
+  if (Cache.has(url)) return Cache.get<Texture>(url).source;
+  const decoded = preloader.get(url);
+  if (decoded !== undefined) {
+    const source = new ImageSource({
+      resource: decoded.image as HTMLImageElement,
+      alphaMode: 'premultiply-alpha-on-upload',
+      resolution: scale,
+      label: url,
+    });
+    Cache.set(url, new Texture({ source }));
+    made.add(source);
+    return source;
+  }
+  return (await PixiAssets.load<Texture>({ src: url, data: { resolution: scale } })).source;
+}
+
+/** Every sheet source `sheetSource` made from a preloaded picture, for `uploadToGpu`. */
+const made = new Set<TextureSource>();
+
+/**
+ * STEP 67 — PUT A SCENE ON THE GPU BEFORE IT IS SHOWN (L1: "for Pixi, its
+ * textures are uploaded to the GPU"). Uploads everything in `root` (its sprites'
+ * sheets, its bitmap text, its graphics) AND every sheet made from a preloaded
+ * picture, including those no sprite shows yet (the blurred symbols, SPIN's other
+ * faces), so the first spin uploads nothing either.
+ *
+ * Pixi v8's `renderer.prepare.upload` (installed by the import at the top) does
+ * the work: it queues the items and uploads a few per frame on the ticker,
+ * resolving when the last is on the GPU. A new renderer — every entry to a game
+ * makes one — has nothing on the GPU, so this runs on every entry; the pictures
+ * themselves are the visit's (L8) and are not downloaded or decoded again.
+ */
+export async function uploadToGpu(renderer: Renderer, root: Container): Promise<void> {
+  await renderer.prepare.upload([root, ...made]);
 }
 
 /**

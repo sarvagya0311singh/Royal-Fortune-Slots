@@ -113,6 +113,13 @@ export interface Assets {
    * would turn a normal condition into exception handling.
    */
   hasFrame(id: string): boolean;
+  /**
+   * STEP 67: every id this pack can draw (its loose files and the frames of the
+   * atlases it opened), in manifest order. The loader's lists are built from it
+   * (`core/preload.ts`'s `idsWithPrefix`): a screen names the FAMILIES it draws
+   * (`topbar.`, `lobby.`), and a new id in a family is in its list with no edit.
+   */
+  ids(): readonly string[];
   /** Both lanes of a standalone asset, for CSS image-set(). Throws for an atlas id. */
   densityUrlsFor(id: string): DensityUrls;
   fontsFor(format: string): readonly FontEntry[];
@@ -461,6 +468,9 @@ async function loadPack(
     },
     hasFrame(id: string): boolean {
       return frames.has(id);
+    },
+    ids(): readonly string[] {
+      return [...frames.keys()];
     },
     densityUrlsFor(id: string): DensityUrls {
       const urls = lanes.get(id);

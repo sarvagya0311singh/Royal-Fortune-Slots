@@ -558,6 +558,26 @@ def payline_cells():
             glass(c, d, GLASS_TOP, GLASS_BOT, m, c.h - m, rim_a=0.22, rim_w=1.0 * S, body_a=0.85, sheen=False)
             put('ui.payline.cell', c.image())
 
+# ---- LOADING BAR: the covers' progress bar (STEP 67) -------------------------
+# The opening cover and every slot's cover show how much has been downloaded with
+# this bar at the bottom (the owner's L3). 600 x 16 @1x. The SAME recipe as the top
+# bar's level track and fill, scaled to this size: the track is the recessed well,
+# the fill the accent gradient (magenta -> violet -> cyan across the full 600) with
+# a light along its top. The code CLIPS the fill from the left, as it clips
+# topbar.levelFill, and never stretches it: at 40 % the player sees the first 240 px
+# of the same gradient. Added AFTER every existing piece and drawing nothing the
+# others draw, so the kit's other files are unchanged.
+def loading_bar():
+    c = C(600, 16); m = 1.0 * S
+    d = sd_rrect(c.X, c.Y, c.w / 2, c.h / 2, c.w / 2 - m, c.h / 2 - m, c.h / 2 - m)
+    glass(c, d, WELL_TOP, WELL_BOT, m, c.h - m, rim_a=0.30, body_a=0.95, well=True, sheen=False)
+    put('ui.loading.track', c.image())
+    c = C(600, 16); m = 2.5 * S
+    d = sd_rrect(c.X, c.Y, c.w / 2, c.h / 2, c.w / 2 - m, c.h / 2 - m, c.h / 2 - m)
+    c.over(accent(c.X / c.w), cov(d))
+    c.over((255, 255, 255), 0.45 * cov(d) * np.clip((c.h / 2 - c.Y) / (c.h * 0.3), 0, 1))
+    put('ui.loading.fill', c.image())
+
 def avatar_default(src):
     im = Image.open(src).convert('RGBA')
     put('topbar.avatar.default', im.resize((56 * S, 56 * S), Image.LANCZOS))
@@ -567,6 +587,7 @@ if __name__ == '__main__':
     os.makedirs(out, exist_ok=True)
     top_bar(); bottom_bar(); win_frame(); lobby(); popups(); avatar_default(src)
     payline_cells()   # step 65: the paytable's LINES diagram
+    loading_bar()     # step 67: the covers' progress bar
     os.makedirs(os.path.join(out, 'optional'), exist_ok=True)
     for id, im in sorted(OUT.items()):
         if id == 'lobby.bg': im.save(os.path.join(out, id + '.jpg'), quality=92, subsampling=0, optimize=True)

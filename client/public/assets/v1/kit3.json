@@ -360,9 +360,57 @@
     "y": 0.5
    }
   },
-  "ui.payline.cell": {
+  "ui.loading.track": {
    "frame": {
     "x": 328,
+    "y": 376,
+    "w": 600,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 600,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 600,
+    "h": 16
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.loading.fill": {
+   "frame": {
+    "x": 932,
+    "y": 376,
+    "w": 600,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 600,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 600,
+    "h": 16
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "ui.payline.cell": {
+   "frame": {
+    "x": 1536,
     "y": 376,
     "w": 18,
     "h": 12
@@ -386,7 +434,7 @@
   },
   "ui.payline.cell.on": {
    "frame": {
-    "x": 350,
+    "x": 1558,
     "y": 376,
     "w": 18,
     "h": 12

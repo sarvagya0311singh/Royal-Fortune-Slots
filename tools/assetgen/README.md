@@ -1,3 +1,9 @@
+> **2026-12-10 · Step 67 · The loading bar.** `chrome.py` gains `loading_bar()`: `ui.loading.track` and
+> `ui.loading.fill` (600 × 16), kit 3's level track and fill at this size, drawn after every other
+> piece; the other 70 files still come out pixel-identical to `replace/`. `ui.py`'s `KIT_SIZES` adds
+> both to `kit3` (with placeholders): 17 → 19 frames, sheet sizes unchanged, the two payline cells
+> moved (the packer sorts by height). `shell`, `kit`, `kit2` and `ui-panel` are byte-identical.
+>
 > **2026-12-04 · Step 65 · The paytable's art.** `pack.py` now ALSO derives `symbol.thumb.*` (120 × 120
 > @1x, all ten) from the symbols after the overrides, exactly where the blur is derived, into the
 > game's own `symbols-thumb` atlas (the reels' sheets are not repacked). `chrome.py` gains

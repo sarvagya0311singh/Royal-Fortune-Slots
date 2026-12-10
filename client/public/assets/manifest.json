@@ -2090,6 +2090,36 @@
       "atlas": "kit3",
       "frame": "ui.payline.cell.on",
       "note": "one cell of a payline diagram, where the line runs; same size and shape as ui.payline.cell"
+    },
+    {
+      "id": "ui.loading.track",
+      "w": 600,
+      "h": 16,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; added to chrome.py in kit 3's style by step 67, 2026-12-10",
+      "atlas": "kit3",
+      "frame": "ui.loading.track",
+      "note": "the covers' progress bar, its empty track; the fill sits exactly on it"
+    },
+    {
+      "id": "ui.loading.fill",
+      "w": 600,
+      "h": 16,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; added to chrome.py in kit 3's style by step 67, 2026-12-10",
+      "atlas": "kit3",
+      "frame": "ui.loading.fill",
+      "note": "the covers' progress bar, full; clipped from the left by the code to show the progress, never stretched"
     }
   ]
 }

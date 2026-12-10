@@ -209,6 +209,9 @@ KIT_NOTES.update({   # step 54: kit 3's new pieces
     # step 65: the LINES page's diagram
     'ui.payline.cell': "one cell of a payline diagram (5 x 3 per line), where the line does not run",
     'ui.payline.cell.on': "one cell of a payline diagram, where the line runs; same size and shape as ui.payline.cell",
+    # step 67: the covers' progress bar
+    'ui.loading.track': "the covers' progress bar, its empty track; the fill sits exactly on it",
+    'ui.loading.fill': "the covers' progress bar, full; clipped from the left by the code to show the progress, never stretched",
 })
 
 # STEP 65: the payline cells are kit 3's style, licence and tool, but they were NOT
@@ -217,8 +220,12 @@ KIT_NOTES.update({   # step 54: kit 3's new pieces
 CHROME_SRC_65 = ("drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image "
                  "model, no third-party content; added to chrome.py in kit 3's style by step 65, 2026-12-04")
 
+# STEP 67: the loading bar, the same way (kit 3's style, licence and tool; drawn by step 67).
+CHROME_SRC_67 = ("drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image "
+                 "model, no third-party content; added to chrome.py in kit 3's style by step 67, 2026-12-10")
 def source_of(base, where):
     if base in ('ui.payline.cell', 'ui.payline.cell.on'): return CHROME_LIC, CHROME_SRC_65   # step 65
+    if base in ('ui.loading.track', 'ui.loading.fill'): return CHROME_LIC, CHROME_SRC_67   # step 67
     if where == 'kit3' or base == 'ui.panel': return CHROME_LIC, CHROME_SRC   # step 54
     if base == 'ui.levelup.burst': return BURST_LIC, BURST_SRC
     if where == 'kit2' or base in KIT_FILES and base not in ('profile.header', 'profile.card.left', 'profile.card.right', 'modal.plate'):

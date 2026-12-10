@@ -227,6 +227,7 @@ are not repacked; `ui.panel` is loose, like the other plates. Same rules as kit 
 | `ui.row` | 480 × 56 | 960 × 112 | — | `kit3` | one settings row's plate |
 | `ui.toggle.off` / `ui.toggle.on` | 96 × 44 | 192 × 88 | — | `kit3` | the SOUND switch |
 | `ui.payline.cell` / `ui.payline.cell.on` | 18 × 12 | 36 × 24 | — (two ids, one shape) | `kit3` | the paytable's LINES diagram: one cell per reel and row; `.on` where the line runs. Added to `chrome.py` by step 65 (2026-12-04) |
+| `ui.loading.track` / `ui.loading.fill` | 600 × 16 | 1200 × 32 | — (two ids, one shape) | `kit3` | the covers' progress bar: the track, and the fill the code CLIPS from the left (never stretched), as it clips `topbar.levelFill`. Added to `chrome.py` by step 67 (2026-12-10) |
 
 The kit's optional dark-glass `modal.plate` was NOT taken: the owner kept kit 1's.
 

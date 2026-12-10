@@ -51,12 +51,20 @@ every value: live text, as the house rule says. (The old spin placeholders baked
 | ui.button.arrow.left / .right | 48 × 48 | '' .hover .pressed .disabled | paytable pager |
 | ui.payline.cell | 18 × 12 | — | paytable LINES: one cell of a line's 5 × 3 diagram, where the line does not run (dark glass, faint neutral rim) — **added by step 65** |
 | ui.payline.cell.on | 18 × 12 | — | the same cell where the line runs (the accent gradient, a slight glow faded out before the edge) — **added by step 65** |
+| ui.loading.track | 600 × 16 | — | the covers' progress bar: the recessed well (the level track's recipe at this size) — **added by step 67** |
+| ui.loading.fill | 600 × 16 | — | the bar, full: the accent gradient across all 600 px with a light along its top; the code clips it from the left, never stretches it (the level fill's recipe) — **added by step 67** |
 
 **Step 65 (2026-12-04)** added the two payline cells to `chrome.py` (`payline_cells()`, called after
 every other piece), in this kit's style and from its STYLE block. They were not in the kit supplied on
 2026-12-03, so their manifest source says so; the licence is the kit's. Re-running `chrome.py` after
 the addition reproduced the other 68 files pixel for pixel (worst delta 0); only the 2 new files were
 copied into `replace/`.
+
+**Step 67 (2026-12-10)** added the loading bar's two pieces (`loading_bar()`, called after
+`payline_cells()`), the same way: kit 3's style, the level track's and fill's own recipe at 600 × 16.
+The other 70 files re-ran pixel for pixel (worst delta 0); only the 2 new files were copied into
+`replace/`. In the `kit3` sheet the two payline cells moved (the packer sorts by height and the bar is
+taller); the sheet's size did not change and the client reads every position from the sheet's JSON.
 
 ## Optional
 
