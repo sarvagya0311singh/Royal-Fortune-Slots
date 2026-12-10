@@ -24,7 +24,7 @@ import type { Rect } from '../core/layout';
 import type { ReservedRegion } from '../core/layoutAudit';
 import { log } from '../core/log';
 import { createButton } from './Button';
-import { createCover } from './cover';
+import { createCover, hideCover, showWhenLoaded } from './cover';
 import { installPanelOutlines } from './debugOutline';
 import { applyBackground, applySprite } from './domAssets';
 import { createLine, LAYER, TEXT } from './Panel';
@@ -289,10 +289,12 @@ export function createPaytablePopup(mount: HTMLElement, assets: Assets): Paytabl
     open(next: PaytableContent): void {
       content = next;
       select('pays'); // PAYS page 1 on every open (R4)
-      root.style.display = 'block';
+      // STEP 68 (L1): shown when its pictures are decoded (`cover.ts`). The
+      // slot's cover (step 69) loads the thumbs and kit 3, so `i` does not wait.
+      showWhenLoaded(root);
     },
     close(): void {
-      root.style.display = 'none';
+      hideCover(root);
     },
     get shown(): boolean {
       return root.style.display !== 'none';

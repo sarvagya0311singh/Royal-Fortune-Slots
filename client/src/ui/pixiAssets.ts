@@ -33,13 +33,11 @@
 // chunk.
 import { Assets as PixiAssets, Cache, ImageSource, Rectangle, Sprite, Texture } from 'pixi.js';
 import type { Container, Renderer, TextureSource } from 'pixi.js';
-// STEP 67: Pixi v8's PREPARE SYSTEM — `renderer.prepare.upload(...)`, which puts
-// textures (and text and graphics) on the GPU BEFORE anything draws them. It is
-// an extension Pixi does not install by default; this import installs it (Pixi
-// v8's own way, from its documentation of `PrepareSystem`: "import
-// 'pixi.js/prepare'", then `app.renderer.prepare.upload(...)`). Here, behind the
-// game's dynamic import, so the lobby's bundle does not grow.
-import 'pixi.js/prepare';
+// STEP 67: `uploadToGpu` below uses Pixi v8's PREPARE SYSTEM, which Pixi does
+// not install by default. STEP 68 MOVED ITS INSTALLING IMPORT (`import
+// 'pixi.js/prepare'`) to `game/GameScene.ts`: written here, the bundler put the
+// prepare code in the chunk the LOBBY's entry loads (measured: 57,737 → 122,011
+// bytes, 11 → 15 preloaded files); in the game's own module it does not.
 import type { Assets, SpriteFrame } from '../core/assets';
 import { preloader } from '../core/preload';
 

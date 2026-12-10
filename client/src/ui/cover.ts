@@ -22,13 +22,30 @@
 // WHY ITS OWN FILE: the colour and the overlay root were half of `Panel.ts` and
 // half of `Modal.ts`; one rule needs one place, and the lint tool needs one file
 // it can name as the only one allowed.
+//
+// STEP 68 (the owner's L1 and L4): two more things every overlay shares, so they
+// are here. A LOADING cover (the opening cover, a slot's cover) is this cover
+// made OPAQUE (`COVER_OPAQUE`: the cover's colour with nothing showing through).
+// And A POPUP IS SHOWN ONLY WHEN ITS PICTURES ARE DECODED: `showWhenLoaded` reads
+// the files its elements are drawn from (`data-paint-url`, `ui/domAssets.ts`),
+// asks the loader for any it does not hold, AHEAD of the background loading, and
+// shows the popup when they are in — complete, never in pieces. `hideCover`
+// hides it and cancels a show still waiting.
 import { log } from '../core/log';
+import { preloader } from '../core/preload';
 
 /**
  * THE COVER. Near-black at 80 % (the owner's default, step 50; 0.70 and 0.88 were
  * shown to him side by side). Change it HERE and every overlay follows.
  */
 export const COVER = 'rgba(0, 0, 0, 0.80)';
+
+/**
+ * STEP 68: THE LOADING COVERS' COLOUR — the cover's own colour, OPAQUE (the
+ * owner's L-ruling: "the shared cover's colour, opaque"). Nothing shows through
+ * a screen that is still loading.
+ */
+export const COVER_OPAQUE = 'rgb(0, 0, 0)';
 
 /** What the cover's root is marked with, so the audit can tell it from anything else. */
 const MARK = 'shared';
@@ -38,7 +55,7 @@ const MARK = 'shared';
  * press underneath. The ONLY way an element gets `data-overlay` (the lint rule).
  * Pressing it does nothing: no listener here, and none is ever added to a root.
  */
-export function createCover(mount: HTMLElement, name: string, zIndex: number): HTMLDivElement {
+export function createCover(mount: HTMLElement, name: string, zIndex: number, options: { readonly opaque?: boolean } = {}): HTMLDivElement {
   const root = document.createElement('div');
   root.dataset.overlay = name;
   root.dataset.cover = MARK;
@@ -48,7 +65,7 @@ export function createCover(mount: HTMLElement, name: string, zIndex: number): H
     top: '0',
     width: '100%',
     height: '100%',
-    background: COVER,
+    background: options.opaque === true ? COVER_OPAQUE : COVER,
     zIndex: String(zIndex),
     display: 'none',
     // THE COVER BLOCKS: no press reaches anything underneath while it is up.
@@ -56,6 +73,45 @@ export function createCover(mount: HTMLElement, name: string, zIndex: number): H
   } satisfies Partial<CSSStyleDeclaration>);
   mount.append(root);
   return root;
+}
+
+/** Each root's latest show, so a show still waiting for pictures can be cancelled. */
+const shows = new WeakMap<HTMLElement, number>();
+let showCount = 0;
+
+/**
+ * STEP 68 (L1, L4): show an overlay's root once every picture under it is
+ * DECODED. At once if they all are (the usual case once the background loading
+ * has run); otherwise its files are asked for URGENTLY — ahead of the background
+ * loading's — and it is shown when they are in, unless it was hidden or shown
+ * again meanwhile. Nothing is shown while it waits. A file that cannot be loaded
+ * leaves the popup unshown and says so; the next show asks again (L7: only the
+ * failed file is downloaded again).
+ */
+export function showWhenLoaded(root: HTMLElement, display = 'block'): void {
+  const mine = ++showCount;
+  shows.set(root, mine);
+  const urls = [...new Set([...root.querySelectorAll<HTMLElement>('[data-paint-url]')].map((el) => el.dataset.paintUrl as string))];
+  const missing = urls.filter((url) => preloader.get(url) === undefined);
+  if (missing.length === 0) {
+    root.style.display = display;
+    return;
+  }
+  if (import.meta.env.DEV) log.scene(() => `[cover] '${root.dataset.overlay ?? '?'}' waits for ${String(missing.length)} picture file(s) before it shows: ${missing.join(', ')}`);
+  preloader.load(missing, { urgent: true }).done.then(
+    () => {
+      if (shows.get(root) === mine) root.style.display = display;
+    },
+    (error: unknown) => {
+      log.error(`[cover] '${root.dataset.overlay ?? '?'}' was not shown: its pictures could not be loaded.`, error);
+    },
+  );
+}
+
+/** STEP 68: hide an overlay's root, and cancel a `showWhenLoaded` still waiting. */
+export function hideCover(root: HTMLElement): void {
+  shows.set(root, ++showCount);
+  root.style.display = 'none';
 }
 
 /** The layer from which an element counts as a popup (the lowest in `LAYER` is 997). */
@@ -78,7 +134,7 @@ export function auditCovers(mount: HTMLElement): string[] {
     if (r.width * r.height < 0.9 * stage.width * stage.height) continue;
     const name = el.dataset.overlay ?? el.id ?? el.tagName;
     if (el.dataset.cover !== MARK) found.push(`'${name}' covers the stage at layer ${String(z)} WITHOUT the shared cover`);
-    else if (el.style.background !== '' && !sameColour(el.style.background, COVER)) found.push(`'${name}' has the cover's mark but its colour was changed to ${el.style.background}`);
+    else if (el.style.background !== '' && !sameColour(el.style.background, COVER) && !sameColour(el.style.background, COVER_OPAQUE)) found.push(`'${name}' has the cover's mark but its colour was changed to ${el.style.background}`);
   }
   return found;
 }

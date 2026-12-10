@@ -65,10 +65,13 @@
 // `pnpm -r build` both at exit 0 while the bundle goes from one chunk to five.
 // The measurement is the guard. Step 06's doc records both sides of it — which
 // chunk holds Pixi, and the network panel showing `/` not fetching it.
-import { loadShellAssets } from './core/assets';
+import { loadGameArt, loadShellAssets } from './core/assets';
+import { idsWithPrefix, listFor, preloader } from './core/preload';
+import { createLoadingCover } from './ui/LoadingCover';
+import type { LoadingCover } from './ui/LoadingCover';
 import { assertLayoutAnchors } from './core/layoutAudit';
 import { currentFit, installStageFit } from './core/stageFit';
-import { installFonts } from './ui/domAssets';
+import { installFonts, paintUrlsIn } from './ui/domAssets';
 import { openSession, reopenSession, sessionOpenCount, sessionReopenCount } from './core/session';
 import { forgetPlayerId, readPlayerId } from './core/playerId';
 import { LobbyScreen } from './lobby/LobbyScreen';
@@ -160,6 +163,28 @@ installStageFit(mount);
 // the stage at a popup layer without the shared dark cover is reported the
 // moment it appears (`ui/cover.ts`; the lint half is `pnpm covers`).
 if (import.meta.env.DEV) watchCovers(mount);
+
+// ---------------------------------------------------------------------------
+// STEP 68 — THE OPENING COVER (the owner's L1–L4, 2026-12-10).
+//
+// FIRST THE FONTS (above) AND THE BAR'S TWO PIECES: the cover is drawn from
+// them, so they are loaded and decoded before it is shown. They live in kit 3's
+// sheet (the owner's ruling), so this is that one sheet. A failure here is not
+// fatal: the same files are in the lobby's list below, so the cover's own retry
+// (L7) asks for them again.
+//
+// THEN THE COVER: opaque, ROYAL FORTUNE SLOTS in the display face (live), the
+// bar at the bottom. It is shown when the site opens ON THE LOBBY; a page opened
+// on a game's address gets that game's cover instead (step 69). Beneath it the
+// page is built as before — the top bar, the popups, the lobby — and every
+// picture an element names is painted only once decoded (`ui/domAssets.ts`), so
+// nothing beneath can be half-drawn when the cover lifts. `openTheLobby` at the
+// bottom of this file follows the lobby's load and lifts it.
+const COVER_ART = listFor(assets, ['ui.loading.track', 'ui.loading.fill']);
+await preloader.load(COVER_ART).done.catch(() => {});
+const openingCover: LoadingCover | null =
+  gameIdFromPath(window.location.pathname) === null ? createLoadingCover(mount, assets, { name: 'opening-cover', title: 'ROYAL FORTUNE SLOTS' }) : null;
+openingCover?.show();
 
 // ---------------------------------------------------------------------------
 // The top bar. It is built BEFORE the router and outlives every screen, because
@@ -369,6 +394,11 @@ if (import.meta.env.DEV) {
     accountDeleted: () => ({ ...accountDeletedNotice.read(), reports: accountDeletedReports() }),
     // STEP 52: the level-up popup, and what it is waiting to show.
     levelUp: () => levelUp.read(),
+    // STEP 68: queue a level-up by hand, so the proof can open it right after the
+    // opening cover lifts (it waits for its pictures like every popup).
+    queueLevelUp: (up: Parameters<LevelUpPopup['queue']>[0]) => {
+      levelUp.queue(up);
+    },
     kitButtons: () => ({ ...profile.buttons(), popup: deleteAccount.buttons() }),
   };
 }
@@ -677,6 +707,7 @@ declare global {
       readonly deleteAccount: () => ReturnType<DeleteAccountPopup['read']>;
       readonly accountDeleted: () => ReturnType<AccountDeletedNotice['read']> & { readonly reports: number };
       readonly levelUp: () => ReturnType<LevelUpPopup['read']>;
+      readonly queueLevelUp: (up: Parameters<LevelUpPopup['queue']>[0]) => void;
       readonly kitButtons: () => { readonly close: KitButton; readonly deleteAccount: KitButton; readonly popup: readonly KitButton[] };
     };
   }
@@ -691,6 +722,11 @@ window.stageFit = currentFit;
 // anywhere, which is what makes the URL shareable. `start()` does not push a
 // history entry — the browser already has one for the page it just loaded.
 router.start();
+
+// STEP 68: the opening cover follows the LOBBY's load (L4: the lobby only), then
+// the rest loads in the background. Not awaited: the session below is the page's,
+// not the cover's.
+if (openingCover !== null) void openTheLobby(openingCover, mount);
 
 // ---------------------------------------------------------------------------
 // The server, LAST and deliberately not awaited before the page is built.
@@ -749,6 +785,45 @@ type Transport = 'socket' | 'http';
 /** §8.7's one-shot forced offsets — on both implementations, on neither interface. */
 interface DebugForce {
   debugForceOffsets(offsets: readonly number[] | null): void;
+}
+
+/**
+ * STEP 68 — THE OPENING COVER's LOAD, then the BACKGROUND's (L4).
+ *
+ * The lobby's pictures are READ OFF THE LOBBY AS BUILT: every file an element of
+ * the page names (`paintUrlsIn`: the top bar and the lobby; never a popup, which
+ * loads its own when it opens). What is built at once — the top bar, the lobby's
+ * background — starts downloading at once; the featured game's key art is known
+ * only when the catalog arrives, so the cover's bar follows the WHOLE list from
+ * then. When it is decoded and the cover has been up 0.8 s (L2), the cover lifts
+ * in one frame.
+ *
+ * THEN, IN THE BACKGROUND, nothing waiting on it: the platform's popups (every
+ * `profile.`, `ui.` and `modal.` id: the profile, settings, level-up, the
+ * paytable's frame, every kit sheet, the burst) and every listed game's splash
+ * (`game.splash`, from each game's own manifest, if it has one). A popup opened
+ * before its files are in asks for them first (`ui/cover.ts`).
+ */
+async function openTheLobby(cover: LoadingCover, stage: HTMLElement): Promise<void> {
+  void preloader.load(paintUrlsIn(stage)).done.catch(() => {});
+  const lobby = router.screen();
+  const games = lobby instanceof LobbyScreen ? await lobby.settled() : [];
+  await cover.until((onProgress) => preloader.load([...COVER_ART, ...paintUrlsIn(stage)], { onProgress }));
+  cover.reveal();
+  if (import.meta.env.DEV) log.scene(() => `[loading] the lobby is shown · the visit holds ${String(preloader.stats().files)} pictures`);
+
+  const report = (what: string) => (error: unknown) => {
+    log.error(`[loading] the background loading of ${what} did not finish; each popup asks again when it opens.`, error);
+  };
+  void preloader.load(listFor(assets, idsWithPrefix(assets, ['profile.', 'ui.', 'modal.']))).done.catch(report("the platform's popups"));
+  for (const game of games) {
+    void loadGameArt(game.id).then(
+      (art) => {
+        if (art.hasFrame('game.splash')) void preloader.load(listFor(art, ['game.splash'])).done.catch(report(`${game.id}'s splash`));
+      },
+      report(`${game.id}'s manifest`),
+    );
+  }
 }
 
 /** `?transport=` → which transport this page mounts. Hoisted: called above, declared here. */

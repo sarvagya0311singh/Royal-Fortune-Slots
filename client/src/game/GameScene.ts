@@ -60,6 +60,13 @@
 // sheet with a halved `backgroundSize`: two source pixels per logical pixel is
 // what "sharp" means, and it is not a size change. Note what you will not find
 // below: no `sprite.width = …`, and no scale factor to get an asset to fit.
+// STEP 67/68: Pixi v8's PREPARE SYSTEM (`renderer.prepare.upload`, used by
+// `ui/pixiAssets.ts`'s `uploadToGpu`) is an extension Pixi does not install by
+// default; this import installs it, as Pixi's own documentation of
+// `PrepareSystem` gives it ("import 'pixi.js/prepare'"). HERE, in the game's own
+// module, because in `ui/pixiAssets.ts` the bundler put it in the chunk the
+// lobby loads (step 68 measured it).
+import 'pixi.js/prepare';
 import { Assets as PixiAssets, BitmapText, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { createApp } from '../core/app';
 import type { BootedApp } from '../core/app';

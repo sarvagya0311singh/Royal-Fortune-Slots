@@ -237,6 +237,15 @@ export const timing = {
    */
   preloadRetryMs: [300, 900],
 
+  /**
+   * STEP 68 (the owner's L2): EVERY LOADING COVER IS SHOWN FOR AT LEAST THIS
+   * LONG — longer if loading takes longer, never shorter, even when everything
+   * is already in the visit's cache. The reason is the owner's: a cover that
+   * flashes for one frame reads as a glitch, not as loading; 0.8 s reads as a
+   * deliberate beat between screens. Counted from the moment the cover is shown.
+   */
+  coverMinimumMs: 800,
+
   reel: {
     /**
      * Full speed, in symbol ROWS per second. 20 rows/s over a 186px pitch is

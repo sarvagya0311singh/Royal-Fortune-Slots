@@ -49,6 +49,14 @@ export class LobbyScreen implements Screen {
    */
   readonly #source: LobbySource;
 
+  /**
+   * STEP 68: resolves once this mount's catalog has been asked for and its tiles
+   * built (or the catalog failed, or the player left), with the games it listed
+   * (empty if none). The OPENING cover waits for it: until then the lobby's
+   * featured art — a picture the cover must load — is not even known.
+   */
+  #settled: Promise<readonly GameCatalogEntry[]> = Promise.resolve([]);
+
   constructor(assets: Assets, navigate: Navigate, source: LobbySource) {
     this.#assets = assets;
     this.#navigate = navigate;
@@ -83,7 +91,12 @@ export class LobbyScreen implements Screen {
       });
     }
 
-    void this.#loadCatalog(view);
+    this.#settled = this.#loadCatalog(view);
+  }
+
+  /** STEP 68: see `#settled`. */
+  settled(): Promise<readonly GameCatalogEntry[]> {
+    return this.#settled;
   }
 
   /**
@@ -108,24 +121,26 @@ export class LobbyScreen implements Screen {
    * through the same `LobbySource`; the once-versus-every-mount asymmetry is
    * unchanged, and still decided here and in `main.ts`, not by the transport.)
    */
-  async #loadCatalog(view: LobbyDomView): Promise<void> {
+  async #loadCatalog(view: LobbyDomView): Promise<readonly GameCatalogEntry[]> {
     try {
       const catalog = await this.#source.catalog();
       // The player may have left while this was in flight. Rendering into a
       // dead view would be silent — the nodes go nowhere and nothing throws —
       // which is precisely why the check is here and not left to luck.
-      if (this.#view !== view) return;
+      if (this.#view !== view) return [];
       // STEP 39: the first entry's key art, before anything renders, so the
       // featured card and the tiles appear together rather than a tile that
       // then jumps into the hero column.
       const featuredArt = await this.#featuredArt(catalog.games[0]);
-      if (this.#view !== view) return;
+      if (this.#view !== view) return [];
       view.renderCatalog(catalog.games, featuredArt);
+      return catalog.games;
     } catch (error) {
-      if (this.#view !== view) return;
+      if (this.#view !== view) return [];
       // No retry and no error screen: recovery is step 23, and a smaller
       // version invented here is what that step would have to unpick.
       log.error('[lobby] could not fetch the catalog:', error);
+      return [];
     }
   }
 

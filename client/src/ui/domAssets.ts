@@ -9,7 +9,17 @@
 // It lives in ui/ rather than core/ because everything in it is CSS and the
 // FontFace API — DOM-only. Keeping it out of the kernel is what lets step 08's
 // Pixi view read the manifest without importing a single line of DOM code.
+//
+// STEP 68 — LOAD BEFORE SHOW (the owner's L1): AN ELEMENT PAINTS ITS PICTURE
+// ONLY ONCE THE LOADER HAS DECODED IT, and paints the decoded in-memory copy
+// (`core/preload.ts`'s `paintUrl`), never the file's address — so the browser
+// never downloads a picture on its own, half-drawn, while a screen is up. Its
+// size and position are set at once (layout does not wait); its picture arrives
+// with the decode. Every element marks the file it is drawn from
+// (`data-paint-url`), which is how a popup knows what to wait for (`ui/cover.ts`)
+// and the opening cover what the lobby needs (`paintUrlsIn`).
 import type { Assets, SpriteFrame } from '../core/assets';
+import { preloader } from '../core/preload';
 
 /** The CSS needed to draw one sprite out of a sheet. */
 export interface SpriteStyle {
@@ -46,10 +56,51 @@ export function spriteStyle(assets: Assets, id: string): SpriteStyle {
   };
 }
 
-/** Apply a sprite's CSS to an element, and remember which id drew it. */
+/**
+ * Apply a sprite's CSS to an element, and remember which id drew it.
+ *
+ * STEP 68: the geometry now, the picture when it is decoded (see the header).
+ * The LAST call for an element wins, however the decodes are ordered.
+ */
 export function applySprite(el: HTMLElement, assets: Assets, id: string): void {
-  Object.assign(el.style, spriteStyle(assets, id));
+  const style = spriteStyle(assets, id);
+  const { backgroundImage: _picture, ...geometry } = style;
+  Object.assign(el.style, geometry);
   el.dataset.assetId = id; // so the DOM inspector names the art, not a filename
+  paintWhenDecoded(el, assets.frameFor(id).imageUrl);
+}
+
+/** Each element's latest paint request, so an older decode cannot overwrite a newer picture. */
+const latest = new WeakMap<HTMLElement, number>();
+let requests = 0;
+
+/** Paint `url`'s decoded copy as `el`'s background the moment the visit has it. */
+function paintWhenDecoded(el: HTMLElement, url: string): void {
+  const mine = ++requests;
+  latest.set(el, mine);
+  el.dataset.paintUrl = url;
+  if (preloader.get(url) === undefined) el.style.backgroundImage = 'none';
+  preloader.whenDecoded(url, (decoded) => {
+    if (latest.get(el) !== mine) return;
+    el.style.backgroundImage = `url("${decoded.paintUrl}")`;
+  });
+}
+
+/**
+ * STEP 68: every picture file the elements under `roots` are drawn from, each
+ * once, skipping anything inside a popup (`[data-overlay]`, which loads its own
+ * when it opens). The opening cover's list is this, read off the lobby as built.
+ */
+export function paintUrlsIn(...roots: readonly Element[]): string[] {
+  const out: string[] = [];
+  for (const root of roots) {
+    for (const el of [root, ...root.querySelectorAll<HTMLElement>('[data-paint-url]')]) {
+      if (!(el instanceof HTMLElement) || el.dataset.paintUrl === undefined) continue;
+      if (el.closest('[data-overlay]') !== null && root.closest('[data-overlay]') === null) continue;
+      if (!out.includes(el.dataset.paintUrl)) out.push(el.dataset.paintUrl);
+    }
+  }
+  return out;
 }
 
 /**
@@ -77,35 +128,27 @@ export async function installFonts(assets: Assets): Promise<void> {
 }
 
 /**
- * Paint a standalone asset as an element's background, letting the BROWSER pick
- * the density lane.
+ * Paint a standalone asset as an element's background, at its logical size.
  *
- * `image-set()` is the point. Every sprite on the page takes the lane this
- * module's caller chose once at boot; a full-bleed background instead declares
- * both files and lets the browser decide, which buys two things:
- *
- * - a 1x display never downloads the 2x file at all (here: 33 KB instead of
- *   81 KB), and
- * - the choice is re-evaluated when devicePixelRatio changes. Step 01 measured
- *   that browser zoom changes devicePixelRatio, so a lane picked once in JS
- *   goes stale the moment the player zooms. This one cannot.
- *
- * The three assignments are a deliberate fallback ladder, not a mistake. Each
- * one that the browser cannot parse is dropped on the floor and leaves the
- * previous value standing, so the last one it understands wins: plain `url()`
- * everywhere, `-webkit-image-set` on older Safari, `image-set` on everything
- * current.
+ * STEP 68 REVERSES STEP 03's `image-set()`. Step 03 let the BROWSER pick the
+ * density lane for a full-bleed background (a 1x display never downloads the 2x
+ * file; a zoom that changes devicePixelRatio re-picks). Under L1 the picture must
+ * be downloaded and decoded BEFORE the screen is shown, and the loader can only
+ * load a file somebody named: a lane the browser picks at paint time is a file
+ * the loader did not load, downloaded by the browser itself while the screen is
+ * up — at a devicePixelRatio of 1.25 or 1.5 (common on Windows laptops) the
+ * browser picks @2x while the JS lane is @1x. So the lane is the one
+ * `core/assets.ts` chose at boot, as for every sprite; what is lost is the
+ * re-pick on zoom (a zoomed page keeps its boot lane until it is reloaded).
  *
  * `backgroundSize` is the manifest's LOGICAL size, so the 2360 × 1600 file
  * paints at 1180 × 800 — twice the source pixels in the same box, which is what
  * sharp means. Nothing stretches: the element is exactly the asset's size.
  */
 export function applyBackground(el: HTMLElement, assets: Assets, id: string): void {
-  const { x1, x2, width, height } = assets.densityUrlsFor(id);
-  el.style.backgroundImage = `url("${x1}")`;
-  el.style.backgroundImage = `-webkit-image-set(url("${x1}") 1x, url("${x2}") 2x)`;
-  el.style.backgroundImage = `image-set(url("${x1}") 1x, url("${x2}") 2x)`;
+  const { width, height } = assets.densityUrlsFor(id);
   el.style.backgroundSize = `${String(width)}px ${String(height)}px`;
   el.style.backgroundRepeat = 'no-repeat';
   el.dataset.assetId = id;
+  paintWhenDecoded(el, assets.frameFor(id).imageUrl);
 }

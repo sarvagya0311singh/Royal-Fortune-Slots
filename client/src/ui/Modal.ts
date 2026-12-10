@@ -27,7 +27,7 @@ import type { KitButton } from './Button';
 import { installPanelOutlines } from './debugOutline';
 import type { ReservedRegion } from '../core/layoutAudit';
 import { applyBackground, applySprite } from './domAssets';
-import { createCover } from './cover';
+import { createCover, hideCover, showWhenLoaded } from './cover';
 import { createLine, TEXT } from './Panel';
 
 // STEP 50: the scrim colour is `COVER` in `cover.ts` now, defined once; a popup
@@ -195,10 +195,11 @@ export function createModal(mount: HTMLElement, assets: Assets, options: { reado
         view.actions.length === 1
           ? [place(view.actions[0], view.actions[0].art.includes('.small.') ? modal.singleSmall : modal.single)]
           : [place(view.actions[0], modal.left), place(view.actions[1], modal.right)];
-      root.style.display = 'block';
+      // STEP 68 (L1): shown when its pictures are decoded (`cover.ts`).
+      showWhenLoaded(root);
     },
     hide(): void {
-      root.style.display = 'none';
+      hideCover(root);
     },
     get shown(): boolean {
       return root.style.display !== 'none';

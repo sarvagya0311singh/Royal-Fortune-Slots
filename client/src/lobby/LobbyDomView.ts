@@ -263,8 +263,9 @@ export class LobbyDomView {
    * as a <button> that reports the game's id exactly as a tile does.
    *
    * THE ART IS DRAWN AT ITS EXACT SIZE. `applyBackground` paints the loose file
-   * with `image-set`, so a DPR-2 screen gets the 760 × 1120 @2x file in a
-   * 380 × 560 box and the browser re-picks the lane on zoom. The button fills
+   * on the lane `core/assets.ts` chose, so a DPR-2 screen gets the 760 × 1120 @2x
+   * file in a 380 × 560 box (STEP 68: no longer `image-set`, and so no re-pick on
+   * zoom — see `applyBackground`), once the loader has decoded it. The button fills
    * the held region (`inset: 0`), whose 380 × 560 comes from core/layout.ts;
    * the region's audit art is now set to this id, so `?debug=layout` checks the
    * two agree. NO TEXT is printed over it — the name is in the picture — and

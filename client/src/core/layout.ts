@@ -1612,3 +1612,27 @@ export function profileGroups(): readonly { readonly name: string; readonly box:
 }
 // STEP 57: the group's name in the message (it said "the profile panel" for every group).
 for (const group of profileGroups()) rectsClose(group.box, group.rects, `'${group.name}' group`);
+
+/**
+ * STEP 68 — THE LOADING COVERS (the opening cover; step 69's slot cover). On
+ * the stage, the whole 1180 × 800 of it. From the owner's mock
+ * (`mock.splash-with-bar.png`, 2026-12-10, measured at 1180 × 800):
+ *
+ *   bar      `ui.loading.track` 600 × 16, centred at the bottom:
+ *            x = (1180 − 600) / 2 = 290; y = 800 − 64 − 16 = 720 (the mock's 64 px
+ *            under the bar). The fill (`ui.loading.fill`, the same size) sits
+ *            exactly on the track and is CLIPPED from the left, never stretched
+ *   message  COULD NOT LOAD · TAP TO RETRY (live), the bar's width, 32 tall, 12 px
+ *            above it: y = 720 − 12 − 32 = 676
+ *   title    the opening cover's ROYAL FORTUNE SLOTS (live, the display face),
+ *            1000 × 80 centred on the stage: x = (1180 − 1000) / 2 = 90,
+ *            y = (800 − 80) / 2 = 360
+ */
+export const loadingCover = {
+  bar: { x: (stage.width - 600) / 2, y: stage.height - 64 - 16, width: 600, height: 16 } as Rect,
+  message: { x: (stage.width - 600) / 2, y: stage.height - 64 - 16 - 12 - 32, width: 600, height: 32 } as Rect,
+  title: { x: (stage.width - 1000) / 2, y: (stage.height - 80) / 2, width: 1000, height: 80 } as Rect,
+  /** The sizes the lines START at; they only shrink. */
+  type: { title: 56, message: 20 },
+} as const;
+rectsClose({ x: 0, y: 0, width: stage.width, height: stage.height }, [['title', loadingCover.title], ['message', loadingCover.message], ['bar', loadingCover.bar]], "'loading cover' group");

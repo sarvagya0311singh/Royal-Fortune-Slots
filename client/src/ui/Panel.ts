@@ -28,7 +28,7 @@
 import type { Assets } from '../core/assets';
 import type { Point, Rect } from '../core/layout';
 import { fitText } from '../core/money';
-import { createCover } from './cover';
+import { createCover, hideCover, showWhenLoaded } from './cover';
 import { applySprite } from './domAssets';
 
 /**
@@ -38,6 +38,9 @@ import { applySprite } from './domAssets';
  * opens from, so the profile and the out-of-coins pop-up each move down one,
  * and the order is written here once, top to bottom:
  *
+ *   loading    1002  STEP 68: the LOADING covers (the opening cover, a slot's cover) — over
+ *                    everything: nothing of a screen still loading may show, and a popup
+ *                    that arrives meanwhile shows when the cover lifts
  *   accountDeleted 1001  STEP 49: "THIS ACCOUNT WAS DELETED" — terminal; it sits over the
  *                    connection overlay because the 4002 close that brings it ALSO drops
  *                    the connection, and "connection lost" would be the wrong story
@@ -49,7 +52,7 @@ import { applySprite } from './domAssets';
  *                    (a level-up, a lost connection), which must show over it
  *   paytable    995  STEP 58: the PAYTABLE (the game bar's `i`) — the same reason
  */
-export const LAYER = { accountDeleted: 1001, connection: 1000, popup: 999, outOfCoins: 998, profile: 997, settings: 996, paytable: 995 } as const;
+export const LAYER = { loading: 1002, accountDeleted: 1001, connection: 1000, popup: 999, outOfCoins: 998, profile: 997, settings: 996, paytable: 995 } as const;
 
 // STEP 50: the scrim colour that lived here (`rgba(8, 6, 20, 0.66)`, also copied
 // into `Modal.ts`) is now `COVER` in `cover.ts`, defined once for every overlay.
@@ -274,11 +277,12 @@ export function createPanel(mount: HTMLElement, assets: Assets, options: PanelOp
     },
     show(): void {
       shown = true;
-      root.style.display = 'block';
+      // STEP 68 (L1): shown when its pictures are decoded (`cover.ts`).
+      showWhenLoaded(root);
     },
     hide(): void {
       shown = false;
-      root.style.display = 'none';
+      hideCover(root);
     },
     get shown(): boolean {
       return shown;

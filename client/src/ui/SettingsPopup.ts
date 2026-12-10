@@ -20,7 +20,7 @@ import type { Rect } from '../core/layout';
 import type { Settings } from '../core/settings';
 import type { ReservedRegion } from '../core/layoutAudit';
 import { createButton } from './Button';
-import { createCover } from './cover';
+import { createCover, hideCover, showWhenLoaded } from './cover';
 import { installPanelOutlines } from './debugOutline';
 import { applyBackground, applySprite } from './domAssets';
 import { createLine, LAYER, TEXT } from './Panel';
@@ -132,10 +132,11 @@ export function createSettingsPopup(mount: HTMLElement, assets: Assets, settings
 
   return {
     open(): void {
-      root.style.display = 'block';
+      // STEP 68 (L1): shown when its pictures are decoded (`cover.ts`).
+      showWhenLoaded(root);
     },
     close(): void {
-      root.style.display = 'none';
+      hideCover(root);
     },
     get shown(): boolean {
       return root.style.display !== 'none';

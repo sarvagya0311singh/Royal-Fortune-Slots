@@ -272,3 +272,23 @@ test('a file that answers HTML (step 01: the missing-file fallback) is a failure
   const loader = createPreloader(net.deps);
   await assert.rejects(loader.load(['/typo.png']).done, /returned HTML/);
 });
+
+// ─── painting (step 68) ─────────────────────────────────────────────────────
+
+test('whenDecoded paints as the picture enters the cache, BEFORE done resolves, and never fetches by itself', async () => {
+  const net = fakeNet({ sizes: { '/a.png': 5 } });
+  const loader = createPreloader(net.deps);
+  const order: string[] = [];
+  loader.whenDecoded('/a.png', (d) => order.push(`painted ${d.paintUrl}`));
+  await settle();
+  assert.equal(net.requests.length, 0, 'whenDecoded fetched on its own');
+  const job = loader.load(['/a.png']);
+  void job.done.then(() => order.push('done'));
+  await deliver(net, '/a.png', 5);
+  await job.done;
+  assert.deepEqual(order, ['painted blob:/a.png', 'done']);
+  // Already decoded: painted at once.
+  let now = '';
+  loader.whenDecoded('/a.png', (d) => (now = d.paintUrl));
+  assert.equal(now, 'blob:/a.png');
+});

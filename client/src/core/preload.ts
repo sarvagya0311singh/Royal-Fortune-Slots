@@ -106,6 +106,14 @@ export interface Preloader {
   get(url: string): Decoded | undefined;
   /** The address to paint a URL with: the in-memory copy if there is one, else the URL itself. */
   paintUrl(url: string): string;
+  /**
+   * STEP 68: call `paint` with the decoded picture the moment this visit has it
+   * — at once if it already does. It NEVER fetches: a picture is loaded only
+   * because a screen's or a popup's list asked for it (L4's order). It is called
+   * synchronously as the picture enters the cache, BEFORE any request's `done`
+   * resolves, so a screen revealed on `done` is already painted.
+   */
+  whenDecoded(url: string, paint: (decoded: Decoded) => void): void;
   /** What is kept, for L8's memory statement. */
   stats(): { files: number; bytes: number; decodedBytes: number };
   /** DEV: the order files STARTED downloading, for the queue-jump proof. */
@@ -138,6 +146,8 @@ export function createPreloader(deps: PreloadDeps = browserDeps): Preloader {
   const tasks = new Map<string, Task>();
   const queue: Task[] = [];
   const causes = new Map<string, string>();
+  /** Painters waiting for a picture (step 68), by URL. */
+  const painters = new Map<string, ((decoded: Decoded) => void)[]>();
   const started: string[] = [];
   let active = 0;
 
@@ -201,6 +211,9 @@ export function createPreloader(deps: PreloadDeps = browserDeps): Preloader {
         const decoded = await attempt(task);
         cache.set(task.url, decoded);
         causes.delete(task.url);
+        const waiting = painters.get(task.url) ?? [];
+        painters.delete(task.url);
+        for (const paint of waiting) paint(decoded);
         task.decoded = true;
         tasks.delete(task.url);
         notify(task);
@@ -318,6 +331,16 @@ export function createPreloader(deps: PreloadDeps = browserDeps): Preloader {
     load,
     get: (url) => cache.get(url),
     paintUrl: (url) => cache.get(url)?.paintUrl ?? url,
+    whenDecoded(url, paint) {
+      const decoded = cache.get(url);
+      if (decoded !== undefined) {
+        paint(decoded);
+        return;
+      }
+      const list = painters.get(url) ?? [];
+      list.push(paint);
+      painters.set(url, list);
+    },
     stats() {
       let bytes = 0;
       let decodedBytes = 0;
