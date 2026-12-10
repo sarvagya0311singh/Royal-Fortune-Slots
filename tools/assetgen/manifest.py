@@ -57,6 +57,13 @@ for fr, id in SYM:
 game["assets"] += [
   A("game.bg","game-bg.jpg",1180,800,(0,0),note="full logical canvas",
     licence=ART_LIC, source=ART_SRC),
+  # STEP 69 (the owner's L5): the slot's full-screen splash, behind the bar on the
+  # slot's cover. The owner's file arrived with the run's rulings (2026-12-10); its
+  # licence and source are the Synth Run art's, as the owner said.
+  A("game.splash","splash.jpg",1180,800,(0,0),
+    note="the slot's cover: full screen behind the loading bar; replace/game.splash.jpg (2360 x 1600)",
+    licence=ART_LIC,
+    source="generated with ChatGPT image generation (OpenAI); final file supplied by the owner, 2026-12-10"),
   A("game.frame","frame.png",988,626,(0,0),
     note="sits at (96,96); 36px border; centre is transparent; the column dividers are painted in",
     licence=ART_LIC, source=ART_SRC),

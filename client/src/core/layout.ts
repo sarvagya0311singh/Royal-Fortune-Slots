@@ -1629,6 +1629,8 @@ for (const group of profileGroups()) rectsClose(group.box, group.rects, `'${grou
  *            y = (800 − 80) / 2 = 360
  */
 export const loadingCover = {
+  /** STEP 69 (L5, L6): the slot's splash, `game.splash`, the whole stage at (0, 0). */
+  splash: { x: 0, y: 0, width: stage.width, height: stage.height } as Rect,
   bar: { x: (stage.width - 600) / 2, y: stage.height - 64 - 16, width: 600, height: 16 } as Rect,
   message: { x: (stage.width - 600) / 2, y: stage.height - 64 - 16 - 12 - 32, width: 600, height: 32 } as Rect,
   title: { x: (stage.width - 1000) / 2, y: (stage.height - 80) / 2, width: 1000, height: 80 } as Rect,

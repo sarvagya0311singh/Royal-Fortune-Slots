@@ -40,6 +40,7 @@ import type { Container, Renderer, TextureSource } from 'pixi.js';
 // bytes, 11 → 15 preloaded files); in the game's own module it does not.
 import type { Assets, SpriteFrame } from '../core/assets';
 import { preloader } from '../core/preload';
+import { log } from '../core/log';
 
 /**
  * One manifest id → one positioned sprite, at its own size, on any pack.
@@ -144,8 +145,8 @@ export async function frameTexture(frame: SpriteFrame, dynamic = false): Promise
  * so a sheet looks the same whichever way it arrived.
  *
  * A sheet the loader does not hold falls back to `PixiAssets.load`, exactly as
- * before step 67 — which is every sheet until step 69 puts the game behind its
- * cover and loads its list first.
+ * before step 67 — and, since step 69 loads the slot's whole list behind its
+ * cover first, says so in DEV: that is a list with a hole in it (L1).
  */
 async function sheetSource(url: string, scale: number): Promise<TextureSource> {
   if (Cache.has(url)) return Cache.get<Texture>(url).source;
@@ -161,6 +162,7 @@ async function sheetSource(url: string, scale: number): Promise<TextureSource> {
     made.add(source);
     return source;
   }
+  if (import.meta.env.DEV) log.warn(`[preload] ${url} was drawn by Pixi without being preloaded — the slot's list is missing it (L1).`);
   return (await PixiAssets.load<Texture>({ src: url, data: { resolution: scale } })).source;
 }
 
@@ -180,8 +182,14 @@ const made = new Set<TextureSource>();
  * makes one — has nothing on the GPU, so this runs on every entry; the pictures
  * themselves are the visit's (L8) and are not downloaded or decoded again.
  */
-export async function uploadToGpu(renderer: Renderer, root: Container): Promise<void> {
+export async function uploadToGpu(renderer: Renderer, root: Container): Promise<{ readonly sheets: number; readonly bytes: number }> {
   await renderer.prepare.upload([root, ...made]);
+  // L8: what a sheet costs on the GPU, estimated as for decoded memory — its
+  // pixels × 4 (RGBA, no mipmaps). Counted over the preloaded sheets; the bitmap
+  // fonts' two pages (Pixi's own loader) add 2 × 1,048,576.
+  let bytes = 0;
+  for (const source of made) bytes += source.pixelWidth * source.pixelHeight * 4;
+  return { sheets: made.size, bytes };
 }
 
 /**

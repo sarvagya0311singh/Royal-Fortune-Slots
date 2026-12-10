@@ -245,7 +245,17 @@ test('a later URGENT request jumps the queue: its file starts before every file 
   await deliver(net, '/bg1.png', 1);
   const order = loader.startedOrder();
   assert.deepEqual(order.slice(0, PRELOAD_CONCURRENCY), ['/bg0.png', '/bg1.png', '/bg2.png', '/bg3.png']);
-  assert.deepEqual(order.slice(PRELOAD_CONCURRENCY, PRELOAD_CONCURRENCY + 2).sort(), ['/bg7.png', '/popup.png']);
+  // IN THE URGENT REQUEST'S OWN ORDER (step 69: the slot's splash is named first).
+  assert.deepEqual(order.slice(PRELOAD_CONCURRENCY, PRELOAD_CONCURRENCY + 2), ['/bg7.png', '/popup.png']);
+});
+
+test('an urgent request keeps its own order at the front: its first file starts first (step 69)', async () => {
+  const net = fakeNet();
+  const loader = createPreloader(net.deps);
+  void loader.load(['/a.png', '/b.png', '/c.png', '/d.png', '/e.png', '/f.png']).done.catch(() => {});
+  void loader.load(['/splash.png', '/x.png', '/y.png'], { urgent: true }).done.catch(() => {});
+  for (const url of ['/a.png', '/b.png', '/c.png', '/d.png', '/splash.png', '/x.png']) await deliver(net, url, 1);
+  assert.deepEqual(loader.startedOrder().slice(4, 9), ['/splash.png', '/x.png', '/y.png', '/e.png', '/f.png']);
 });
 
 // ─── the visit's cache ──────────────────────────────────────────────────────

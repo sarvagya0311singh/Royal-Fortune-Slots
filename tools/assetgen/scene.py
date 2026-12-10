@@ -148,6 +148,13 @@ def build():
     # both axes — see the arithmetic in client/src/core/layout.ts. art_slot
     # takes LOGICAL pixels and M() doubles them, so this emits 696 x 540.
     A['lobby.tile.placeholder'] = art_slot(348, 270, "GAME TITLE", "PLACEHOLDER TILE")
+    # STEP 69 (the owner's L5): a slot's full-screen SPLASH, shown behind the bar on
+    # the slot's cover. The PLACEHOLDER, used only when replace/game.splash.jpg is
+    # absent: a dark gradient, no text. Its SIZE (1180 x 800 @1x, 2360 x 1600 @2x)
+    # is what pack.py checks the owner's file against. Made LAST, so nothing drawn
+    # above it changes.
+    size = (M(1180), M(800))
+    A['game.splash'] = lin(size, [(0.0, (22,10,44,255)), (0.6, (10,5,24,255)), (1.0, (4,2,10,255))])
     return A
 
 if __name__ == "__main__":

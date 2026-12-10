@@ -73,7 +73,7 @@ import type { BootedApp } from '../core/app';
 import type { Assets } from '../core/assets';
 import { game, modal } from '../core/layout';
 import { createTextFitter, formatCoins } from '../core/money';
-import { bitmapFontFamily, frameTexture, pixiSprite } from '../ui/pixiAssets';
+import { bitmapFontFamily, frameTexture, pixiSprite, uploadToGpu } from '../ui/pixiAssets';
 import { pixiStateButton } from '../ui/pixiButton';
 import type { ButtonLook } from '../ui/buttonStates';
 import { createTopBarPixiView } from '../ui/topbar/TopBarPixiView';
@@ -199,6 +199,13 @@ export interface ReelSetup {
 export type SpinFace = 'idle' | 'stop' | 'auto';
 
 export interface GameScene {
+  /**
+   * STEP 69 (L1): put everything this scene draws on the GPU — and every sheet
+   * made from a preloaded picture, the blurred symbols included — BEFORE the
+   * slot's cover lifts (`ui/pixiAssets.ts`'s `uploadToGpu`, Pixi's prepare
+   * system). Resolves with what was uploaded, for L8's statement.
+   */
+  uploadToGpu(): Promise<{ readonly sheets: number; readonly bytes: number }>;
   /**
    * The reels in motion — start, land, snap back (step 23; was `abort`), and where they are resting.
    *
@@ -909,6 +916,8 @@ export async function createGameScene(
   app.ticker.add(presentationTick);
 
   return {
+    uploadToGpu: () => uploadToGpu(app.renderer, app.stage),
+
     motion(): ReelSpin {
       return motion;
     },

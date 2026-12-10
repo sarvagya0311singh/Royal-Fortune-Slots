@@ -482,6 +482,20 @@
       "note": "full logical canvas"
     },
     {
+      "id": "game.splash",
+      "w": 1180,
+      "h": 800,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+      "source": "generated with ChatGPT image generation (OpenAI); final file supplied by the owner, 2026-12-10",
+      "path": "splash.jpg",
+      "note": "the slot's cover: full screen behind the loading bar; replace/game.splash.jpg (2360 x 1600)"
+    },
+    {
       "id": "game.frame",
       "w": 988,
       "h": 626,

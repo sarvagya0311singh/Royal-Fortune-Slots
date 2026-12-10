@@ -234,16 +234,9 @@ export function createPreloader(deps: PreloadDeps = browserDeps): Preloader {
     }
   }
 
-  function taskFor(url: string, urgent: boolean): Task {
+  function taskFor(url: string): Task {
     const existing = tasks.get(url);
-    if (existing !== undefined) {
-      // L4: a waiting popup's file goes to the FRONT of the files not yet started.
-      if (urgent && !existing.started) {
-        queue.splice(queue.indexOf(existing), 1);
-        queue.unshift(existing);
-      }
-      return existing;
-    }
+    if (existing !== undefined) return existing;
     let settle!: () => void;
     const settled = new Promise<void>((resolve) => {
       settle = resolve;
@@ -253,8 +246,7 @@ export function createPreloader(deps: PreloadDeps = browserDeps): Preloader {
       if (task.decoded || task.failed) settle();
     });
     tasks.set(url, task);
-    if (urgent) queue.unshift(task);
-    else queue.push(task);
+    queue.push(task);
     return task;
   }
 
@@ -262,7 +254,15 @@ export function createPreloader(deps: PreloadDeps = browserDeps): Preloader {
     const unique = [...new Set(urls)];
     const urgent = options.urgent === true;
     // Files this visit already holds are done before anything is asked.
-    const mine = unique.filter((url) => !cache.has(url)).map((url) => taskFor(url, urgent));
+    const mine = unique.filter((url) => !cache.has(url)).map((url) => taskFor(url));
+    // L4: an URGENT request's files not yet started go to the FRONT of the queue,
+    // IN THE REQUEST'S OWN ORDER (step 69: the slot's splash is named first so the
+    // cover can show it first; putting each at the front one by one reversed them).
+    if (urgent) {
+      const waiting = mine.filter((t) => !t.started);
+      for (const t of waiting) queue.splice(queue.indexOf(t), 1);
+      queue.unshift(...waiting);
+    }
     // A FIXED denominator: the number of files, decided now. Each file's share
     // is then filled by its bytes (see `fraction`), so the bar is by bytes where
     // the sizes are known and by files where they are not.

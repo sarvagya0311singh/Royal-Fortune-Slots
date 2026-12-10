@@ -1,3 +1,9 @@
+> **2026-12-10 · Step 69 · The slot's splash.** `game.splash` (1180 × 800, JPG, anchored (0, 0)) in Synth
+> Run's manifest: `scene.py` draws its placeholder (a dark gradient, no text) LAST, `pack.py` writes
+> `splash.jpg` / `splash@2x.jpg` as it writes `game.bg`, and the owner's `replace/game.splash.jpg`
+> (2360 × 1600, supplied 2026-12-10) replaces it. Every other output is pixel-identical; only the game's
+> manifest changed (14 lines added).
+>
 > **2026-12-10 · Step 67 · The loading bar.** `chrome.py` gains `loading_bar()`: `ui.loading.track` and
 > `ui.loading.fill` (600 × 16), kit 3's level track and fill at this size, drawn after every other
 > piece; the other 70 files still come out pixel-identical to `replace/`. `ui.py`'s `KIT_SIZES` adds

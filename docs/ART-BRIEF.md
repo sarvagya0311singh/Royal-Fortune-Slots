@@ -105,6 +105,7 @@ Every symbol is drawn on a 180 × 180 square (360 × 360 at @2x) and the rendere
 | id | @1x | @2x | what it is |
 |---|---|---|---|
 | `game.bg` → `game-bg.jpg` | 1180 × 800 | ×2 | full logical canvas — the neon city, mirrored grid floor and retro sun |
+| `game.splash` → `splash.jpg` | 1180 × 800 | ×2 | **step 69 (L5):** the slot's cover, full screen behind the loading bar (the bar at (290, 720), 600 × 16: keep that strip calm). Supply `replace/game.splash.jpg` at 2360 × 1600; without it the generator draws a placeholder (a dark gradient, no text). The owner's file arrived 2026-12-10 |
 | `game.frame` → `frame.png` | **988 × 626** | ×2 | sits at **(96,96)**; a **36px** border; centre transparent; the four column dividers are **painted in** (step 38; was 936 × 574 at (122,134)) |
 | `jackpot.strip` → `jackpot-strip.png` | 936 × 44 | ×2 | placeholder, **UNUSED — no place on screen since step 38** |
 | `lobby.hero.synth-run` → `hero.png` | 380 × 560 | ×2 | lobby key art for this game — SHOWN since step 39 as the FEATURED card in the lobby's hero column, under MOST POPULAR (step 38: "in the pack, but … not shown") |

@@ -92,6 +92,9 @@
 // per page by main.ts, and this screen is simply inside it (§6.0).
 import type { PlayerProgress, SpinResult } from '@rfs/contracts';
 import { loadGamePack, gamePackUrl } from '../core/assets';
+import { idsWithPrefix, listFor, preloader } from '../core/preload';
+import { createLoadingCover } from '../ui/LoadingCover';
+import type { LoadingCover } from '../ui/LoadingCover';
 import type { Assets } from '../core/assets';
 import { stage, topBar } from '../core/layout';
 import { assertReelFrameSize } from '../core/layoutAudit';
@@ -620,6 +623,14 @@ export class GameScreen implements Screen {
   #scene: GameScene | null = null;
 
   /**
+   * STEP 69 — THE SLOT'S COVER (the owner's L6), from `mount` until the game is
+   * loaded, built, on the GPU and 0.8 s old; null when not mounted. The same
+   * cover on every entry: a re-entry downloads and decodes nothing (L8) but
+   * still shows it for 0.8 s (L2).
+   */
+  #cover: LoadingCover | null = null;
+
+  /**
    * The machine's maths, once it lands. Null while loading, and after a failure.
    *
    * IT IS A FIELD AND NOT A LOCAL because `teardown` must be able to destroy it
@@ -934,7 +945,31 @@ export class GameScreen implements Screen {
     container.appendChild(host);
     this.#host = host;
 
+    // STEP 69 (L6): the slot's cover, at once — over everything, dark until the
+    // game's splash is decoded, the bar from the start. Its own pictures (the
+    // bar) are the page's first load (`main.ts`), so it is complete when shown.
+    this.#cover = createLoadingCover(container, this.#shell, { name: 'slot-cover' });
+    this.#cover.show();
+
     void this.#boot(host);
+  }
+
+  /**
+   * STEP 69 (L6) — THE WHOLE SLOT'S PICTURES, from the manifests: the splash
+   * FIRST (the cover shows it as soon as it is decoded), then the game's own
+   * (`game.bg`, `game.frame`, the symbols, the blurred symbols, the paytable's
+   * thumbs: every `game.` and `symbol.` id) and the platform's on this screen —
+   * the bottom bar, the Pixi top bar, the win frame (`bar.`, `topbar.`,
+   * `overlay.`) and every popup sheet (`profile.`, `ui.`, `modal.`), so the
+   * paytable and any popup open complete. Files already held are not fetched.
+   */
+  #slotList(pack: Assets): string[] {
+    const splash = pack.hasFrame('game.splash') ? listFor(pack, ['game.splash']) : [];
+    return [
+      ...splash,
+      ...listFor(pack, idsWithPrefix(pack, ['game.', 'symbol.'])),
+      ...listFor(this.#shell, idsWithPrefix(this.#shell, ['bar.', 'topbar.', 'overlay.', 'profile.', 'ui.', 'modal.'])),
+    ];
   }
 
   /**
@@ -970,14 +1005,27 @@ export class GameScreen implements Screen {
    */
   async #boot(host: HTMLDivElement): Promise<void> {
     if (import.meta.env.DEV) log.scene(() => `entering ${this.#gameId}: asking for the asset pack, the slot config and the renderer chunk`);
+    const cover = this.#cover;
     try {
+      // STEP 69: the pack's manifest first, so the pictures start downloading
+      // (the splash first) while the config and the renderer chunk are still on
+      // their way; the cover shows the splash the moment it is decoded.
+      const packLoad = loadGamePack(this.#gameId);
+      void packLoad.then(
+        (pack) => {
+          if (this.#host !== host || cover === null) return;
+          if (pack.hasFrame('game.splash')) cover.setSplash(pack, 'game.splash');
+          void preloader.load(this.#slotList(pack), { urgent: true }).done.catch(() => {});
+        },
+        () => {},
+      );
       const [module, pack, config] = await Promise.all([
         // THE CHUNK BOUNDARY, and the only edge from the client's static graph
         // to the renderer. A static import here would put 481 KB of Pixi back
         // into the lobby's bundle — step 03 measured exactly that, and the
         // import graph is the bundle.
         import('./GameScene'),
-        loadGamePack(this.#gameId),
+        packLoad,
         // §6.6's "one response": the reelset, the paytable, the paylines, the
         // bet ladder AND the balance, assembled by the platform (§5's B → P → S)
         // and fetched fresh on every entry. Nothing caches it — see
@@ -990,6 +1038,16 @@ export class GameScreen implements Screen {
         this.#spins.join(this.#gameId),
       ]);
       if (this.#host !== host) return;
+
+      // STEP 69 (L1, L6, L7): NOTHING OF THE GAME SCREEN IS BUILT UNTIL EVERY
+      // PICTURE IT USES IS DOWNLOADED AND DECODED. The cover's bar follows the
+      // slot's list; a failure after the loader's retries says COULD NOT LOAD ·
+      // TAP TO RETRY and a tap asks for what failed. Its hold (L2) is AFTER the
+      // GPU upload, at the end of this function.
+      if (cover !== null) {
+        await cover.until((onProgress) => preloader.load(this.#slotList(pack), { onProgress, urgent: true }), { hold: false });
+        if (this.#host !== host) return;
+      }
 
       // THE FIRST CODE IN THE CLIENT THAT HAS EVER HELD `game.frame`'s REAL
       // SIZE. `main.ts` calls `assertLayoutAnchors` with the SHELL pack, which
@@ -1874,8 +1932,21 @@ export class GameScreen implements Screen {
       // leaving is `null` rather than a stale object that answers questions
       // about a screen that is gone.
       window.game = scene;
+
+      // STEP 69 (L1, L2, L6): THE SCENE, BUILT BENEATH THE COVER, GOES ON THE GPU
+      // (Pixi's prepare system), the cover holds until it has been up 0.8 s, and
+      // the game is revealed in one frame.
+      const gpu = await scene.uploadToGpu();
+      if (this.#host !== host) return;
+      if (import.meta.env.DEV) log.scene(() => `${this.#gameId}: ${String(gpu.sheets)} preloaded sheets on the GPU (${String(gpu.bytes)} bytes at 4 per pixel) · the visit holds ${String(preloader.stats().files)} pictures, ${String(preloader.stats().decodedBytes)} bytes decoded`);
+      await cover?.hold();
+      if (this.#host !== host) return;
+      cover?.reveal();
     } catch (error) {
       if (this.#host !== host) return;
+      // A screen that cannot start (an unknown game, a config that never came)
+      // says so on screen: the cover lifts so the error box can be read.
+      cover?.reveal();
       this.#fail(host, error);
     }
   }
@@ -2764,6 +2835,10 @@ export class GameScreen implements Screen {
     if (import.meta.env.DEV) log.scene(() => `leaving ${this.#gameId} in ${this.#fsm?.state ?? 'no machine'}${this.#round ? ` · round [${rid(this.#round.clientRoundId)}] still in flight, abandoned to the server` : ''}`);
     const host = this.#host;
     this.#host = null;
+    // STEP 69: the slot's cover goes with the screen (a load still running finds
+    // `#host` gone at its next await and stops).
+    this.#cover?.root.remove();
+    this.#cover = null;
     // STEP 29: the ROC pop-up is this screen's to raise; a screen that has left
     // takes it down (a remount after RECONNECT, or the top bar's home).
     this.#outOfCoins.hide();

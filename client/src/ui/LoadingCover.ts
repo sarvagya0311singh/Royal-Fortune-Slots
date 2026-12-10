@@ -10,7 +10,11 @@
 // LOAD · TAP TO RETRY (live) and a tap asks again (the loader re-downloads only
 // what failed); and it stays for at least `timing.coverMinimumMs` (L2) however
 // fast the load was. Then the screen beneath is revealed in ONE frame (`reveal`).
-// Later: step 69 gives the slot's cover a full-screen splash behind the bar.
+// STEP 69: the SLOT's cover (`game/GameScreen.ts`) is the same cover with the
+// game's full-screen splash behind the bar (`setSplash`, L5/L6): it starts dark
+// and the splash fades in (a short fade) the moment its picture is decoded; and
+// its hold is separate (`hold`), because the slot's Pixi upload comes between
+// the load and L2.
 //
 // WHY ITS OWN FILE, beside the popups: it is an overlay like them (made by
 // `cover.ts`, so the standing rule holds) but it is not a popup — nothing is
@@ -22,8 +26,12 @@ import { log } from '../core/log';
 import type { PreloadJob } from '../core/preload';
 import { timing } from '../core/timing';
 import { createCover } from './cover';
-import { applySprite } from './domAssets';
+import { applyBackground, applySprite } from './domAssets';
+import { preloader } from '../core/preload';
 import { createLine, LAYER, TEXT } from './Panel';
+
+/** STEP 69: L6's "a short fade" for a splash that arrives after the cover is up. */
+export const SPLASH_FADE_MS = 200;
 
 /** The words of L7, exactly. */
 export const RETRY_MESSAGE = 'COULD NOT LOAD · TAP TO RETRY';
@@ -37,7 +45,14 @@ export interface LoadingCover {
    * called AGAIN after the player's tap (L7). Resolves once the load is done AND
    * the cover has been up for `timing.coverMinimumMs` (L2).
    */
-  until(load: (onProgress: (fraction: number) => void) => PreloadJob): Promise<void>;
+  until(load: (onProgress: (fraction: number) => void) => PreloadJob, options?: { readonly hold?: boolean }): Promise<void>;
+  /** STEP 69: L2's wait alone (for a cover whose `until` was told not to hold). */
+  hold(): Promise<void>;
+  /**
+   * STEP 69 (L6): the game's splash, full screen behind the bar. Painted when its
+   * picture is decoded, faded in over `SPLASH_FADE_MS`; dark until then.
+   */
+  setSplash(art: Assets, id: string): void;
   /** Take the cover away in one frame. */
   reveal(): void;
   /** For the proofs: shown, the bar's fraction, whether it says COULD NOT LOAD, how long it has been up. */
@@ -91,6 +106,12 @@ export function createLoadingCover(mount: HTMLElement, assets: Assets, options: 
     root.dataset.progress = progress.toFixed(3);
   };
 
+  const holdMinimum = async (): Promise<void> => {
+    await painted;
+    const left = shownAt + timing.coverMinimumMs - performance.now();
+    if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
+  };
+
   const tap = (): Promise<void> =>
     new Promise((resolve) => {
       root.addEventListener('pointerup', () => resolve(), { once: true });
@@ -117,7 +138,28 @@ export function createLoadingCover(mount: HTMLElement, assets: Assets, options: 
       message.el.style.display = 'none';
       root.style.display = 'block';
     },
-    async until(load): Promise<void> {
+    setSplash(art: Assets, id: string): void {
+      const splash = document.createElement('div');
+      Object.assign(splash.style, {
+        position: 'absolute',
+        left: `${String(box.splash.x)}px`,
+        top: `${String(box.splash.y)}px`,
+        width: `${String(box.splash.width)}px`,
+        height: `${String(box.splash.height)}px`,
+        opacity: '0',
+        transition: `opacity ${String(SPLASH_FADE_MS)}ms ease-out`,
+        pointerEvents: 'none',
+      } satisfies Partial<CSSStyleDeclaration>);
+      root.prepend(splash);
+      applyBackground(splash, art, id);
+      // Faded in only once DECODED: already decoded (a re-entry) → shown with the
+      // cover's first frame, no fade needed but harmless.
+      preloader.whenDecoded(art.frameFor(id).imageUrl, () => {
+        splash.style.opacity = '1';
+      });
+    },
+    hold: holdMinimum,
+    async until(load, untilOptions = {}): Promise<void> {
       for (;;) {
         try {
           await load(setProgress).done;
@@ -137,9 +179,7 @@ export function createLoadingCover(mount: HTMLElement, assets: Assets, options: 
         }
       }
       // L2: never shorter than the minimum, even when everything was cached.
-      await painted;
-      const left = shownAt + timing.coverMinimumMs - performance.now();
-      if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
+      if (untilOptions.hold !== false) await holdMinimum();
     },
     reveal(): void {
       root.style.display = 'none';

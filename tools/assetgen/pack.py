@@ -191,6 +191,8 @@ files['topbar.bg']   = save_pair(scA['topbar.bg'],  SHELL, 'topbar-bg')
 files['bar.bg']      = save_pair(scA['bar.bg'],     SHELL, 'bottombar-bg')
 files['game.bg']     = save_pair(scA['game.bg'],    GAME,  'game-bg', jpg=True)
 files['game.frame']  = save_pair(scA['game.frame'], GAME,  'frame')
+# STEP 69 (L5): the slot's full-screen splash, a JPG like game.bg (opaque, photographic).
+files['game.splash'] = save_pair(scA['game.splash'], GAME, 'splash', jpg=True)
 files['jackpot.strip'] = save_pair(scA['jackpot.strip'], GAME, 'jackpot-strip')
 files['lobby.hero.synth-run'] = save_pair(scA['lobby.hero.synth-run'], GAME, 'hero')
 # STEP 47: the kit's four large plates, loose (ui.py says why).
