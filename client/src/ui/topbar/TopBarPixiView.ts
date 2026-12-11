@@ -234,8 +234,18 @@ export async function createTopBarPixiView(
   root.addChild(await pixiSprite(assets, 'topbar.bg', topBar.background));
 
   // --- home --------------------------------------------------------------
+  // STEP 71 (debt): HOME LEAVES THE GAME, AND LEAVING DESTROYS THIS RENDERER —
+  // so the intent is handed on in a MICROTASK, after Pixi has finished the
+  // pointerup it is dispatching. Called directly, the tap's handler tore the
+  // scene down (router → `GameScreen.teardown` → `app.destroy`, which nulls the
+  // EventSystem's `domElement`) in the middle of Pixi's own `_onPointerUp`, whose
+  // next line, `setCursor`, then read `domElement.style`: "Cannot read properties
+  // of null (reading 'style')" on every leave since step 08. A microtask runs as
+  // soon as that native listener returns, so the navigation is not delayed.
   const home = await button(assets, 'topbar.home', topBar.home, () => {
-    intents.home();
+    queueMicrotask(() => {
+      intents.home();
+    });
   });
   root.addChild(home);
   // STEP 56: home's states by the shared rule; `.disabled` replaces the tint.
