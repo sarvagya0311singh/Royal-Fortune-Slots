@@ -18,7 +18,12 @@ tools/assetgen/.venv/
 # committed a .claude/launch.json describing how to start the dev server; the
 # real fix was that the root package.json had no `dev` script at all, so the
 # answer belongs in package.json where the owner can read it.
-.claude/
+# STEP 74: EXCEPT .claude/agents/ — the agents' role files ARE project truth
+# (the owner's ruling T1: Claude Code reads them from there), so they are
+# tracked. `.claude/*` rather than `.claude/` because git cannot re-include a
+# file whose parent directory is itself excluded.
+.claude/*
+!.claude/agents/
 
 # Python bytecode from running the generator.
 __pycache__/

@@ -248,6 +248,16 @@ one owner. Written as prefixes so it is checkable with `git diff --name-only`.
 | `qa/**` | qa | read |
 | `deploy/**`, `.github/**`, root configs | devops | request only |
 
+> **2026-12-11: SUPERSEDED BY `docs/team/ownership.json`** (step 74, the owner's ruling T2). That
+> file is now the map the machine reads. `pnpm ownership` (run by `pnpm lint`) proves every file has
+> exactly one owner, and `pnpm gate <agent>` is the prefix → owner check the note below asks for. It
+> differs from this table. The five agents own only `docs/board/**`, `docs/handoffs/TEMPLATE.md` and
+> their own handoff notes (project-manager), `docs/gdd/**` (product-manager), `games/*/math/**` and
+> `tools/sim/**` (mathematician), `games/*/service/**` (backend) and `games/*/client/**` (frontend).
+> Everything else is the lead's (the owner's), until an agent is given it: `client/**`
+> (the kernel and the shared game screen), `services/**`, `packages/**`, `tools/**`, every game's
+> assets, and the documents the lead keeps. This table is kept as phase 1 wrote it.
+
 > **Note for phase 2:** the `gate.sh` boundary check in *Eight Agents, One Slot* counts
 > distinct top-level folders in a diff. That does not work here, because a game is a
 > vertical slice and `games/synth-run/` legitimately contains four different owners' work.

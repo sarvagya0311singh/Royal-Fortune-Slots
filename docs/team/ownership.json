@@ -1,0 +1,83 @@
+{
+  "//": "WHO OWNS WHICH PATH — the one file the machine reads (step 74, the owner's ruling T2). Every file git tracks or would track has EXACTLY ONE owner; `pnpm ownership` (run by `pnpm lint`) fails on a file with none or on two owners whose patterns could meet. `pnpm gate <agent>` fails if an agent changed a path that is not its own. An agent NEVER edits another owner's path: it proposes the change in its handoff note. 'lead' is the owner (Sarvagya), the only one who edits this file.",
+  "//patterns": "Relative to the repository root. `*` = any characters inside one segment; `?` = one character; a final `**` = every file below that folder. Nothing else is special. Nothing is owned by default: a new top-level folder, tool or loose file is UNOWNED until the lead lists it here, and lint fails until then.",
+  "//future": "Some patterns name folders that do not exist yet, on purpose: docs/gdd/** (VR-1 makes it), games/*/client/** (frontend, P3c; Synth Run has no game-specific client code — its screen is the shared client/src/game/), tools/sim/** (its own step), qa/**, deploy/**, .github/** (qa's and devops' future folders, the lead's until those agents join, P2).",
+  "owners": {
+    "lead": [
+      ".claude/**",
+      ".dockerignore",
+      ".gitignore",
+      ".github/**",
+      "AGENTS.md",
+      "ARCHITECTURE.md",
+      "CLAUDE.md",
+      "Dockerfile",
+      "ERRATA-design-brief.md",
+      "Notes",
+      "compose.yaml",
+      "eight-agents-v2.md",
+      "eslint.config.js",
+      "package.json",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+      "slot-project-design-brief.md",
+      "tsconfig.base.json",
+
+      "client/**",
+      "packages/**",
+      "services/**",
+      "deploy/**",
+      "qa/**",
+
+      "games/*/assets/**",
+      "games/*/src/**",
+      "games/*/package.json",
+      "games/*/tsconfig.json",
+
+      "tools/assetgen/**",
+      "tools/control-chars/**",
+      "tools/drop-proxy/**",
+      "tools/lambda-local/**",
+      "tools/math-validate/**",
+      "tools/overlay-cover/**",
+      "tools/slot-deploy/**",
+      "tools/team-gate/**",
+
+      "docs/ART-BRIEF.md",
+      "docs/decisions.md",
+      "docs/logging-conventions.md",
+      "docs/handover-run-*.md",
+      "docs/run-*-close.md",
+      "docs/phase-1-part-*-close.md",
+      "docs/art/**",
+      "docs/maintenance/**",
+      "docs/phase-2/**",
+      "docs/reference/**",
+      "docs/releases/**",
+      "docs/steps/**",
+      "docs/team/**"
+    ],
+    "project-manager": [
+      "docs/board/**",
+      "docs/handoffs/TEMPLATE.md",
+      "docs/handoffs/????-??-??-project-manager-*.md"
+    ],
+    "product-manager": [
+      "docs/gdd/**",
+      "docs/handoffs/????-??-??-product-manager-*.md"
+    ],
+    "mathematician": [
+      "games/*/math/**",
+      "tools/sim/**",
+      "docs/handoffs/????-??-??-mathematician-*.md"
+    ],
+    "backend": [
+      "games/*/service/**",
+      "docs/handoffs/????-??-??-backend-*.md"
+    ],
+    "frontend": [
+      "games/*/client/**",
+      "docs/handoffs/????-??-??-frontend-*.md"
+    ]
+  }
+}
