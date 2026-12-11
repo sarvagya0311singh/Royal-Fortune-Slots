@@ -1979,6 +1979,11 @@ process lives. That is why the process-death halves of rows 23 **and 27** are pa
 
 Not started until the owner says so. Recorded here so phase 1 builds *into* it.
 
+> **2026-12-11 — phase 2 began, by the owner's word** (step 73). His rulings P1–P9 — the five-agent
+> start, pairs tested by a first real job, a markdown board first, Viking Raid at 93–94 %, Synth Run's
+> RTP measured not tuned, the Lambda staying in Sydney, one new mechanic, the step numbering — are
+> in `docs/decisions.md` (2026-12-11, step 73); the game's brief is `docs/phase-2/viking-raid-brief.md`.
+
 ### 15.1 What carries over
 
 Everything structural. The eight-agent roster maps onto this repository through the
