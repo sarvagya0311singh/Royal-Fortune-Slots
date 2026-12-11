@@ -200,10 +200,11 @@ export type SpinFace = 'idle' | 'stop' | 'auto';
 
 export interface GameScene {
   /**
-   * STEP 69 (L1): put everything this scene draws on the GPU — and every sheet
-   * made from a preloaded picture, the blurred symbols included — BEFORE the
-   * slot's cover lifts (`ui/pixiAssets.ts`'s `uploadToGpu`, Pixi's prepare
-   * system). Resolves with what was uploaded, for L8's statement.
+   * STEP 69 (L1): put every sheet made from a preloaded picture on the GPU — the
+   * blurred symbols included — BEFORE the slot's cover lifts (`ui/pixiAssets.ts`'s
+   * `uploadToGpu`, Pixi's prepare system). STEP 70: the sheets only, never the
+   * stage (handing prepare the stage broke every BitmapText; see `uploadToGpu`).
+   * Resolves with what was uploaded, for L8's statement.
    */
   uploadToGpu(): Promise<{ readonly sheets: number; readonly bytes: number }>;
   /**
@@ -916,7 +917,8 @@ export async function createGameScene(
   app.ticker.add(presentationTick);
 
   return {
-    uploadToGpu: () => uploadToGpu(app.renderer, app.stage),
+    // STEP 70 (hotfix): the preloaded sheets only — never the stage (see uploadToGpu).
+    uploadToGpu: () => uploadToGpu(app.renderer),
 
     motion(): ReelSpin {
       return motion;

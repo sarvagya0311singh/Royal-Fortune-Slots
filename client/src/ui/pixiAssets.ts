@@ -32,7 +32,7 @@
 // measurement in every step doc since: `/` fetches two JS files and no renderer
 // chunk.
 import { Assets as PixiAssets, Cache, ImageSource, Rectangle, Sprite, Texture } from 'pixi.js';
-import type { Container, Renderer, TextureSource } from 'pixi.js';
+import type { Renderer, TextureSource } from 'pixi.js';
 // STEP 67: `uploadToGpu` below uses Pixi v8's PREPARE SYSTEM, which Pixi does
 // not install by default. STEP 68 MOVED ITS INSTALLING IMPORT (`import
 // 'pixi.js/prepare'`) to `game/GameScene.ts`: written here, the bundler put the
@@ -170,11 +170,24 @@ async function sheetSource(url: string, scale: number): Promise<TextureSource> {
 const made = new Set<TextureSource>();
 
 /**
- * STEP 67 — PUT A SCENE ON THE GPU BEFORE IT IS SHOWN (L1: "for Pixi, its
- * textures are uploaded to the GPU"). Uploads everything in `root` (its sprites'
- * sheets, its bitmap text, its graphics) AND every sheet made from a preloaded
+ * STEP 67 — PUT A SCENE'S PICTURES ON THE GPU BEFORE IT IS SHOWN (L1: "for Pixi,
+ * its textures are uploaded to the GPU"): every sheet made from a preloaded
  * picture, including those no sprite shows yet (the blurred symbols, SPIN's other
  * faces), so the first spin uploads nothing either.
+ *
+ * STEP 70 (HOTFIX) — TEXTURES ONLY, NEVER THE SCENE'S ROOT. Until step 70 this
+ * uploaded `[root, ...made]`, and handing prepare the root made it "upload" every
+ * BitmapText in the scene: Pixi's `PrepareUpload.uploadBitmapText` calls the
+ * text pipe's `initGpuText`, which builds a NEW proxy and overwrites
+ * `_gpuData[renderer.uid]` without checking for one. The scene has already been
+ * drawn beneath the cover, so every text HAD a proxy, and the replaced one was
+ * left in the render group. The next time a text changed and the instructions
+ * were rebuilt — at SPIN, when the win box's message changes — Pixi's batcher met
+ * an element with no texture (`element.texture._source` of undefined), the throw
+ * stopped the ticker, and the game went black (production, 2026-12-11). Texts
+ * and graphics need no upload here: the scene is drawn every frame beneath the
+ * cover for at least `timing.coverMinimumMs`, which puts them on the GPU the
+ * ordinary way.
  *
  * Pixi v8's `renderer.prepare.upload` (installed by the import at the top) does
  * the work: it queues the items and uploads a few per frame on the ticker,
@@ -182,8 +195,8 @@ const made = new Set<TextureSource>();
  * makes one — has nothing on the GPU, so this runs on every entry; the pictures
  * themselves are the visit's (L8) and are not downloaded or decoded again.
  */
-export async function uploadToGpu(renderer: Renderer, root: Container): Promise<{ readonly sheets: number; readonly bytes: number }> {
-  await renderer.prepare.upload([root, ...made]);
+export async function uploadToGpu(renderer: Renderer): Promise<{ readonly sheets: number; readonly bytes: number }> {
+  await renderer.prepare.upload([...made]);
   // L8: what a sheet costs on the GPU, estimated as for decoded memory — its
   // pixels × 4 (RGBA, no mipmaps). Counted over the preloaded sheets; the bitmap
   // fonts' two pages (Pixi's own loader) add 2 × 1,048,576.
