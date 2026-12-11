@@ -23,20 +23,35 @@ exception: the owner writes his own **sign-off** line in a ticket at Lead Review
 
 ## In Progress
 
-*(none)*
+### VR-1 · Viking Raid's Game Design Document
+
+- **Owner:** product-manager (assigned 2026-12-11; the owner starts it with
+  `@agent-product-manager Do VR-1 on the board: Viking Raid's GDD. One ticket, then your handoff note.`)
+- **Gate:** 1 — GDD sign-off
+- **Delivers:** `docs/gdd/viking-raid/GDD.md`, which must:
+  1. answer **all eight** questions under "QUESTIONS THE GDD MUST ANSWER" in
+     `docs/phase-2/viking-raid-brief.md`, each under its own heading and number (1 grid and
+     paylines · 2 symbols and the wild · 3 the scatter · 4 free games · 5 what the player sees ·
+     6 autoplay, turbo and disconnect during free games · 7 the paytable pages · 8 the art list);
+  2. write down as **decided** everything the owner's brief or rulings already decide, quoting his
+     words;
+  3. wherever the owner has **not** decided, give **2–3 options** (what each costs, what each
+     gives) and **one recommendation**, marked "**owner decides at gate 1**", never a silent pick;
+  4. write **no maths number** (no pay, RTP, reel strip, symbol weight, hit frequency or volatility
+     figure): each one is written "**mathematician, gate 2**". The RTP target 93 %–94 % is the
+     owner's, quoted only;
+  5. leave the architect's open question (where free-games state lives) unanswered;
+  6. add no second mechanic (P8).
+- **Also delivers:** `docs/handoffs/<YYYY-MM-DD>-product-manager-VR-1.md`, from the template, with
+  every open question for the owner numbered.
+- **Needs:** the brief (exists); the product manager's role file (exists, step 74).
+- **Then:** Lead Review, after the owner runs `pnpm gate product-manager` (it has no shell).
+- **Handoffs:** [commission, project manager, 2026-12-11](../handoffs/2026-12-11-project-manager-VR-1.md)
+- **Sign-off:** —
 
 ## Ready
 
-### VR-1 · Viking Raid's Game Design Document
-
-- **Owner:** product-manager
-- **Gate:** 1 — GDD sign-off
-- **Delivers:** `docs/gdd/viking-raid/GDD.md`, answering every question in
-  `docs/phase-2/viking-raid-brief.md` ("QUESTIONS THE GDD MUST ANSWER"), with options and a
-  recommendation wherever the owner has not decided; every maths number marked "mathematician, gate 2".
-- **Needs:** the brief (exists); the product manager's role file (exists, step 74).
-- **Handoffs:** *(none yet)*
-- **Sign-off:** —
+*(none)*
 
 ## Backlog
 
