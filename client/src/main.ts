@@ -67,6 +67,7 @@
 // chunk holds Pixi, and the network panel showing `/` not fetching it.
 import { loadGameArt, loadShellAssets } from './core/assets';
 import { idsWithPrefix, listFor, preloader } from './core/preload';
+import { runLobbyCover } from './core/coverSequence';
 import { createLoadingCover } from './ui/LoadingCover';
 import type { LoadingCover } from './ui/LoadingCover';
 import { assertLayoutAnchors } from './core/layoutAudit';
@@ -125,6 +126,8 @@ const mount = document.getElementById('stage-root');
 if (mount === null) {
   throw new Error('main.ts: no #stage-root element — index.html and main.ts disagree.');
 }
+/** STEP 72: the stage, narrowed, for the functions at the bottom of this file (they run after it is set). */
+const stageRoot: HTMLElement = mount;
 
 // Top-level await, not a floating promise. Vite targets browsers with native
 // module-level await, so there is no reason to wrap this in an
@@ -180,11 +183,19 @@ if (import.meta.env.DEV) watchCovers(mount);
 // picture an element names is painted only once decoded (`ui/domAssets.ts`), so
 // nothing beneath can be half-drawn when the cover lifts. `openTheLobby` at the
 // bottom of this file follows the lobby's load and lifts it.
+//
+// STEP 72: THE SAME COVER IS THE WAY BACK. Returning to the lobby from a game
+// (HOME, or the browser's back) shows it again over the game, tears the game
+// down beneath it and lifts it when the lobby is complete (the owner's ruling,
+// 2026-12-11). So it is now made on every page load — on a game's address too,
+// where it stays hidden until the first return — and keeps its name.
 const COVER_ART = listFor(assets, ['ui.loading.track', 'ui.loading.fill']);
 await preloader.load(COVER_ART).done.catch(() => {});
-const openingCover: LoadingCover | null =
-  gameIdFromPath(window.location.pathname) === null ? createLoadingCover(mount, assets, { name: 'opening-cover', title: 'ROYAL FORTUNE SLOTS' }) : null;
-openingCover?.show();
+const lobbyCover: LoadingCover = createLoadingCover(mount, assets, { name: 'opening-cover', title: 'ROYAL FORTUNE SLOTS' });
+const opensOnLobby = gameIdFromPath(window.location.pathname) === null;
+if (opensOnLobby) lobbyCover.show();
+/** True from a lobby cover's `show` to its reveal (step 72: one at a time). */
+let lobbyCoverRunning = false;
 
 // ---------------------------------------------------------------------------
 // The top bar. It is built BEFORE the router and outlives every screen, because
@@ -524,6 +535,12 @@ const resolve: ResolveScreen = (path, navigate) => {
 // the popstate listener, so everything else can be wired against a router that
 // exists before the first screen is mounted.
 const router = new Router(mount, resolve, (path) => {
+  // STEP 72: the browser's BACK from a game lands here with the lobby already
+  // mounted (the router tears down and mounts in one go, in this same task, so
+  // no frame has been painted yet): the lobby's cover goes up over it now. HOME
+  // does the same thing the other way round — cover first, then the navigation
+  // (`returnToLobby` below) — and is already covered when it reaches this line.
+  const returning = model.route === 'game' && gameIdFromPath(path) === null;
   // THE TOP BAR'S ROUTE, WIRED FOR REAL. Step 02 built `homeEnabled` as a
   // getter derived from this field precisely so that this one assignment is the
   // whole of it — there is no `homeEnabled` to set and therefore no way for the
@@ -540,6 +557,7 @@ const router = new Router(mount, resolve, (path) => {
   // STEP 26: ENTERING A SLOT IS GENUINE PLAYER INPUT (§7.2 names it). Here,
   // where every route change lands, rather than in the screen's `mount`.
   if (gameIdFromPath(path) !== null) connection.input('enter');
+  if (returning && !lobbyCoverRunning) returnToLobby(() => {});
 });
 
 // STEP 26: §7.3's BLOCKING OVERLAY, site-wide, built once, above both screens.
@@ -648,8 +666,12 @@ const paytablePopup: PaytablePopup = createPaytablePopup(mount, assets);
 const controller = new TopBarController(
   model,
   (intents) => new TopBarDomView(mount, assets, intents),
+  // STEP 72: HOME, from a game, is a RETURN: the lobby's cover goes up FIRST, and
+  // only then is the game torn down (the navigation) beneath it.
   () => {
-    router.navigate(LOBBY_PATH);
+    returnToLobby(() => {
+      router.navigate(LOBBY_PATH);
+    });
   },
   // STEP 31: what the profile ring MEANS. The controller refuses it while
   // `profileEnabled` is false, so this runs only when the ring is lit.
@@ -726,7 +748,7 @@ router.start();
 // STEP 68: the opening cover follows the LOBBY's load (L4: the lobby only), then
 // the rest loads in the background. Not awaited: the session below is the page's,
 // not the cover's.
-if (openingCover !== null) void openTheLobby(openingCover, mount);
+if (opensOnLobby) void openTheLobby(lobbyCover, mount);
 
 // ---------------------------------------------------------------------------
 // The server, LAST and deliberately not awaited before the page is built.
@@ -804,26 +826,65 @@ interface DebugForce {
  * (`game.splash`, from each game's own manifest, if it has one). A popup opened
  * before its files are in asks for them first (`ui/cover.ts`).
  */
-async function openTheLobby(cover: LoadingCover, stage: HTMLElement): Promise<void> {
-  void preloader.load(paintUrlsIn(stage)).done.catch(() => {});
-  const lobby = router.screen();
-  const games = lobby instanceof LobbyScreen ? await lobby.settled() : [];
-  await cover.until((onProgress) => preloader.load([...COVER_ART, ...paintUrlsIn(stage)], { onProgress }));
-  cover.reveal();
-  if (import.meta.env.DEV) log.scene(() => `[loading] the lobby is shown · the visit holds ${String(preloader.stats().files)} pictures`);
-
-  const report = (what: string) => (error: unknown) => {
-    log.error(`[loading] the background loading of ${what} did not finish; each popup asks again when it opens.`, error);
-  };
-  void preloader.load(listFor(assets, idsWithPrefix(assets, ['profile.', 'ui.', 'modal.']))).done.catch(report("the platform's popups"));
-  for (const game of games) {
-    void loadGameArt(game.id).then(
-      (art) => {
-        if (art.hasFrame('game.splash')) void preloader.load(listFor(art, ['game.splash'])).done.catch(report(`${game.id}'s splash`));
+async function openTheLobby(cover: LoadingCover, stage: HTMLElement, leave: () => void = () => {}): Promise<void> {
+  // STEP 72: the order is `core/coverSequence.ts`'s, shared by the page's opening
+  // and every return from a game, and tested there.
+  lobbyCoverRunning = true;
+  try {
+    await runLobbyCover({
+      // At page open the cover went up before the page was built; shown again it
+      // would restart L2's clock, so it is shown only if it is not up.
+      show: () => {
+        if (!cover.read().shown) cover.show();
       },
-      report(`${game.id}'s manifest`),
-    );
+      leave,
+      settled: async () => {
+        void preloader.load(paintUrlsIn(stage)).done.catch(() => {});
+        const lobby = router.screen();
+        return lobby instanceof LobbyScreen ? lobby.settled() : [];
+      },
+      load: () => cover.until((onProgress) => preloader.load([...COVER_ART, ...paintUrlsIn(stage)], { onProgress }), { hold: false }),
+      hold: () => cover.hold(),
+      reveal: () => {
+        cover.reveal();
+        if (import.meta.env.DEV) log.scene(() => `[loading] the lobby is shown · the visit holds ${String(preloader.stats().files)} pictures`);
+      },
+      background: (games) => {
+        const report = (what: string) => (error: unknown) => {
+          log.error(`[loading] the background loading of ${what} did not finish; each popup asks again when it opens.`, error);
+        };
+        void preloader.load(listFor(assets, idsWithPrefix(assets, ['profile.', 'ui.', 'modal.']))).done.catch(report("the platform's popups"));
+        for (const game of games) {
+          void loadGameArt(game.id).then(
+            (art) => {
+              if (art.hasFrame('game.splash')) void preloader.load(listFor(art, ['game.splash'])).done.catch(report(`${game.id}'s splash`));
+            },
+            report(`${game.id}'s manifest`),
+          );
+        }
+      },
+    });
+  } finally {
+    lobbyCoverRunning = false;
   }
+}
+
+/**
+ * STEP 72 — BACK TO THE LOBBY, BEHIND THE LOBBY'S COVER (the owner's ruling,
+ * 2026-12-11): the cover up, then `leave` (HOME's navigation: the game torn down
+ * and the lobby built beneath it, steps 70/71's path unchanged), then the lobby's
+ * data and pictures, the 0.8 s, the reveal. A second return while one is running
+ * just leaves (the cover is already up). The lobby's pictures are the visit's
+ * (L8), so the bar fills at once; what the cover waits for is the lobby's DATA —
+ * the catalog and the featured game's manifest, fetched again on every return
+ * (step 04; the owner kept both, 2026-12-11).
+ */
+function returnToLobby(leave: () => void): void {
+  if (lobbyCoverRunning) {
+    leave();
+    return;
+  }
+  void openTheLobby(lobbyCover, stageRoot, leave);
 }
 
 /** `?transport=` → which transport this page mounts. Hoisted: called above, declared here. */

@@ -24,7 +24,7 @@ import type { Assets } from '../core/assets';
 import { loadingCover as box } from '../core/layout';
 import { log } from '../core/log';
 import type { PreloadJob } from '../core/preload';
-import { timing } from '../core/timing';
+import { holdCover } from '../core/coverSequence';
 import { createCover } from './cover';
 import { applyBackground, applySprite } from './domAssets';
 import { preloader } from '../core/preload';
@@ -106,11 +106,13 @@ export function createLoadingCover(mount: HTMLElement, assets: Assets, options: 
     root.dataset.progress = progress.toFixed(3);
   };
 
-  const holdMinimum = async (): Promise<void> => {
-    await painted;
-    const left = shownAt + timing.coverMinimumMs - performance.now();
-    if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
-  };
+  // STEP 72: L2's arithmetic moved to `core/coverSequence.ts` (`holdCover`), so a
+  // Node test can check it; the clock here is the browser's.
+  const holdMinimum = (): Promise<void> =>
+    holdCover(painted, () => shownAt, {
+      now: () => performance.now(),
+      wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    });
 
   const tap = (): Promise<void> =>
     new Promise((resolve) => {
