@@ -25,6 +25,12 @@ tools/assetgen/.venv/
 .claude/*
 !.claude/agents/
 
+# STEP 76: the owner's own local tool folder (another coding tool's settings),
+# not project truth and not anyone's to change. Ignored so git does not list it
+# as untracked — otherwise `pnpm ownership` (in `pnpm lint`) and `pnpm gate`
+# would count its files and fail on them, since no owner is listed for them.
+.codex/
+
 # Python bytecode from running the generator.
 __pycache__/
 

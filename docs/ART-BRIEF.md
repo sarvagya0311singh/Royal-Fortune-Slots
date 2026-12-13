@@ -46,6 +46,18 @@ and the game needs no code changes at all.
    cannot establish a licence, do not add the file. An empty licence field is a launch blocker,
    and in phase 2 QA is expected to fail the build on one.
 
+### Text in the art — the owner's rulings (step 76, 2026-12-12)
+
+Three rulings, written here because Viking Raid's GDD (findings F1 and F2, step 75) asked where
+"no text in the art" applies:
+
+- **Card ranks are allowed on a GAME's symbols.** A, K, Q, 10 and 9, carved or drawn, are symbols,
+  not words. (Synth Run's "No symbol carries text", below, is Synth Run's style, not this rule.)
+- **A game's KEY ART may show the GAME'S TITLE**: the lobby hero (`lobby.hero.<id>`) and
+  `game.splash`, as Synth Run's do.
+- **The PLATFORM's UI art never carries text** (unchanged: the kit's rule 1, "No text in the art",
+  below). Every title, label and value on it is live text.
+
 ## Style — Synth Run is neon synthwave (step 38)
 
 A night city of neon towers on a mirrored, gridded floor under a striped retro sun; hot magenta

@@ -2,7 +2,10 @@
 
 **Writer:** the lead, until the project manager's first **working** session (step 74's dry run was
 read-only and does not count). After that, **only the project manager** writes this file. The one
-exception: the owner writes his own **sign-off** line in a ticket at Lead Review (T6).
+exception: a ticket's **sign-off** line at Lead Review, and that ticket's move to Done with it,
+which the **lead session** writes when the owner says so (the owner's ruling, step 78, amending T6).
+
+**Questions for the owner:** every one, open or answered, is in [`QUESTIONS.md`](QUESTIONS.md).
 
 **Columns:** Backlog → Ready → In Progress → Lead Review → Done, plus **Rework**.
 **Rework outranks new work.** A ticket reaches **Done** only after the owner's written sign-off.
@@ -19,101 +22,98 @@ exception: the owner writes his own **sign-off** line in a ticket at Lead Review
 
 ## Lead Review
 
+*(none)*
+
+## In Progress
+
+*(none)*
+
+## Ready
+
+### SR-1 · The RTP simulator, checked against Synth Run's real engine
+
+- **Owner:** **mathematician**, with the **backend** (assigned 2026-12-12, step 79, by the lead on
+  the owner's instruction)
+- **Gate:** — (not one of the four; reviewed by the owner in Lead Review like every ticket)
+- **Delivers:** Synth Run's first measured RTP (P6: measured, not tuned), from a simulator in
+  `tools/sim/` run against Synth Run's real engine.
+- **Status:** **Ready** (the owner, 2026-12-12). The mathematician's and backend's role files exist
+  since step 79 (`.claude/agents/mathematician.md`, `.claude/agents/backend.md`). Both ran their read-only
+  dry runs on 2026-12-13 and wrote nothing (step 79 §3). Next: the project manager writes its commission and it goes to In Progress. It does
+  **not** wait for gate 1.
+- **Handoffs:** [board update, project manager, 2026-12-12](../handoffs/2026-12-12-project-manager-BOARD.md)
+- **Sign-off:** —
+
+## Backlog
+
+### VR-2 · Viking Raid's maths
+
+- **Owner:** mathematician
+- **Gate:** 2 — maths freeze
+- **Delivers:** Viking Raid's maths at RTP 93 %–94 % (P5).
+- **Blocked by:**
+  1. **SR-1 Done** (the simulator that proves it);
+  2. **the free-games-state design, step 77.** The owner has ruled the state lives on the server,
+     in Postgres (passed on by the lead, 2026-12-12); step 77 designs how;
+  3. VR-1 signed off at gate 1 (its line is not yet in VR-1; see above).
+- **Handoffs:** *(none yet)*
+- **Sign-off:** —
+
+### VR-3 · Viking Raid's screens on placeholder art
+
+- **Owner:** frontend
+- **Gate:** 3 — playable build
+- **Delivers:** Viking Raid playable in the browser on placeholder art.
+- **Needs:** VR-2 signed off at gate 2; the frontend's role file (P3 pair c, not written yet).
+- **Handoffs:** *(none yet)*
+- **Sign-off:** —
+
+## Done
+
 ### VR-1 · Viking Raid's Game Design Document
 
-- **Owner:** product-manager (assigned 2026-12-11; the GDD was written 2026-12-11)
-- **Gate:** 1 — GDD sign-off. **Waiting for the owner.**
-- **Gate result:** `pnpm gate product-manager 79b7978` → **PASS** (2 paths:
-  `docs/gdd/viking-raid/GDD.md`, `docs/handoffs/2026-12-11-product-manager-VR-1.md`). Run by the
-  lead before commit `4936249`, and run again by the project manager on 2026-12-11: PASS.
+- **Owner:** product-manager (assigned 2026-12-11; the GDD was written 2026-12-11; reworked
+  2026-12-12 with the owner's gate-1 answers)
+- **Gate:** 1 — GDD sign-off. **Signed off 2026-12-12**; the line below and the move to Done were
+  written by the lead session on the owner's instruction (the owner's ruling, step 78, amending T6;
+  QUESTIONS.md PM-1).
+- **Gate result:** first draft: `pnpm gate product-manager 79b7978` → **PASS** (run by the lead
+  before commit `4936249`, and by the project manager on 2026-12-11). Since 2026-12-12, while
+  several agents' work is uncommitted, **the lead session's per-agent snapshot check is the agent's
+  gate result** (the owner's ruling, step 78; QUESTIONS.md PM-3). Each check looks up every file the
+  agent's call changed with `tools/team-gate/ownership.ts`'s `ownersOf`:
+  - 2026-12-12, step 76, **product-manager** (the gate-1 Rework): **PASS** —
+    `docs/gdd/viking-raid/GDD.md`, `docs/handoffs/2026-12-12-product-manager-VR-1.md`, both
+    product-manager's.
+  - 2026-12-12, step 76, **project-manager** (the board session): **PASS** —
+    `docs/board/BOARD.md`, `docs/handoffs/2026-12-12-project-manager-BOARD.md`, both
+    project-manager's.
+  - 2026-12-12, step 78, **product-manager** (the owner's answers): **PASS** —
+    `docs/gdd/viking-raid/GDD.md`, `docs/handoffs/2026-12-12-product-manager-VR-1-answers.md`, both
+    product-manager's.
+  - 2026-12-12, step 78, **project-manager** (questions copied, gate results recorded): **PASS** —
+    `docs/board/BOARD.md`, `docs/board/QUESTIONS.md`,
+    `docs/handoffs/2026-12-12-project-manager-VR-1.md`, all project-manager's. (Added by the lead
+    session with the sign-off.)
+- **Open questions on this ticket:** Q6–Q11 in [`QUESTIONS.md`](QUESTIONS.md) (the product
+  manager's D42–D47), all Open.
 
 #### For the owner, in plain words
 
-**What the GDD decides.** Nothing new on its own. It writes down as **decided** only what you and
-the platform already settled, quoting you: the name and Norse theme, the five pictures, low symbols
-carved in wood, the palette and style, the three animations, the one feature (free games by
-scatter, P8), 3 scatters give 8 free games, 3 more during free games give 8 more, the RTP target
-93 %–94 % (quoted, never computed), and "keep it simple for now". It also inherits every platform
-rule unchanged (the server decides money, the 1180 × 800 stage and both bars, full commas, nothing
-stretches, no `WILD` on reel 1, the seven-state spin machine). Everything else is one of **33 open
-decisions, D1–D33**, each with 2–3 options and one recommendation for you. It writes **no maths
-number**: every pay, strip, cap and frequency says "mathematician, gate 2" (GDD §12). It leaves the
-architect's question (where free-games state lives) **unanswered** (GDD §10), and adds no second
-mechanic (GDD §9 lists what was left out).
+**Where it stands (2026-12-12, step 78).** You answered gate 1 on 2026-12-12 and sent VR-1 back
+for a rework; the product manager wrote your answers into the GDD the same day (D1–D33 and
+questions 34–36 "DECIDED (owner, gate 1, 2026-12-12)", GDD §11). You then answered D37–D41 and
+PM-1–PM-4 (all recorded, verbatim, in [`QUESTIONS.md`](QUESTIONS.md)), and the product manager
+wrote those answers into the GDD too (its `-answers` note). Every recorded gate result above is
+**PASS**.
 
-**What you decide to pass gate 1.** Answer each line, for example "D8: b". The product manager's
-recommendation is in brackets; it is a proposal, not a decision. Full options, costs and gains: GDD
-§11 and each D-number's own section.
+**Still open on this ticket:** Q6–Q11 (the product manager's D42–D47: two totals to confirm, the
+horns behind or over the shield, "the horns sound" with no sound yet, the rune glow dropped, and
+which win stage animates). The product manager asks for them "at sign-off", except Q8 (D44), which
+is for the art stage. Whether VR-1 is signed off before or after they are answered is yours.
 
-*Grid, symbols, scatter (Q1–Q3)*
-1. **D1** Grid and lines (a: reuse Synth Run's 5 × 3 and 50 lines)
-2. **D2** Bet ladder (a: Synth Run's)
-3. **D3** Which picture is the scatter (a: the rune stone)
-4. **D4** The wild (a: like Synth Run's, new picture: **you name its subject**)
-5. **D5** Pay tiers by shape (a: three tiers: helmet / axe, longship, raven / wood: **you confirm
-   or change the ranking**)
-6. **D6** The wooden low symbols (a: A K Q 10 9)
-7. **D7** Which symbols animate (a: only the three you named, on trigger and on win)
-8. **D8** Which reels carry the scatter (b: reels 1, 3 and 5)
-9. **D9** At most one scatter per reel (a: yes)
-10. **D10** Does the scatter pay (a: no, it only triggers)
-11. **D11** Does the wild replace the scatter (a: never)
-12. **D12** What 4 or 5 scatters give (only matters if D8 is a; then a: the same 8)
-
-*Free games (Q4)*
-13. **D13** The free games' bet (a: the trigger spin's, bet stepper locked)
-14. **D14** The reel set (a: the base game's)
-15. **D15** A multiplier (a: none)
-16. **D16** A retrigger limit (b: a cap on total free games; the cap's value is the mathematician's)
-17. **D17** XP during free games (a: none)
-
-*What the player sees (Q5)*
-18. **D18** Trigger spin order (a: line wins first, then the trigger)
-19. **D19** Entering (a: platform popup, waits for START)
-20. **D20** The counter (a: a new plate over the frame's top edge, "FREE GAME 3 OF 8")
-21. **D21** Running total and balance (a: credited per free game as it lands)
-22. **D22** A retrigger (a: a self-closing "8 MORE FREE GAMES" popup)
-23. **D23** Leaving (a: popup with the total, CONTINUE)
-24. **D24** Does the screen change (a: no, only the counter appears)
-
-*Autoplay, turbo, disconnect (Q6)*
-25. **D25** How each free game starts (a: they play themselves after START)
-26. **D26** Autoplay at the trigger (a: stops)
-27. **D27** Turbo (a: stays live)
-28. **D28** Other controls (a: disabled as during a round; home stays live)
-29. **D29** Disconnect, reload or leaving (a: resume where it stopped)
-30. **D30** The idle timeout (a: unchanged; resume covers it)
-
-*Paytable and art (Q7–Q8)*
-31. **D31** Where the FREE GAMES page goes (a: a second RULES page)
-32. **D32** The scatter on PAYS (a: first column of page 1)
-33. **D33** The game's id (a: `viking-raid`)
-
-*Three more, from the product manager's handoff note*
-34. **Confirm two readings of your words** (GDD §2.1 rows 12–13): "free games" take no bet and are
-    played even if the balance cannot pay another spin; a "SCATTER" counts anywhere in the 15
-    visible cells. If either is not what you meant, it becomes an open decision.
-35. **The lobby entry for Viking Raid** (my open question 1, carried by the product manager):
-    a: Viking Raid featured, Synth Run a placeholder tile · b: Synth Run stays featured, Viking Raid
-    gets the placeholder tile, its hero drawn now and shown when you choose · c: a per-game tile
-    picture (a new art convention and a lead-owned lobby change). Recommended: b for VR-3, with c or
-    a later. (GDD Q8 §8.3 calls this "O1 in the handoff"; it is question 35 there.)
-36. **Sound:** confirm Viking Raid has no sound for now (the brief does not mention it).
-
-**How to sign.** Write your own line below, under **Sign-off**, with the date and your answers, for
-example `GATE 1 SIGNED 2026-12-xx, Sarvagya: D1 a, D2 a, … D4 a (the wild is …), … 34 yes, 35 b,
-36 yes`. Or send it back with your notes and I move it to **Rework**. The product manager's note
-also proposes three lead-owned follow-ups for after sign-off (an ART-BRIEF section for Viking Raid,
-a `docs/decisions.md` line recording your answers, and changes needed only if you pick D4 c, D30 b
-or D31 b). Those are yours to make or refuse.
-
-**What starts after sign-off.**
-- **SR-1 can start any time.** It does not wait for gate 1. It needs only the mathematician's and
-  backend's role files (P3 pair b), which are yours to write; when they exist, I move it to Ready.
-- **VR-2 waits for three things:** gate 1 signed (this ticket), SR-1 Done, and the free-games state
-  decision (where the games left and the running total live between spins), made with you at the
-  maths/backend stage before any engine code. Your answers to D21 and D29 are inputs to it.
-- **VR-3** waits for VR-2 at gate 2 and the frontend's role file (P3 pair c).
+**Sign-off:** by your ruling of step 78, the lead session writes the `Sign-off` line below when you
+say so, and moves VR-1 to Done with it. The project manager does not.
 
 #### The ticket as commissioned
 - **Delivers:** `docs/gdd/viking-raid/GDD.md`, which must:
@@ -133,56 +133,18 @@ or D31 b). Those are yours to make or refuse.
 - **Also delivers:** `docs/handoffs/<YYYY-MM-DD>-product-manager-VR-1.md`, from the template, with
   every open question for the owner numbered.
 - **Needs:** the brief (exists); the product manager's role file (exists, step 74).
-- **Then:** Lead Review (reached 2026-12-11). Done only after the owner's sign-off below; Rework if
-  he sends it back.
+- **Then:** Lead Review (reached 2026-12-11; again after the 2026-12-12 rework). Done only after the
+  owner's sign-off below; Rework if he sends it back.
 - **Handoffs:**
   - [commission, project manager, 2026-12-11](../handoffs/2026-12-11-project-manager-VR-1.md)
   - [the GDD's handoff, product manager, 2026-12-11](../handoffs/2026-12-11-product-manager-VR-1.md)
   - [moved to Lead Review, project manager, 2026-12-11](../handoffs/2026-12-11-project-manager-VR-1-lead-review.md)
+  - [rework with the gate-1 answers, product manager, 2026-12-12](../handoffs/2026-12-12-product-manager-VR-1.md)
+  - [board update, project manager, 2026-12-12](../handoffs/2026-12-12-project-manager-BOARD.md)
+  - [the owner's later answers written in, product manager, 2026-12-12](../handoffs/2026-12-12-product-manager-VR-1-answers.md)
+  - [questions copied and gate results recorded, project manager, 2026-12-12](../handoffs/2026-12-12-project-manager-VR-1.md)
+- **The owner's gate-1 answers:** [`docs/steps/76-gate-1.md`](../steps/76-gate-1.md); every
+  question and his answers: [`QUESTIONS.md`](QUESTIONS.md)
 - **The GDD:** [`docs/gdd/viking-raid/GDD.md`](../gdd/viking-raid/GDD.md) (§11: every decision on
   one page)
-- **Sign-off:** — *(the owner writes this line)*
-
-## In Progress
-
-*(none)*
-
-## Ready
-
-*(none)*
-
-## Backlog
-
-### SR-1 · The RTP simulator, checked against Synth Run's real engine
-
-- **Owner:** mathematician + backend
-- **Gate:** — (not one of the four; reviewed by the owner in Lead Review like every ticket)
-- **Delivers:** Synth Run's first measured RTP (P6: measured, not tuned), from a simulator in
-  `tools/sim/` run against Synth Run's real engine.
-- **Needs:** the mathematician's and backend's role files (P3 pair b, not written yet). It does
-  **not** wait for gate 1: it moves to Ready as soon as those role files exist.
-- **Handoffs:** *(none yet)*
-- **Sign-off:** —
-
-### VR-2 · Viking Raid's maths
-
-- **Owner:** mathematician
-- **Gate:** 2 — maths freeze
-- **Delivers:** Viking Raid's maths at RTP 93 %–94 % (P5).
-- **Needs:** VR-1 signed off at gate 1; SR-1 Done (the simulator that proves it); the
-  architect's open question (where free-games state lives) decided with the owner first.
-- **Handoffs:** *(none yet)*
-- **Sign-off:** —
-
-### VR-3 · Viking Raid's screens on placeholder art
-
-- **Owner:** frontend
-- **Gate:** 3 — playable build
-- **Delivers:** Viking Raid playable in the browser on placeholder art.
-- **Needs:** VR-2 signed off at gate 2; the frontend's role file (P3 pair c, not written yet).
-- **Handoffs:** *(none yet)*
-- **Sign-off:** —
-
-## Done
-
-*(none)*
+- **Sign-off:** gate 1 signed off by the owner, 2026-12-12 — answers in docs/steps/76-gate-1.md and docs/steps/78-answers-and-questions.md

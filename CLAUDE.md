@@ -29,6 +29,9 @@ phase 1 looks finished.
 All development is on `dev`. `main` moves only by the owner's `git merge --ff-only dev`.
 Railway deploys from `main`.
 
+Claude Code never commits and never pushes on its own. A step ends with its changes UNCOMMITTED;
+the owner reviews, may edit, and says when to commit and when to push.
+
 ## The point of the project
 
 The owner's requirement is **not** that the game works. It is that he understands why every file
@@ -118,6 +121,7 @@ find a conflict that is *not* in the errata, stop and raise it — do not pick a
 
 ---
 
-**Current step: Phase 2 — step 73: phase 2 opens.
+**Current step: Phase 2 — step 79: the mathematician's and backend's role files (steps 76–79 are
+uncommitted, for the owner's review; this line is updated at the end of every step, QUESTIONS.md Q5).
 The game is live at https://client-production-d98bf824.up.railway.app/. The next item is decided
 by the owner.**

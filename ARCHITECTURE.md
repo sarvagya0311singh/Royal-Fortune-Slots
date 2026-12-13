@@ -39,8 +39,9 @@ disagree, this document wins, and every such case is listed in `ERRATA-design-br
 16. [Phase 3 — automation](#16-phase-3--automation)
 17. [Deferred, and why](#17-deferred-and-why)
 18. [Quick reference](#18-quick-reference)
-19. [Appendix A — the 50 paylines](#appendix-a--the-50-paylines)
-20. [Appendix B — the reel strips](#appendix-b--the-reel-strips)
+19. [The player's state in a game, and free games](#19-the-players-state-in-a-game-and-free-games) — step 77, design only
+20. [Appendix A — the 50 paylines](#appendix-a--the-50-paylines)
+21. [Appendix B — the reel strips](#appendix-b--the-reel-strips)
 
 ---
 
@@ -631,6 +632,12 @@ game has changed. No rebuild.
 
 ## 7. Session, connection and the round
 
+> **2026-12-12 · Step 77 (design, not built):** the player's state IN A GAME — free games — and the
+> `slot.state` request the client sends on entering a game are specified in
+> [§19](#19-the-players-state-in-a-game-and-free-games); their recovery and reconnect in §19.5.
+> **Revised at step 78:** free games are Viking Raid's own feature; the platform keeps an opaque
+> per-game state and enforces only money (§19's opening note).
+
 ### 7.1 Two transports, one seam
 
 Phase 1 part 1 uses **plain HTTP request/response**. Part 2 replaces it with **one
@@ -998,6 +1005,12 @@ reproduces any spin exactly. Built at step 14; needed constantly from step 19 on
 
 ## 9. Money and the wallet
 
+> **2026-12-12 · Step 77 (design, not built):** a free game moves the wallet inside the SAME
+> settlement as a paid spin, debiting nothing and crediting its win, with the free-games state
+> updated in that transaction: §19.3. The table is §19.1.
+> **Revised at step 78:** the wallet reads only the next round's generic money facts (paid or free,
+> the locked bet) that the game's slot service declares; the table is now the generic `game_state`.
+
 ### 9.1 Units
 
 **Whole coins. Plain JavaScript integers. No decimals, no `BigInt`.**
@@ -1364,6 +1377,14 @@ And in part 2, gated additionally on the connection machine being `READY`.
 - **Free spins reuses the same states.** Only context changes:
   `{ mode: 'base'|'free', spinsLeft: 0, multiplier: 1 }`. Six states, not forty.
 
+> **2026-12-12 · Step 78 · SUPERSEDED for free games (the owner's Q6 and his principle).** The feature's
+> popups are **ordinary popups on the shared dark cover, not spin-FSM states**, so `FREE_SPINS_INTRO` and
+> `FREE_SPINS_OUTRO` will not be added. Free games are **Viking Raid's own feature**: their context
+> (`spinsLeft` above) lives in Viking Raid's opaque state and its own client code, not in the kernel's
+> machine (§19). The kernel reads only the generic money fact `nextRound`. `BONUS_PICK` is untouched by
+> this ruling. (Pre-existing and still open: "Six states" above, while §10.1 has seven.)
+
+
 ### 10.6 Debug overlay
 
 A corner overlay showing the current state and the last ten transitions. Ten minutes of
@@ -1458,6 +1479,14 @@ The reel is **not** a tall scrolling image.
 ---
 
 ## 12. The contracts
+
+> **2026-12-12 · Step 77 (design, not built):** the free-games additions — the `slot.state` frame and
+> `GET /slot/:gameId/state`, `FreeGamesState`, `SlotStateResponse`, new fields on `SlotSpinRequest`,
+> `SlotSpinOutcome`, `SpinResult` and `SlotDefinition`, and three kernel events — are specified in
+> [§19.2](#192-the-new-request--slotstate-and-get-slotgameidstate) and
+> [§19.4](#194-the-new-fields). Nothing in `packages/contracts` has changed yet.
+> **Revised at step 78:** no `FreeGamesState`, no kernel `freeGames*` events; instead `NextRound`, an
+> opaque `state`, and an optional `gameData` in the definition (§19.4).
 
 Shared types live in `packages/contracts` and are imported by client and both services, so
 a change breaks compilation rather than production.
@@ -2118,6 +2147,699 @@ Reconnect         blocking overlay, one button, fresh session at the slot's idle
 Stage             the WHOLE site is one 1180 × 800 stage, scaled with letterbox
 Assets            loaded by manifest id, never by path; nothing is ever drawn in code
 ```
+
+## 19. The player's state in a game, and free games
+
+> **2026-12-12 · Step 78 · REVISED — FREE GAMES ARE VIKING RAID'S OWN FEATURE, NOT THE PLATFORM'S.**
+> The owner's principle, overruling his own S7 and step 77's open question 1: *"FREE GAMES ARE A
+> SLOT-SPECIFIC FEATURE OF VIKING RAID, NOT a platform capability. Synth Run has NO free games and
+> never will: base game only. Each future game may have its own features, and its own state."*
+> So the platform no longer knows what a free game is. It keeps, per (player, game), an **opaque
+> state** that only that game's slot service writes and reads, and it enforces **only money**, from
+> two generic facts the service declares about the **next** round. Step 77's design is kept below as
+> **§19.S, SUPERSEDED**, so the reason for every change can be read. Every step-77 choice
+> (C77-1 to C77-24) is re-checked in `docs/steps/78-answers-and-questions.md`. **Still design only:**
+> nothing here is built.
+
+**The problem.** A game may need state that outlives a spin. Viking Raid's free games need the games
+left, the bet they are locked to, and the feature's running total. Nothing on the server remembered
+anything about a player *in a game*. The slot service remembers nothing (§5.2).
+
+**The answer, in one paragraph.** The platform keeps one row per (player, game) in Postgres (S1, S2):
+the game's **opaque state** (JSON the platform never reads), and the **next round's money facts**,
+paid or free and, when free, the locked bet. On every spin it hands the state back to that game's
+slot service unchanged and tells it whether the round is free. The service answers with the result,
+the new state and the facts about the round after. The platform enforces the money: no debit on a
+free round, the locked bet whatever the client sends. It moves the row **in the same transaction**
+as the wallet and the round (S2). The feature's rules (Viking Raid's scatters, the 8 and the 5, the
+counter, the totals) live in Viking Raid's slot service. Its screens live in Viking Raid's client
+code. The platform and the kernel never name a feature, and Synth Run has no state at all.
+
+**The rule this keeps, and the one it no longer needs to bend.** CLAUDE.md: "Any `if` in the kernel
+naming a game or a feature is a bug." Under this design, no platform or kernel `if` names free
+games. The kernel reads one generic money fact, "is the next round free, and at which bet", in the
+way it already reads a balance. Everything else is the game's.
+
+### 19.1 The table — `game_state` (migration `009_game_state.sql`, a specification)
+
+```sql
+CREATE TABLE game_state (
+  player_id         uuid     NOT NULL REFERENCES players (id),
+  game_id           text     NOT NULL CHECK (game_id <> ''),
+  state             json,                               -- OPAQUE: written and read only by that game's slot service; NULL = none
+  next_round        text     NOT NULL CHECK (next_round IN ('paid', 'free')),
+  locked_bet_level  integer  CHECK (locked_bet_level >= 0),   -- an index, as on rounds
+  locked_total_bet  bigint   CHECK (locked_total_bet > 0),    -- whole coins (§9.1)
+  last_round_id     text     NOT NULL REFERENCES rounds (round_id),  -- the round that last wrote this row: its VERSION
+  created_at        bigint   NOT NULL,
+  updated_at        bigint   NOT NULL,
+  CONSTRAINT game_state_key   PRIMARY KEY (player_id, game_id),
+  CONSTRAINT game_state_lock  CHECK (
+       (next_round = 'paid' AND locked_bet_level IS NULL     AND locked_total_bet IS NULL)
+    OR (next_round = 'free' AND locked_bet_level IS NOT NULL AND locked_total_bet IS NOT NULL)),
+  CONSTRAINT game_state_times CHECK (created_at <= updated_at)
+);
+```
+
+- **`json`, not `jsonb`**, as for `rounds.result`. `json` keeps the exact text, so the service gets
+  back byte for byte what it wrote. The platform never queries inside it.
+- **A row is created only when a service first returns a state, or declares a free next round.**
+  Synth Run never does, so it never has a row (Q8). A row whose state goes back to none and whose
+  next round is paid is **kept** (step 77's C77-2), with `state` NULL.
+- **`last_round_id` is the row's version.** The settlement's re-check (§19.3) compares it with what
+  the decision read, so a spin computed from a stale state can never settle.
+- **No ceiling column, and no ceiling anywhere (Q5).** The maths keeps free games balanced: the
+  mathematician designs the scatter frequency inside the 93 %–94 % target, and reports the expected
+  and the rare worst-case feature length at gate 2.
+- **No expiry (S1).** There is no time the server acts on, and no sweep.
+- **`rounds` gains `free boolean NOT NULL DEFAULT false`** (step 77's C77-5, kept). A free round
+  records its locked bet as `total_bet` and has no debit entry.
+- **DELETE ACCOUNT loses the state and never waits for it** (S1; the owner, 2026-12-12: "Game states
+  are separate entities and never block account actions"). Retiring a player leaves the rows
+  unreachable, as it leaves the wallet (step 47). There is no warning (Q7).
+- **The in-memory repository** gets the same shape and checks, as a `Map` (step 28's rule).
+
+### 19.2 The new request — `slot.state` and `GET /slot/:gameId/state`
+
+Asked **when the client enters a game** (S3). The slot cover waits for it, as well as for the art and
+the config. It is one frame per route, as the envelope requires.
+
+```ts
+/** The money facts about the NEXT round. Generic: no game or feature is named. */
+type NextRound =
+  | { readonly kind: 'paid' }
+  | { readonly kind: 'free'; readonly betLevel: number; readonly totalBet: number };  // the LOCKED bet
+
+/** 200 — `GET /slot/:gameId/state` · frame `slot.state` { gameId }. */
+interface SlotStateResponse {
+  readonly schemaVersion: number;
+  readonly gameId: string;
+  /** The game's own state, exactly as its slot service wrote it; null when it has none. The platform never reads it. */
+  readonly state: unknown;
+  readonly nextRound: NextRound;
+}
+```
+
+For Synth Run it always answers `{ state: null, nextRound: { kind: 'paid' } }`: "no state, next
+round paid". Refusals are unchanged: **401** for no session or an unknown one (with
+`account_deleted` when that is why), **404** for an unknown game (no `SLOT_SERVICES` address). It is
+a plain read that never calls the slot service, so it answers even when a Lambda is down (C77-7).
+
+### 19.3 The spin, step by step — the existing reserve / settle / release pattern, checked twice (Q10)
+
+**The external call follows the EXISTING spin route's reserve / settle / release pattern exactly**
+(`spinProxy.ts`, §7.4). The decision is made before the AWS call without a lock. It is **re-checked
+under the locks** at settlement, and if anything changed the round is **cancelled cleanly with no
+money moved**. No lock is held across the AWS call (the owner's Q10, keeping C77-8).
+
+1. **Reserve** the round, unchanged. A settled id returns the stored `SpinResult` byte for byte,
+   its `state` and `nextRound` included (S2).
+2. **Decide, without a lock.** Read the `game_state` row, if any, and note its `last_round_id` (or
+   its absence). If `next_round = 'free'`, the round is **FREE** at the locked bet, and the client's
+   `betLevel` is ignored (Q3: the client's bet controls are locked anyway, so this is only a safety
+   net). Otherwise it is **PAID** at the client's `betLevel`.
+3. **Call the game's slot service** with the bet level, `free: true` when free, and the row's
+   `state` when it has one (§19.4). Every failure releases the round with nothing written, as today.
+4. **Check the outcome**, as today, plus: `next`, when present, is a well-formed `NextRound`, and a
+   free `next` names a level and a whole-coin bet greater than 0. A FREE round's `totalBet` must equal
+   the locked bet. Under Q4 ("a game's bet ladder only grows") that can never fail, so it is a safety
+   net (C77-24 kept). A failure releases the round, 502.
+5. **Settle — ONE transaction**, in the lock order players → game_state → wallets (C77-9):
+   1. the player row `FOR UPDATE`; a retired player is refused, nothing written (unchanged);
+   2. **the `game_state` row `FOR UPDATE`, and the re-check:** its `last_round_id` (or its absence)
+      must be what step 2 read. If not, another tab settled a round in this game in between, and
+      this round was computed from a state that is no longer true. Nothing is written:
+      `refused: 'stateChanged'`, the round is **released**, and the reply is **409** "ask
+      `slot.state`". (Synth Run never has a row, so its spins never meet this check.)
+   3. the level gate, unchanged;
+   4. **the wallet:** PAID → today's guarded debit and credit (402 if it cannot cover it); FREE →
+      the win is credited and nothing is debited;
+   5. XP: PAID → `xpFor(totalBet)`; FREE → none (XP is coins staked, and a free round stakes none);
+   6. the round row (with `free`) and its ledger entries;
+   7. **the `game_state` row:** if the outcome carries a state or a free `next`, upsert it with that
+      `state`, `next_round`, the locked bet, `last_round_id` = this round and `updated_at`. If the
+      row exists and the outcome carries neither, write `state` NULL and `next_round = 'paid'`.
+      Otherwise (no row, nothing declared) touch nothing;
+   8. the payload, built inside the act: `free`, the new `state` and `nextRound`, and the service's
+      events unchanged (§19.4), stored as the reply's exact text;
+   9. **COMMIT.**
+6. **Send.**
+
+**What the platform never does:** read the state, count games, know that 8 or 5 exist, add a total,
+or decide that a feature started or ended. The service declares the next round; the platform
+believes it only about money it can check (a level on the ladder, a bet greater than 0), and moves
+the money accordingly.
+
+### 19.4 The new fields
+
+**`SlotSpinRequest` (platform → slot service), two OPTIONAL fields**, each sent only when it has a
+value, so a Synth Run request is byte for byte today's:
+
+```ts
+readonly free?: boolean;   // true: the platform takes no bet for this round
+readonly state?: unknown;  // the game's own state, exactly as it last returned it
+```
+
+**`SlotSpinOutcome` (slot service → platform), two OPTIONAL fields.** Absent means "no state, next
+round paid", which is exactly what Synth Run's live Lambda sends today without knowing it (Q8):
+
+```ts
+readonly state?: unknown;        // the game's new state; null or absent = none
+readonly next?: NextRound;       // the money facts about the NEXT round; absent = { kind: 'paid' }
+```
+
+**`SpinResult` (platform → client), three fields, REQUIRED in the type** (D64-1). A client guards
+their absence and reads it as `false` / `null` / paid (D64-2):
+
+```ts
+readonly free: boolean;          // this round took no bet
+readonly state: unknown;         // the game's state after this round, for the game's client code; null = none
+readonly nextRound: NextRound;   // the kernel reads this: bet controls, the out-of-coins check, the balance prediction
+```
+
+**`SlotDefinition` (the config), one OPTIONAL field**, the game's own definition data, which only that
+game's client code reads. The platform forwards it in the config's existing spread, as it forwards
+`wilds` (step 64):
+
+```ts
+readonly gameData?: unknown;     // Viking Raid: its scatter id and the awards (8, 5) for its RULES section
+```
+
+**No new kernel events.** The feature's moments (trigger, retrigger, end) are **Viking Raid's own
+events**. Its slot service puts them in `events` beside the `lineWin`s, the platform passes them
+through unchanged, and §12.4's registry routes them to Viking Raid's client handler. That is the
+registry's **first real case** (§9.7 said it had none). `ResultEvent` gains no member: a game's
+event is typed in the game's own code.
+
+`SCHEMA_VERSION` is not raised; every addition is optional on the far side (C77-14).
+
+### 19.5 Recovery and reconnect
+
+- **A lost reply.** `round` (§7.6) is unchanged. SETTLED gives the stored result, its `state` and
+  `nextRound` as they were after that round. UNKNOWN means no money moved and the state was never
+  touched. Either way the client then asks `slot.state` once (C77-19).
+- **A redeploy mid-feature** (steps 41, 62). Nothing about the feature lived in the process. After the
+  silent reconnect the client asks `slot.state`, and Viking Raid's client code resumes the free
+  games by itself (S6, D39).
+- **Two tabs, one player, one game.** Every round is re-checked against the row's version. The second
+  of two concurrent rounds is **released with 409**, nothing moved, and that tab asks `slot.state`.
+  This includes two concurrent PAID rounds in Viking Raid: the state is the game's, so a round
+  computed from a state another round has just replaced must not settle. Two tabs in two different
+  games share only the wallet, and Synth Run, with no row, is never refused this way.
+- **Idle timeout** (§7.2, D30 a): unchanged; a return resumes (S6).
+
+### 19.6 The client flow — the kernel's generic part, and Viking Raid's own
+
+**The kernel (lead-owned), generic, reading only `nextRound`:**
+- entering a game: the slot cover waits for **the art, the config and `slot.state`** (S3); a 404 on
+  `slot.state` from an older platform reads as `{ state: null, nextRound: paid }` (C77-21);
+- while `nextRound.kind === 'free'`: the **bet controls are LOCKED** (Q3), the bet box shows the locked
+  `totalBet`, the balance is **not** predicted down on a spin, and the out-of-coins check (step 29)
+  does not apply. These are money facts, so the kernel may read them;
+- after every result, and after `slot.state`, it hands `state` and `nextRound` to the game's client
+  code (hook H1, §19.9).
+
+**Viking Raid's client code** (`games/viking-raid/client/`, the frontend's), built on the kernel's
+shared popup and cover pieces (Q6: **ordinary popups on the shared dark cover, not spin-FSM states**):
+- the START popup on a trigger (D19); a retrigger popup (D22); the **FEATURE COMPLETED** popup with the
+  free games' total and **COLLECT** (D37, replacing D23's CONTINUE);
+- the counter of games **remaining**, dropping as each free game **starts** (D38), in the strip
+  above the frame (F3; a region named in `core/layout.ts`, H4);
+- the free games played by themselves (D25) by asking the kernel for the next spin (H2), and
+  autoplay stopped on a trigger (D26, H5);
+- the win box: **FREE GAMES WIN** with the running total during the feature, then after COLLECT the
+  **combined win**, the trigger spin's win plus the free games' total (THE TOTALS). Every figure comes
+  from Viking Raid's state, which its service computed (the server decides money); the client adds
+  nothing;
+- on any return (the lobby, a reload, a new login, a reconnect; D39): **no popup**. The remaining
+  free games start by themselves, and the totals carry over as if the player never left (D37);
+- the RULES section, from `gameData` (D31, H6).
+
+### 19.7 Compatibility — to be proved later in both directions, as step 64 did
+
+| case | what must happen |
+|---|---|
+| **Synth Run's live Lambda, untouched (Q8)** behind the new platform | no `state`, no `next`: no state, every round paid, no row. **The golden hashes stay the same** |
+| **the old platform** in front of Viking Raid's Lambda | not possible to reach: Viking Raid is not in the old platform's `SLOT_SERVICES` or catalog |
+| **an old client** against the new platform | ignores `free`, `state`, `nextRound` and `gameData`; Synth Run plays exactly as today. Viking Raid enters the catalog only after the new client is live (§19.8) |
+| **a new client** against the old platform | reads absent fields as `false` / `null` / paid; a 404 on `slot.state` reads as "no state, next round paid" and logs §5.4's warning |
+| **Synth Run, end to end** | the same requests and money; replies gain `free: false`, `state: null`, `nextRound: { kind: 'paid' }` |
+
+### 19.8 The release order
+
+1. **Viking Raid's Lambda** (`rfs-viking-raid`, ap-southeast-2, P7). **Synth Run's Lambda is not
+   redeployed** (Q8).
+2. **The platform, with migration 009**. Viking Raid goes into `SLOT_SERVICES`, but not yet into the
+   catalog.
+3. **The client** (the kernel and Viking Raid's client code).
+4. **Viking Raid enters the catalog, after Synth Run** in `GET /games`' order (Q9), as its own
+   placeholder tile beside Synth Run's featured card.
+
+### 19.9 Who builds what (`docs/team/ownership.json`)
+
+| # | build step | owner | paths |
+|---|---|---|---|
+| 1 | the contract: `NextRound`, `SlotStateResponse`, the optional fields on `SlotSpinRequest`, `SlotSpinOutcome`, `SpinResult` and `SlotDefinition`, the `slot.state` frame | **lead** | `packages/contracts/` |
+| 2 | the generic state storage: migration 009 (`game_state`, `rounds.free`), both repositories, the settlement extended with the re-check | **lead** | `services/platform/src/storage/` |
+| 3 | the money enforcement in the spin route (§19.3), and `slot.state` on both transports | **lead** | `services/platform/src/` |
+| 4 | **kernel hooks the game's client code needs** (each its own lead step): **H1** hand `state` and `nextRound` to the game's client code on entry and after each result, and route the game's own events through §12.4's registry · **H2** let game code ask for the next spin, under the machine's rules · **H3** let game code open the shared popups on the shared cover and hold the next spin while one is open · **H4** a named region in `core/layout.ts` for a game's overlay (the counter's strip), so no coordinate leaves `layout.ts` · **H5** let game code stop autoplay · **H6** let the paytable's RULES page show a section the game's client code supplies · **H7** let game code set the win box's label and amount from figures the server sent · the kernel's generic reading of `nextRound` (§19.6) | **lead** | `client/src/` |
+| 5 | Viking Raid's numbers: the scatter frequency, the awards 8 and 5, the strips, the pays; the expected and worst-case feature length at gate 2 (Q5) | **mathematician** (VR-2) | `games/viking-raid/math/` |
+| 6 | Viking Raid's slot service: the evaluator, the scatters, the feature logic, its opaque state, the next-round declaration, the totals (the free games' total, and the combined win), its own events, `gameData` | **backend** | `games/viking-raid/service/` |
+| 7 | Viking Raid's screens: the counter, the START, retrigger and FEATURE COMPLETED / COLLECT popups, the win box's figures, the RULES section, on stand-in art | **frontend** (VR-3) | `games/viking-raid/client/` |
+| 8 | the maths validator learns "a bet ladder only grows" (Q4): a live level's value never changes, and new levels are only appended | **lead** (a later step) | `tools/math-validate/` |
+| 9 | the animated symbol sprite sheets for winning lines, for every slot (the owner's new requirement): how they are produced is QUESTIONS.md Q1 | to be decided | — |
+| 10 | the release (§19.8) and the compatibility proofs (§19.7) | **lead** | — |
+
+### 19.10 Open questions this revision cannot answer
+
+They are in `docs/board/QUESTIONS.md` (step 78), each with options and a recommendation:
+- **the size of a game's state:** should the platform refuse a state larger than a fixed size?
+- **two tabs, one game, two PAID rounds:** the version check cancels the second (§19.5). Is a 409 and
+  "ask `slot.state`" acceptable there too?
+- **naming a game's events:** should a game's event types carry its id (for example
+  `viking-raid.freeGamesTriggered`), so two games can never collide in the registry?
+
+Step 77's ten questions were answered by the owner on 2026-12-12 (Q1–Q10, `docs/decisions.md`).
+
+### 19.S Step 77's design — SUPERSEDED on 2026-12-12 (step 78)
+
+> **Superseded by the owner's principle (above): free games are Viking Raid's own feature, not a
+> platform capability.** Kept, unchanged apart from its headings (renumbered 19.S.1–19.S.10 so they
+> do not collide with the live ones), because the reason for each change is read against it. What
+> was kept, adapted or superseded is the C77 table in `docs/steps/78-answers-and-questions.md`.
+> **Do not build from this text.**
+
+> **2026-12-12 · Step 77 · DESIGN ONLY.** Nothing in this section is built yet. The types, the table
+> and the order of the spin below are **specifications** for later steps (§19.9). They hold the
+> owner's rulings S1–S7 of 2026-12-12 (`docs/decisions.md`). Every choice made here without the owner
+> is listed in `docs/steps/77-free-games-state-design.md`, and every question this design cannot
+> answer is in §19.10. Viking Raid's GDD (`docs/gdd/viking-raid/GDD.md`) says what the player SEES;
+> this section says where the state lives and how a spin moves it.
+
+**The problem.** Viking Raid's free games need state that outlives a spin: how many games are left,
+the bet they are locked to, and the feature's running win. Until now nothing on the server
+remembered anything about a player *in a game*. The wallet, the level and the rounds are the
+player's across every game (§9.4, §9.7). The slot service remembers nothing (§5.2).
+
+**The answer, in one paragraph.** The state is a row in Postgres, one per (player, game), kept by
+the **platform** (S1, S2). It is read and written **inside the round's settlement transaction**,
+the same one that already moves the wallet, awards the XP and records the round (§9.4, step 29;
+step 30). So no spin can move money without moving the free games, or the reverse. The slot service
+stays stateless (S4): the platform tells it whether a spin is free and at which bet; it answers with
+the result, where the scatters landed, and how many free games the maths awards. The platform does
+the counting. A new request, `slot.state`, lets the client ask for the state when it enters a game
+(S3), and every spin's reply carries the state after it (S5).
+
+**Free games are a PLATFORM capability, concrete, not a plugin (S7).** Any game may award free
+games by answering with a non-zero award. No platform or kernel code names a game. There is no
+`Feature` interface: CLAUDE.md forbids one until two real features exist to compare, and this is
+the first. (How S7 sits beside CLAUDE.md's "any `if` in the kernel naming … a feature is a bug" is
+open question 1, §19.10.)
+
+#### 19.S.1 The table — `free_games` (migration `009_free_games.sql`, a specification) — SUPERSEDED
+
+```sql
+CREATE TABLE free_games (
+  player_id           uuid     NOT NULL REFERENCES players (id),
+  game_id             text     NOT NULL CHECK (game_id <> ''),
+  games_left          integer  NOT NULL CHECK (games_left >= 0),
+  bet_level           integer  NOT NULL CHECK (bet_level >= 0),   -- the LOCKED level: an index, as on rounds
+  total_bet           bigint   NOT NULL CHECK (total_bet > 0),    -- the LOCKED bet in whole coins (§9.1)
+  feature_win         bigint   NOT NULL CHECK (feature_win >= 0), -- this feature's running win
+  awarded             integer  NOT NULL CHECK (awarded > 0),      -- free games awarded in THIS feature: 8, 13, 18 …
+  last_round_id       text     NOT NULL REFERENCES rounds (round_id),  -- the round that last changed this row
+  created_at          bigint   NOT NULL,   -- first award ever, for this player in this game
+  feature_started_at  bigint   NOT NULL,   -- the trigger of the current (or last) feature
+  updated_at          bigint   NOT NULL,   -- the last spin that changed it
+  CONSTRAINT free_games_key        PRIMARY KEY (player_id, game_id),
+  CONSTRAINT free_games_left_fits  CHECK (games_left <= awarded),
+  CONSTRAINT free_games_times      CHECK (created_at <= feature_started_at AND feature_started_at <= updated_at)
+);
+```
+
+- **One row per (player, game), created only when free games are first awarded** (an `INSERT …
+  ON CONFLICT (player_id, game_id) DO UPDATE`, inside the settlement). A player who never triggers
+  has no row, and Synth Run, which never awards, never has one.
+- **`games_left = 0` means "no feature running".** The row is not deleted when a feature ends: it
+  keeps the last feature's figures until the next trigger resets them. So the state of a game
+  always reads from one place, and nothing needs `DELETE` on a table next to the append-only ledger.
+- **What is NOT a column, on purpose.** The games *played* (it is `awarded − games_left`, derived,
+  §9.7's rule: storing a derived value is how two things that must agree stop agreeing). A mode or
+  status (it is `games_left > 0`). An expiry time (below).
+- **`rounds` gains one column, `free boolean NOT NULL DEFAULT false`**, in the same migration. A
+  free round is recorded with `total_bet` = the locked bet it was played at (so `total_bet > 0`
+  stays true) and **no debit entry** in `wallet_entries`; its credit entry is written as today when
+  it wins. `wallet_matches_ledger` holds unchanged: no money left the wallet, and none is in the
+  ledger. Adding a column with a constant default fires no `UPDATE` trigger, so `rounds_append_only`
+  is not tripped by the migration.
+- **No expiry (S1).** Pending free games are played first, in that game only, however long the
+  player is away: a year later included. There is therefore no timestamp the server acts on and no
+  sweep; the three times are a record, for a person reading the table.
+- **Deleting the account loses them (S1).** DELETE ACCOUNT retires the player (step 47): `find`
+  reads active players only, so the retired key opens a new guest with no rows, and settlement
+  refuses a retired player under the player row's lock. The retired player's `free_games` rows are
+  **kept and unreachable**, exactly like their wallet's balance: "retired, not erased" (§9.4). Pending
+  free games do **not** make DELETE ACCOUNT refuse (its 409 stays "a round of theirs is unfinished").
+- **The in-memory repository** (`InMemoryRepository.ts`, used with no `DATABASE_URL`) gets the same
+  shape as a `Map` keyed by player and game, with the same checks in code. Nothing outside
+  `src/storage/` can tell which is mounted (step 28's rule).
+
+#### 19.S.2 The new request — `slot.state` and `GET /slot/:gameId/state` — SUPERSEDED
+
+The player's state in one game, asked for **when the client enters that game** (S3). One frame per
+route, as the envelope requires (§12.0's socket rule): the frame `slot.state` and the HTTP route
+`GET /slot/:gameId/state` (session in the `x-session-id` header, as for the config) carry the same
+payload and the same statuses.
+
+```ts
+// SocketRequestPayloads gains:
+readonly 'slot.state': { readonly gameId: string };
+
+/** The free games pending in ONE game for ONE player, as the server holds them. */
+interface FreeGamesState {
+  readonly gamesLeft: number;    // > 0 always: a state with none left is sent as null
+  readonly betLevel: number;     // the LOCKED level (an index), not the stepper's
+  readonly totalBet: number;     // the LOCKED bet in whole coins: what the bet box shows
+  readonly featureWin: number;   // this feature's running win, whole coins
+  readonly awarded: number;      // free games awarded in this feature so far (8, 13 …)
+}
+
+/** 200 — `GET /slot/:gameId/state` · frame `slot.state`. */
+interface SlotStateResponse {
+  readonly schemaVersion: number;
+  readonly gameId: string;
+  /** null: nothing pending in this game (no row, or games_left = 0). */
+  readonly freeGames: FreeGamesState | null;
+}
+```
+
+**Refusals**, the same bodies the other routes already use:
+- **401** — no session, or an unknown one: `SessionRefusalBody`, with `reason: 'account_deleted'`
+  when the session ended because its account was deleted (step 49).
+- **404** — an unknown game: the platform has no `SLOT_SERVICES` address for that id, the test the
+  spin route already makes. Nothing is read.
+
+It reads the platform's own table and **never calls the slot service**, so it answers even when a
+game's Lambda is cold or down. It is a plain read (no lock): the spin's settlement is the only
+writer, and a read between two settlements is a true state.
+
+#### 19.S.3 The spin, step by step — SUPERSEDED
+
+**The external call to AWS follows the EXISTING spin route's reserve / settle / release pattern
+exactly** (`services/platform/src/slot/spinProxy.ts`, §7.4, steps 14, 23, 28–30). No new pattern:
+the round is RESERVED in the process, the slot service is called **outside any transaction**, and
+then ONE transaction SETTLES everything or the round is RELEASED with nothing written. So the
+owner's order — read the state, decide free or paid, call, credit, update, settle, commit — is
+done in two halves: a **decision** before the call, and the same decision **re-checked under the
+row locks** inside the settlement. No lock is held across the call to AWS (a row lock held over a
+network call of up to `UPSTREAM_TIMEOUT_MS` would queue every other spin of the player behind it).
+
+```mermaid
+sequenceDiagram
+    participant C as client
+    participant P as platform
+    participant D as Postgres
+    participant S as slot service (Lambda)
+    C->>P: slot.spin { clientRoundId, betLevel }
+    P->>P: reserve the round (test-and-set; a replay returns the stored result)
+    P->>D: read free_games (player, game) — no lock
+    Note over P: games_left > 0 → FREE at the locked bet (the client's betLevel is ignored)<br/>otherwise → PAID at the client's betLevel
+    P->>S: spin { betLevel, free? }
+    S-->>P: reelStops · totalWin · events · totalBet · scatterCells · freeGamesAwarded
+    P->>D: BEGIN · lock player · lock free_games · re-check · wallet · round · free_games · COMMIT
+    P-->>C: SpinResult (+ free, freeGames, free-games events)
+```
+
+1. **Reserve** the round, unchanged (`rounds.reserve`). A settled id is the replay: the stored
+   `SpinResult`, byte for byte, **its free-games state included** (S2). A fenced id is refused 409,
+   unchanged.
+2. **Decide, without a lock.** Read the player's `free_games` row for this game. If `games_left > 0`
+   the spin is **FREE**, at the row's locked `bet_level`, **whatever `betLevel` the client sent**
+   (S5). Otherwise it is **PAID** at the client's `betLevel`, as today. (A paid spin is never sent
+   while free games are pending: the decision makes it free instead.)
+3. **Call the slot service** with `SlotSpinRequest` (§19.4): the chosen `betLevel`, and
+   `free: true` only for a free spin. Every failure on this side (timeout, unreachable, an HTTP
+   error, a body that is not JSON, an outcome that fails the checks) **releases** the round with
+   nothing written, unchanged.
+4. **Check the outcome**, as `checkOutcome` does today, plus: `freeGamesAwarded`, when present, is a
+   safe whole number ≥ 0; `scatterCells`, when present, is a list of `[reel, row]` pairs inside the
+   grid. A free spin's `totalBet` must equal the row's locked `total_bet` (open question 4). A
+   failure releases the round, 502, unchanged.
+5. **Settle — ONE transaction** (`rounds.settle`, extended). The lock order is the order every
+   settlement takes, so two settlements of one player queue and never deadlock:
+   1. `players` row `FOR UPDATE` — unchanged (step 30): a retired player is refused, nothing written.
+   2. **`free_games` row `FOR UPDATE`** — new. **Re-check the decision:** a FREE spin needs
+      `games_left > 0` and the same locked `bet_level`; a PAID spin needs no row or `games_left = 0`.
+      If the check fails — another tab changed the state between steps 2 and 5 (§19.5) — nothing
+      is written: `refused: 'freeGamesChanged'`, the round is **released**, and the reply is **409**
+      with a body saying the state changed and to ask `slot.state`.
+   3. The level gate, unchanged (a free spin's locked level was open at the trigger, and a level
+      never falls, so it passes).
+   4. **The wallet:** a PAID spin is today's guarded `balance - bet + win … WHERE balance >= bet`
+      (402 when it cannot cover it). A FREE spin **debits nothing**: `balance + win`, and the guard
+      cannot fail. Wins are credited per game (D21 a).
+   5. XP: a PAID spin awards `xpFor(totalBet)`, unchanged. A FREE spin awards **none** (D17 a).
+   6. **The round row**, with `free`, and its ledger entries: a debit only when PAID, a credit when
+      it won.
+   7. **The free-games row** (`last_round_id` = this round):
+      - PAID and `freeGamesAwarded > 0` (a **trigger**): upsert `games_left = awarded =
+        freeGamesAwarded`, the lock = this spin's `bet_level` and `totalBet`, `feature_win = 0`,
+        `feature_started_at = updated_at = now` (`created_at` set only on the first insert). The
+        trigger spin's own win is a base-game win: it is not part of `feature_win`.
+      - FREE: `games_left = games_left − 1 + freeGamesAwarded`; `awarded += freeGamesAwarded`;
+        `feature_win += totalWin`; `updated_at = now`. `freeGamesAwarded > 0` here is a
+        **retrigger**. `games_left` reaching 0 **ends** the feature.
+      - PAID with no award: the row is not touched (no row is created).
+   8. **The payload** is built inside the act, from the numbers the act produced (as today): the
+      balances, the XP, the free-games state after the spin, and the events (§19.4). It is stored
+      in `rounds.result` as the exact text the reply is made of.
+   9. **COMMIT.** `wallet_matches_ledger` checks the ledger, as today.
+6. **Send** the stored payload. Settling precedes sending (§7.4): a lost reply costs a reply, never
+   a free game.
+
+**The counting is the platform's; the numbers are the maths' (S4).** The platform never knows that
+Viking Raid gives 8 and 5: it adds what the slot service awards. A game that answers `0` (or
+nothing) never has a row.
+
+#### 19.S.4 The new fields — SUPERSEDED
+
+**Platform → slot service — `SlotSpinRequest` gains one OPTIONAL field.**
+
+```ts
+readonly free?: boolean;   // true: a free game. Absent: a paid spin — exactly today's body.
+```
+
+*Optional, and sent only when true,* so that every paid spin's request is byte-for-byte today's,
+and an older platform (which never sends it) asks for a base-game spin — which is what it means.
+`betLevel` keeps its meaning: for a free game it is the LOCKED level, which the platform chose.
+**`SCHEMA_VERSION` is not raised:** both ends refuse a version that differs (the slot service's
+`spin()` and the platform), so raising it would make every older end refuse every newer one; the
+additions are optional instead.
+
+**Slot service → platform — `SlotSpinOutcome` gains two OPTIONAL fields.**
+
+```ts
+/** Every scatter in the 15 visible cells, [reel, row] (row 0 = top), whatever the line wins. */
+readonly scatterCells?: readonly (readonly [number, number])[];
+/** Free games this spin awards. From the game's maths: Viking Raid 8 (base game) or 5 (free game)
+    on 3 or more scatters, else 0. Synth Run: always 0. */
+readonly freeGamesAwarded?: number;
+```
+
+*Optional, absent = none and 0,* because an older slot service (Synth Run's live Lambda today)
+sends neither, and it must go on working unchanged (§19.7). The scatter **count** the owner named
+is `scatterCells.length`: carrying the cells as well as a count would be two sources for one fact,
+and the client needs the cells to light them (§12.2: "every question the presentation could ask is
+already answered"). Which symbol is a scatter, how many make a trigger, and what they award are
+the maths' (`games/<id>/math/`, the mathematician's), read at load like everything else (§5).
+
+**Platform → client — `SpinResult` gains two fields, REQUIRED in the type.**
+
+```ts
+/** True when this spin was a free game: no bet was taken, whatever the bet box showed. */
+readonly free: boolean;
+/** The free games pending in THIS game after this spin, or null when none are. */
+readonly freeGames: FreeGamesState | null;
+```
+
+*Required in the type, because this platform always sends them* (D64-1's rule: the type describes
+what the code sends). **A client must still guard the wire** and read an absent field as `false` /
+`null`: that is an older platform, which has no free games (D64-2's rule, and §5.4's runbook).
+
+**The events — three new KERNEL events, appended by the platform** after the slot service's
+`lineWin`s and before any `levelUp`, exactly as `levelUp` is (§9.7: a platform-wide event is the
+kernel's, not §12.4's registry):
+
+```ts
+interface FreeGamesTriggeredEvent   { readonly type: 'freeGamesTriggered';   readonly awarded: number; readonly cells: readonly (readonly [number, number])[]; readonly totalBet: number; }
+interface FreeGamesRetriggeredEvent { readonly type: 'freeGamesRetriggered'; readonly awarded: number; readonly cells: readonly (readonly [number, number])[]; }
+interface FreeGamesEndedEvent       { readonly type: 'freeGamesEnded';       readonly featureWin: number; readonly played: number; }
+// ResultEvent = LineWinEvent | LevelUpEvent | FreeGamesTriggeredEvent | FreeGamesRetriggeredEvent | FreeGamesEndedEvent
+```
+
+- `freeGamesTriggered`: a paid spin awarded free games. The intro popup (D19 a) reads `awarded`
+  and `totalBet`; the scatters to light are `cells`.
+- `freeGamesRetriggered`: a free game awarded more (the retrigger popup, D22 a).
+- `freeGamesEnded`: this free game was the last. `featureWin` is the whole feature's win, for the
+  end popup (D23 a); `played` = the games played in it. On this spin `freeGames` is `null`. A last
+  game that retriggers does not end the feature, so no spin carries both a retrigger and an end.
+- Events are how the client knows a moment happened. It never infers one by comparing two states
+  (§9.7's rule for `levelUp`).
+
+**`SlotDefinition` (the config) gains one OPTIONAL field**, for the RULES section the owner asked for
+(GDD D31: "GENERATED from the game's data like the wild's sentences") and for nothing else:
+
+```ts
+readonly freeGames?: {
+  readonly scatter: string;       // the scatter's symbol id
+  readonly minScatters: number;   // 3
+  readonly awardBase: number;     // 8 — in the base game
+  readonly awardFree: number;     // 5 — during free games
+};
+```
+
+*Optional:* absent means the game has no free games (Synth Run), and an older slot service sends
+none. Like `wilds` (step 64) it is for an information screen; the client never decides a trigger
+from it. The platform forwards it in the config's existing spread, as it forwards `wilds`.
+
+#### 19.S.5 Recovery and reconnect — SUPERSEDED
+
+- **A lost reply, mid-feature.** The client cannot tell a lost request from a lost reply (§7.5). It
+  asks `round` (§7.6), unchanged. **SETTLED:** the stored result, byte for byte, its `freeGames` as
+  it was after that spin — the reels land, the presentation plays. **UNKNOWN:** no money moved and
+  **no free game was used**: the state was never touched, because it changes only inside the
+  settlement. Either way the client then asks **`slot.state`** once, and carries on from what the
+  server holds (§19.6). A free game is never lost and never played twice: the settlement that uses
+  one is the settlement that records its round, and a replay returns that round instead of playing
+  again.
+- **A redeploy mid-feature** (steps 41, 62). A spin in flight at SIGTERM settles and replies before
+  the 4003 close, as today; if its reply is lost, the case above. A process killed inside the
+  settlement writes nothing (step 28): the round was OPEN in that process only, the state is
+  untouched, and recovery answers UNKNOWN. After the silent reconnect (step 62) the client is on a
+  new session for the same player, asks `slot.state`, and the remaining free games start by
+  themselves (S6). Nothing about the feature lived in the process.
+- **Two tabs, one player, one game.** Both may enter; both are told the same state; both may send
+  spins. Every spin is decided again under the row lock (§19.3 step 5.2), so:
+  - two free games from two tabs each use one game, in the order they settle — the counter in each
+    tab follows the server's number after its own spin, and may jump;
+  - two tabs racing for the LAST free game: the first settles it; the second finds `games_left = 0`
+    under the lock and is refused **409, released, nothing written**; that tab asks `slot.state`;
+  - a paid spin in tab B while tab A's spin triggers: if A settles first, B's settlement finds games
+    pending and is refused 409 the same way — B never charges for a spin while free games are
+    pending (S5), and after asking `slot.state` it enters the free games.
+  - Two tabs in two DIFFERENT games share nothing but the wallet, as today: the state is per game.
+- **Idle timeout** (§7.2, D30 a): free games that play themselves are not input and do not reset
+  the timer. A session that expires mid-feature loses nothing; the next entry resumes (S6).
+
+#### 19.S.6 The client flow — SUPERSEDED
+
+- **Entering a game.** The slot cover (step 69) holds until **the art, the config AND `slot.state`**
+  have all arrived (S3); the game does not open on two of the three. A failure of `slot.state`
+  lifts the cover onto the existing error box, as a config that never came does today (D69-8).
+- **The free-games driver** — a small controller, like autoplay (§10.4), **not a state**. When the
+  machine returns to `IDLE` (or `PRESENTING` ends) and the server's last word says `freeGames !==
+  null`, it fires the next spin by itself, sending the locked `betLevel` it was told. It stops the
+  moment the server says `null`. It is driven by the server's state, never by a local count: each
+  spin's reply carries the state after it (S5), so the client never has to ask again after a spin.
+- **The bet controls are DISABLED, and the counter shows the games REMAINING** (D13 a, D20 a), for
+  as long as the server's state is not `null`. Both are derived from that state (§10.3's rule:
+  "every button's enabled state derives from" something the client was told). The bet box shows
+  the locked `totalBet`. Whether the counter drops when a free game starts or when it ends is the
+  GDD's open D38: the server's `gamesLeft` is the count AFTER a spin settles, and a drop "as each
+  starts" is the client's prediction, overwritten by the reply like the balance (§7.5). The balance is not predicted down on a free spin (no bet is taken); the
+  server's number overwrites it as always (§7.5).
+- **The out-of-coins check (step 29) never stops a free game:** it applies to paid spins only.
+- **Autoplay stops on a trigger** (D26 a): `freeGamesTriggered` cancels it, as `REQUEST_FAILED`
+  does. The intro popup waits for START (D19 a); after the end popup's CONTINUE autoplay stays off.
+- **Leaving mid-feature and returning (S6).** Home stays live (D28 a). On return the cover waits for
+  `slot.state`; with free games pending the game opens with the bet controls disabled and the
+  counter showing, and **the free games start by themselves — no popup**, not even the intro. The
+  state carries `featureWin`, so the win box CAN show the feature's total so far; whether it does,
+  or restarts at 0, is the GDD's open D37. This design treats a reload and RECONNECT exactly like
+  a return from the lobby; that reading is the GDD's open D39.
+- **The popups' place in the spin machine** (§10.5 names `FREE_SPINS_INTRO` and `FREE_SPINS_OUTRO`
+  as future states; §10.5 also says open overlays are never states) is open question 6.
+
+#### 19.S.7 Compatibility — to be proved later in both directions, as step 64 did — SUPERSEDED
+
+| case | what must happen |
+|---|---|
+| **an old Lambda** (no `scatterCells`, no `freeGamesAwarded`) behind the new platform | read as no scatters and 0 awarded: every spin is a plain paid spin, no row is ever created. Synth Run's live Lambda is this case until it is redeployed, and may stay so |
+| **a new Synth Run Lambda** | always awards 0 and sends no `freeGames` in its definition: behaviour unchanged. **The golden hashes must stay the same** (spin `1f1cf5f8…b984`, maths `d15b7f71…476f`): adding absent-or-zero fields to the outcome must not change the roll |
+| **the old platform** in front of a new Lambda | never sends `free`, so every spin is a base-game spin; it ignores the new outcome fields. Viking Raid is not in its catalog, so no player can reach the case where that is wrong |
+| **an old client** against the new platform | ignores `free`, `freeGames`, the new events and `freeGames` in the config; Synth Run plays exactly as today. Viking Raid is not in the catalog until the new client is live (§19.8), so an old client never shows its tile |
+| **a new client** against the old platform (the release order broken) | reads absent `free` / `freeGames` as `false` / `null`; `slot.state` is answered **404** by an old platform: the client treats a 404 on `slot.state` as "no free games" rather than lifting the cover, and logs §5.4's one warning ("the platform is older than this client") |
+| **Synth Run, end to end** | the same requests, the same replies apart from `free: false` and `freeGames: null`, the same money, no row in `free_games` |
+
+#### 19.S.8 The release order for the build steps — SUPERSEDED
+
+1. **The Lambda(s) first.** Viking Raid is a **second Lambda function** in `ap-southeast-2` (P7),
+   `rfs-viking-raid`, behind its own Function URL with `AWS_IAM` auth, deployed by hand as Synth
+   Run's is (§5.4). Synth Run's Lambda is redeployed only if its code changed.
+2. **Then the platform, with the migration** (`009_free_games.sql`, applied at boot in one
+   transaction as every migration is). Viking Raid is registered in `SLOT_SERVICES`
+   (`viking-raid=<its Function URL>`) in the same release, so the platform can answer for it — but
+   **not yet in the catalog** (`GET /games`).
+3. **Then the client.**
+4. **Last, Viking Raid enters the catalog** (§12.0: "adding an entry … makes a tile appear"), with
+   its own placeholder tile beside Synth Run's featured card (the owner's answer 35). Only now can a
+   player reach it, and only a client that knows free games is live.
+
+Each step is safe alone, because every addition is optional on the far side (§19.7): §5.4's
+runbook rule, "deploy the PLATFORM before the client", extended by one step at each end.
+
+#### 19.S.9 Who builds what (`docs/team/ownership.json`) — SUPERSEDED
+
+| # | build step | owner | paths |
+|---|---|---|---|
+| 1 | the contract: the new fields, `FreeGamesState`, `SlotStateResponse`, the three events, the `slot.state` frame | **lead** | `packages/contracts/` |
+| 2 | the migration `009_free_games.sql`, the repositories (Postgres and in-memory), the settlement extended | **lead** | `services/platform/src/storage/` |
+| 3 | the spin route (§19.3) and `slot.state` on both transports | **lead** | `services/platform/src/` |
+| 4 | Viking Raid's maths: the scatter symbol, `minScatters`, the awards 8 and 5, the strips | **mathematician** (VR-2, gate 2) | `games/viking-raid/math/` |
+| 5 | the slot service's side: read `free`, count the scatters, answer `scatterCells` and `freeGamesAwarded`, project `freeGames` into the definition | **backend** | `games/viking-raid/service/` (and `games/synth-run/service/` only if Synth Run's Lambda must send the fields explicitly — §19.10, question 8) |
+| 6 | the client flow (§19.6): `slot.state` in the cover, the driver, the disabled controls, the counter, the popups, autoplay's stop | **lead** (A74-1: `client/src/` is the lead's) | `client/src/` |
+| 7 | Viking Raid's screens and art on stand-ins | **frontend** (VR-3, gate 3) | `games/viking-raid/client/` |
+| 8 | the release (§19.8) and the compatibility proofs (§19.7) | **lead** | — |
+
+Steps 1–3 can be built and proved against an in-memory fake that awards free games, before any
+Viking Raid maths exists. Each is its own numbered step (CLAUDE.md rule 1).
+
+#### 19.S.10 Open questions this design cannot answer — for the owner — SUPERSEDED
+
+1. **S7 and CLAUDE.md.** S7 makes free games a platform capability that the kernel plays (three
+   kernel events, a driver, the counter). CLAUDE.md says "any `if` in the kernel naming a game or a
+   feature is a bug". This design follows S7, treating free games like `levelUp`, a platform
+   capability named by no game. Is that the reading you want, and should CLAUDE.md say so?
+2. **The trigger spin's own win and the feature's total.** This design keeps them apart: `featureWin`
+   counts only the free games, and the end popup's YOU WON shows that. Should the trigger spin's win
+   be included?
+3. **A paid spin's bet while free games are pending.** The server ignores the client's `betLevel`
+   for a free game (S5). Should a client that sends a DIFFERENT level during free games be refused
+   (400), rather than quietly played at the locked one? This design plays it at the locked one.
+4. **The bet ladder changing mid-feature.** The row locks the level AND the coins. If a redeploy
+   changed `betLevels.json`, the slot service would price the locked level differently. This design
+   refuses the free spin (502, released) when `totalBet` ≠ the locked coins, which leaves the
+   feature waiting until the ladder is put back. Refuse, play at the new price, or forbid changing
+   a ladder while any feature is pending?
+5. **Unbounded retriggers (D16 a) and the size of a feature.** `games_left`, `awarded` and
+   `feature_win` have no upper bound. Gate 2 is to prove the expected number of free games per
+   trigger is finite; should the platform also assert a ceiling (a CHECK, or §9.3's discipline at
+   load) once gate 2 reports?
+6. **The popups in the spin machine.** §10.5 names `FREE_SPINS_INTRO` / `FREE_SPINS_OUTRO` as real
+   future states, and also says open overlays are never states. Which is it for the intro, the
+   retrigger and the end popup?
+7. **DELETE ACCOUNT with free games pending.** It is allowed and loses them (S1). Should the profile's
+   delete popup say so ("your free games will be lost"), or say nothing?
+8. **Synth Run's Lambda.** It works unchanged with the new platform (absent = 0). Should it still be
+   redeployed to send `freeGamesAwarded: 0` explicitly, or left alone (the golden hashes then cannot
+   move)?
+9. **Viking Raid's catalog position.** This design adds it after Synth Run, as a placeholder tile
+   (answer 35). Confirm that "next to it" means after it in `GET /games`' order.
+10. **The GDD's D37, D38 and D39**, raised by the product manager at the rework and not yet
+    answered, touch this design: what the win box shows after a return (the state keeps
+    `featureWin` either way), when the counter drops (a client prediction either way), and whether
+    RECONNECT and a reload count as a return (this design: yes). None changes the table or the
+    spin; each changes what the client shows.
 
 ---
 

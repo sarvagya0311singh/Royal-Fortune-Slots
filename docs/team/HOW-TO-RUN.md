@@ -6,10 +6,29 @@ not Claude Code's experimental "agent teams" (T1). Documentation read on 2026-12
 **https://code.claude.com/docs/en/sub-agents** ("the docs" below) and
 **https://code.claude.com/docs/en/cli-reference**.
 
+## The agents (role files in `.claude/agents/`)
+
+| agent | role file | owns (`docs/team/ownership.json`) | added | its first job |
+|---|---|---|---|---|
+| **project-manager** | `project-manager.md` | `docs/board/**`, `docs/handoffs/TEMPLATE.md`, its notes | step 74 (P3 pair a) | VR-1's commission |
+| **product-manager** | `product-manager.md` | `docs/gdd/**`, its notes | step 74 (P3 pair a) | VR-1, Viking Raid's GDD (gate 1, Done) |
+| **mathematician** | `mathematician.md` | `games/*/math/**`, `tools/sim/**`, its notes | step 79 (P3 pair b) | SR-1, the RTP simulator against Synth Run's real engine |
+| **backend** | `backend.md` | `games/*/service/**`, its notes | step 79 (P3 pair b) | SR-1, with the mathematician |
+
+The frontend (P3 pair c) is not written yet. Every other path is the lead's (the owner's). The
+mathematician and the backend have Bash, for `pnpm` commands on their own work only (their role
+files say so). It is NOT enforced by a hook or a permission rule (the owner's answer to
+QUESTIONS.md Q12, "c"); the snapshot check (§0) refuses any file written outside an agent's paths.
+
 ## 0 · Before you call one
 
-- Open Claude Code in this repository, on `dev`, with a clean tree (`git status`). The agent's work
-  will then be exactly what `git status` shows afterwards.
+- Open Claude Code in this repository, on `dev`. **Nothing is committed by Claude Code** (CLAUDE.md,
+  step 76), so the tree may already hold other sessions' uncommitted work. **Before each call** the
+  lead session saves `git status --porcelain=v1 -uall` and a sha256 of every changed or untracked
+  file; **after it**, every path that is new or changed is that agent's, and each is looked up with
+  `tools/team-gate/ownership.ts`'s `ownersOf`. Any path not the agent's is reported and not kept.
+  **That snapshot check is the agent's gate result** (the owner's ruling, step 78), recorded on the
+  ticket.
 - Keep the session in the **default** permission mode (it asks before edits), not auto or bypass.
   Per the docs, a subagent with no `permissionMode` "inherits the main conversation's permission
   mode", and in bypass, accept-edits or auto mode it runs in that mode too. Neither of our role
@@ -65,21 +84,29 @@ next delegation uses the updated definition, with no restart needed".
 1. Open `docs/handoffs/<YYYY-MM-DD>-<agent>-<ticket>.md`. Its sections are fixed by
    `docs/handoffs/TEMPLATE.md`: what was done, files changed (each explained), the gate, open
    questions for you, what the next agent needs, proposed changes to lead-owned files.
-2. Check the note against the truth: `git status` must list exactly the files the note lists.
-3. Run the gate yourself: **`pnpm gate <agent>`**. For the product manager this is required: it has
-   no shell, so it cannot run its own gate. A FAIL names every file outside the agent's paths.
-4. Answer its open questions. They are yours to decide. Never let an agent's guess stand.
+2. Check the note against the truth: the snapshot check (§0) must find exactly the files the note
+   lists.
+3. **The gate result is the lead session's snapshot check (§0)** while several sessions' work is
+   uncommitted (step 78). `pnpm gate <agent>` still works on a tree holding only that agent's work;
+   on a shared tree it also names the other sessions' files, so it cannot judge one agent alone.
+4. Its open questions go into `docs/board/QUESTIONS.md` (§7). They are yours to decide. Never let
+   an agent's guess stand.
 
 ## 5 · Sign off a gate
 
 The four gates (T6): **1** GDD sign-off · **2** maths freeze · **3** playable build · **4** release.
 
-- **Sign off:** in the ticket on `docs/board/BOARD.md`, replace the `Sign-off: —` line with
-  `Sign-off: gate <n> signed off by the owner, <YYYY-MM-DD>: <your words>`. This line is the only
-  thing you write on the board once the project manager has run. Then commit the agent's work and
-  your sign-off on `dev`, one commit (`pnpm gate lead` must pass, and so must `pnpm lint`). On its
-  next run, the project manager moves the ticket to **Done**.
-- **Reject:** write `Rejected by the owner, <YYYY-MM-DD>: <your notes>` instead. The project
+- **Sign off (amended at step 78, the owner's ruling; it amends T6):** you SAY so, and **the lead
+  session writes the line** in the ticket on `docs/board/BOARD.md`, replacing `Sign-off: —` with
+  `Sign-off: gate <n> signed off by the owner, <YYYY-MM-DD> — <your words>`, and moves the ticket to
+  **Done**. The sign-off line, and that move, are the only things on the board anyone but the
+  project manager writes. Until step 76 the line was in your own hand, and the project manager
+  refused (correctly, under the old T6) a line passed on by a session.
+- **Commit only when you say so** (CLAUDE.md, step 76). Claude Code never commits or pushes on its
+  own. When you do commit, `pnpm lint` must pass. (Until step 76 this said: "Then commit the agent's
+  work and your sign-off on `dev`, one commit".)
+- **Reject:** say so, and the lead session writes `Rejected by the owner, <YYYY-MM-DD>: <your notes>`
+  instead. The project
   manager moves it to **Rework**, and Rework is done before any new work.
 - A ticket never reaches Done without your written line.
 
@@ -95,3 +122,17 @@ The four gates (T6): **1** GDD sign-off · **2** maths freeze · **3** playable 
   files (the board, the handoffs, the brief), not in what you said earlier in the chat.
 - So: call one, let it finish its one ticket, read its note, review, sign off or reject, commit.
   Only then call the next.
+
+## 7 · Questions: one table, answered at the end of every run (the owner's rule, step 78)
+
+`docs/board/QUESTIONS.md` (the project manager's) holds every question for you, open and answered.
+
+1. Every agent writes its questions in its handoff note under "Open questions for the owner", each
+   with options and a recommendation.
+2. The project manager copies every new question into `docs/board/QUESTIONS.md` at the end of its
+   session.
+3. **At the end of every run, the lead session prints EVERY Open question** (id, question, options,
+   recommendation) and asks you to answer them all, in the same session.
+4. The lead session writes your answers **verbatim** into the table (status Answered, the date),
+   adds the `docs/decisions.md` lines, and the owning agent applies them in its next session.
+5. No agent waits silently on an open question: it writes it down and carries on with what is clear.
