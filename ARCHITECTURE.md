@@ -892,9 +892,11 @@ A **reelset** is the five strips for one game mode. A **strip** belongs to one r
 `reelStrips.json` is keyed by set name — `{ "base": [ … ] }` — so a free-spins reelset later
 is a new key, not a new file format. Synth Run has one reelset.
 
-All five strips are **30 symbols long** in v1. The code still uses `% n` **per reel**, so
-strips of different lengths work later without a rewrite — that is where volatility gets
-tuned, one reel at a time.
+All five strips were **30 symbols long** in v1. The code uses `% n` **per reel**, so strips of
+different lengths work without a rewrite — that is where volatility gets tuned, one reel at a
+time. **Step 83 (2026-12-14) used it:** to bring Synth Run's RTP from 639 % to 93.4 % (the
+owner's Q19 b, Q29 a), its strips are now **30, 60, 60, 40 and 40** long, and reels 1, 2 and 3
+each favour different symbols (`tools/sim/reports/synth-run-rtp.md`).
 
 **Reel 1 contains no `WILD`. Reels 2–5 each contain two.** See §8.3 for why this matters
 more than it looks.
@@ -968,9 +970,16 @@ Multipliers on the **whole total bet**, never amounts, never divided by the numb
 
 | Symbol | 3 of a kind | 4 | 5 |
 |---|---|---|---|
-| `PIC1` | 8 | 20 | 50 |
-| `PIC2` `PIC3` `PIC4` | 5 | 12 | 30 |
-| `A` `K` `Q` `10` `9` | 2 | 5 | 15 |
+| `PIC1` | 5 | 12 | 50 |
+| `PIC2` `PIC3` `PIC4` | 2 | 5 | 20 |
+| `A` `K` `Q` `10` `9` | 1 | 3 | 7 |
+
+**Step 83 (2026-12-14): these are the tuned pays.** The original table, 8 / 20 / 50, 5 / 12 / 30
+and 2 / 5 / 15, was a placeholder never computed; SR-1 (step 81) measured it at an RTP of
+639.288066 %. The owner had Synth Run tuned to 93 %–94 % (QUESTIONS.md Q19 b, Q29 a); with the new
+strips (§8.1, Appendix B) the exact RTP is 100,901 / 108,000 = **93.426852 %**. The tiers are
+unchanged, and PIC1 × 5 stays 50, so §9.3's ceiling (2,500 × the total bet) does not move. Every
+win is still at least the whole total bet (the lowest pay is 1).
 
 `paytable.json` writes out all **27 entries** per symbol even though rows repeat, so the
 evaluator reads `paytable[symbol][count]` and never knows some values are shared. Giving `Q`
@@ -1105,6 +1114,28 @@ Proposed starting values, all trivially editable:
   "defaultLevel": 2 }
 ```
 
+> **2026-12-13 · Step 82 — THE OWNER'S NEW LADDER, FOR EVERY SLOT, FOR NOW.** The six-rung ladder
+> above (and the "six values" bullet) is history. The owner replaced it with ten total bets from
+> 100,000 to 10,000,000, evenly balanced from both ends (about ×1.67 a step, rounded to round
+> numbers), the default the lowest rung:
+>
+> ```json
+> { "betLevels":       [100000, 200000, 300000, 500000, 750000, 1000000, 2000000, 3000000, 5000000, 10000000],
+>   "defaultLevel":    0,
+>   "minPlayerLevels": [1, 1, 1, 2, 3, 4, 5, 6, 8, 10] }
+> ```
+>
+> **The owner's reason:** a new player's 50,000,000 lasts 500 spins at the default bet, and the
+> ladder runs from there to a top bet a hundred times bigger. **"For now":** the owner will rework
+> the ladder separately (board ticket **BL-1**), balancing the level gates against the PLAYER'S
+> BALANCE and other factors, so that a high-level player with a modest balance is not pushed to
+> bets they cannot sustain. **A ONE-TIME RESET**, made before any game feature is live (no free games
+> exist anywhere): an explicit exception to step 78's rule that a ladder only grows. From now on
+> that rule holds again: a live level's value never changes, and new levels are only appended.
+> Viking Raid takes the same ladder at VR-2 (its GDD's D2 a). §9.3's ceiling is unchanged in form:
+> 10,000,000 × 2,500 = 25,000,000,000, far under the bound. Source of truth:
+> `games/synth-run/math/betLevels.json`. Record: `docs/steps/82-bet-ladder.md`.
+
 ### 9.5 Display — full separators, everywhere
 
 **Comma separators at every magnitude. No abbreviation anywhere in the game.** `10,000,000`, not
@@ -1227,6 +1258,18 @@ the slot is playable.** The bet ladder spans 1,000 to 2,000,000, so a proportion
 max-bet player level two thousand times faster than a min-bet one — which is the intended
 incentive, but it means the ladder and the level table have to be balanced together, by feel,
 with the game running. Choosing numbers now would be choosing them blind.
+
+> **2026-12-13 · Step 82:** the ladder now spans 100,000 to 10,000,000 (§9.4's dated note), so a
+> max-bet player levels a hundred times faster than a min-bet one, not two thousand. The level
+> table was not changed; that a default spin now earns five times the XP it did is an open
+> question for the owner (QUESTIONS.md), and BL-1 is to balance the ladder, the levels and the
+> balance together.
+>
+> **2026-12-14 · Step 82, the owner's answer to Q26:** the level table WAS rescaled, so levels
+> come at the pace they did before the new ladder. Levels 1 to 19 cost five times their step-30
+> XP (at the default bet, every level takes the same number of spins as before); levels 20 to 100
+> were added, their growth slowing from about 30 % a level to 3 %, because no bet opens above level
+> 10. The top is level 100, at 11,996,780,000,000 XP. `levels.json`'s provenance has the working.
 
 Two related things to remember when that day comes:
 
@@ -1643,8 +1686,8 @@ one exists.
   paytable: { PIC1: { "3":8, "4":20, "5":50 }, … },
   symbols:  ["PIC1","PIC2","PIC3","PIC4","A","K","Q","10","9","WILD"],
   wilds:    ["WILD"],                             // step 64 — see below
-  betLevels: [1000, 5000, 20000, 100000, 500000, 2000000],
-  defaultLevel: 2,
+  betLevels: [100000, 200000, 300000, 500000, 750000, 1000000, 2000000, 3000000, 5000000, 10000000],
+  defaultLevel: 0,                                // step 82; was [1000 … 2000000], 2
   balance: 50000000,
 }
 ```
@@ -1692,6 +1735,17 @@ one exists.
 > 20,000, which pays **940,000** across nine lines. Line 2 is the top row, `K K K K K`. Line 13 is
 > `[2,1,1,1,2]`, reading `PIC3 WILD WILD A PIC3` — a run of three where two wilds substitute, and
 > a better illustration of `cells` than any straight row, because its rows differ per reel.
+> **Step 82 (2026-12-13):** 20,000 is no longer on the ladder (§9.4). The example keeps its
+> figures, which are still exact at that bet; at the new default of 100,000 the same spin pays five
+> times each (1,500,000 and 500,000 for these two lines, **4,700,000** in all), and that is what
+> the test then asserted.
+>
+> **Step 83 (2026-12-14):** the example is now HISTORY. Step 83 tuned the strips and the pays
+> (§8.1, §8.5), so the stops `[25,23,26,19,18]` no longer show this grid, and K × 5 no longer pays
+> 15. `realData.test.ts` now asserts a new spin: stops `[12,21,2,10,4]` at 100,000 pay
+> **11,000,000** (110 × the bet) on four lines: line 2, the top row `PIC1` × 5 (50 ×); lines 8 and 38,
+> `PIC1 PIC1 WILD` (5 × each); and line 49, `PIC1 PIC1 WILD PIC1 PIC1` (50 ×). At the canonical stops
+> `[5,4,7,6,2]` the three middle-row cells now read `PIC2 10 A`: still three different symbols.
 >
 > **`line` is 1-BASED**, matching [Appendix A](#appendix-a--the-50-paylines) and the owner's
 > reference sheet. Step 10 ruled it and nothing has contradicted it: `evaluateSpin` emits
@@ -2103,7 +2157,7 @@ Top bar           1180 × 66 at (0, 0)        both screens, shared model + contr
 Bottom bar        1180 × 78 at (0, 722)      game only
 
 Symbols           PIC1–4 · A K Q 10 9 · WILD (substitute only, never pays)
-Strips            5 × 30.  NO WILD IN REEL 1.  Reels 2–5 hold two each.
+Strips            30 / 60 / 60 / 40 / 40 (step 83).  NO WILD IN REEL 1.  Reels 2–5 hold two each.
 Paylines          50 fixed · row 0 = top · line 1 = MIDDLE row · scored left to right
 Line reading      reel 1's symbol decides the line; exactly one combination per line
 Line win          paytable[symbol][count] × TOTAL bet    (never bet ÷ 50)
@@ -2765,7 +2819,7 @@ from it. The platform forwards it in the config's existing spread, as it forward
 | case | what must happen |
 |---|---|
 | **an old Lambda** (no `scatterCells`, no `freeGamesAwarded`) behind the new platform | read as no scatters and 0 awarded: every spin is a plain paid spin, no row is ever created. Synth Run's live Lambda is this case until it is redeployed, and may stay so |
-| **a new Synth Run Lambda** | always awards 0 and sends no `freeGames` in its definition: behaviour unchanged. **The golden hashes must stay the same** (spin `1f1cf5f8…b984`, maths `d15b7f71…476f`): adding absent-or-zero fields to the outcome must not change the roll |
+| **a new Synth Run Lambda** | always awards 0 and sends no `freeGames` in its definition: behaviour unchanged. **The golden hashes must stay the same** (spin `a0531e79…b07a`, maths `6d1797ee…2bcc` since step 83's RTP tuning; `f12a8c24…d1d2` and `849001ae…4e05` from step 82's new bet ladder; `1f1cf5f8…b984` and `d15b7f71…476f` before that): adding absent-or-zero fields to the outcome must not change the roll |
 | **the old platform** in front of a new Lambda | never sends `free`, so every spin is a base-game spin; it ignores the new outcome fields. Viking Raid is not in its catalog, so no player can reach the case where that is wrong |
 | **an old client** against the new platform | ignores `free`, `freeGames`, the new events and `freeGames` in the config; Synth Run plays exactly as today. Viking Raid is not in the catalog until the new client is live (§19.8), so an old client never shows its tile |
 | **a new client** against the old platform (the release order broken) | reads absent `free` / `freeGames` as `false` / `null`; `slot.state` is answered **404** by an old platform: the client treats a 404 on `slot.state` as "no free games" rather than lifting the cover, and logs §5.4's one warning ("the platform is older than this client") |
@@ -2913,8 +2967,48 @@ The rendered sheet is `dragon-run-paylines.png`; the data is `paylines.json`.
 
 ## Appendix B — the reel strips
 
-One reelset, `base`. Five strips of 30. Generated with seed `20260828`. No symbol repeats in
-an adjacent position, including across the wrap.
+One reelset, `base`. **Step 83 (2026-12-14): the strips below are the tuned ones**, written by
+the mathematician to bring Synth Run's RTP into 93 %–94 % (exact 100,901 / 108,000 = 93.426852 %;
+`tools/sim/reports/synth-run-rtp.md`). They are 30, 60, 60, 40 and 40 long; reel 1 favours A, K
+and PIC2, reel 2 Q, 10 and PIC3, reel 3 9, PIC4 and PIC1; reels 4 and 5 are near even. No symbol
+repeats in an adjacent position, including across the wrap. `reelStrips.json` is the authority;
+this copy is for reading.
+
+```
+reel 1  A K PIC2 Q K A PIC2 10 PIC2 K A 9 PIC1 A PIC2 K PIC3 K PIC2 A
+        Q PIC2 A K 10 9 A K PIC2 PIC4
+
+reel 2  Q 10 PIC3 WILD Q 10 PIC3 Q A 10 PIC3 Q K PIC3 Q 10 9 10 Q PIC3
+        10 PIC1 Q PIC3 10 PIC2 PIC3 10 Q PIC4 10 Q PIC3 WILD Q PIC3 10 Q A PIC3
+        Q 10 K Q 10 PIC3 9 PIC3 Q 10 PIC3 PIC1 10 PIC3 Q PIC2 Q PIC3 10 PIC4
+
+reel 3  9 PIC4 PIC1 WILD 9 PIC4 9 PIC4 A PIC1 9 PIC4 K PIC4 PIC1 9 Q PIC1 9 PIC1
+        10 9 PIC4 9 PIC4 PIC2 PIC4 9 PIC1 PIC3 9 PIC1 PIC4 WILD PIC4 9 PIC4 9 A PIC1
+        PIC4 9 K 9 PIC4 PIC1 Q PIC1 9 PIC1 10 PIC4 9 PIC4 9 PIC2 PIC1 PIC4 9 PIC3
+
+reel 4  A PIC2 K 9 PIC3 Q WILD 10 PIC4 A PIC1 K PIC2 Q 9 PIC3 A 10 PIC4 K
+        Q PIC1 PIC2 9 A WILD PIC3 10 K PIC4 Q PIC2 A 9 PIC1 10 PIC3 K PIC4 Q
+
+reel 5  K PIC3 A 10 PIC1 Q PIC2 9 WILD K PIC4 A Q PIC3 10 K PIC2 9 A PIC4
+        Q PIC1 K 10 PIC3 A WILD 9 PIC2 Q PIC4 K A PIC1 10 PIC3 9 PIC2 Q PIC4
+```
+
+| | reel 1 | reel 2 | reel 3 | reel 4 | reel 5 |
+|---|---|---|---|---|---|
+| `WILD` | 0 | 2 | 2 | 2 | 2 |
+| `PIC1` | 1 | 2 | 12 | 3 | 3 |
+| `PIC2` | 7 | 2 | 2 | 4 | 4 |
+| `PIC3` | 1 | 15 | 2 | 4 | 4 |
+| `PIC4` | 1 | 2 | 16 | 4 | 4 |
+| `A` | 7 | 2 | 2 | 5 | 5 |
+| `K` | 7 | 2 | 2 | 5 | 5 |
+| `Q` | 2 | 16 | 2 | 5 | 5 |
+| `10` | 2 | 15 | 2 | 4 | 4 |
+| `9` | 2 | 2 | 18 | 4 | 4 |
+| **total** | **30** | **60** | **60** | **40** | **40** |
+
+**Until step 83** the strips were five of 30, generated with seed `20260828` (kept below as the
+history; SR-1 measured them, with §8.5's original pays, at 639.288066 %).
 
 ```
 reel 1  PIC3 PIC2 A 10 PIC1 PIC2 A PIC3 Q 9 Q PIC4 9 PIC4 PIC1 A K PIC4 Q K
@@ -2945,8 +3039,9 @@ reel 5  PIC2 9 K PIC1 PIC3 Q A PIC4 PIC3 Q 10 WILD A 10 PIC1 A 9 PIC4 K Q
 | `9` | 3 | 3 |
 | **total** | **30** | **30** |
 
-These are placeholders in the sense that no RTP was targeted — but they are real data, and
-"edit a strip, restart the service, the game changes" is true of them from step 11 onward.
+These were placeholders in the sense that no RTP was targeted — but they were real data, and
+"edit a strip, restart the service, the game changes" was true of them from step 11 onward.
+Step 83 replaced them with the tuned strips above.
 
 **The validator must fail if `WILD` ever appears in strip 1.** That constraint is what
 guarantees one reading per payline (§8.3), so it is load-bearing and belongs in a test

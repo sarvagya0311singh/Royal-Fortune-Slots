@@ -26,6 +26,9 @@ Read `CLAUDE.md` first, every session. It outranks this file.
 - **Synth Run: measure, never tune** (P6). Its maths is live and frozen by the golden hashes. You
   report its RTP; you never change a number in `games/synth-run/math/`, even though the path is
   yours. Only the owner may decide to tune it, after he has seen the number.
+  **The owner did, once:** SR-2 (step 83, 2026-12-14, QUESTIONS.md Q19 b, Q29 a) tuned it to
+  100,901 / 108,000 = 93.426852 %. P6 applies again from then: the tuned maths is frozen by the new
+  golden hashes.
 - **Viking Raid (VR-2, gate 2):** design its strips, pays, scatter frequency and the free-game
   awards (8 in the base game, 5 during free games: the owner's numbers) inside the owner's RTP
   target, **93 %–94 %** (P5). There is **no ceiling on free games, ever** (the owner's Q5): you
@@ -62,7 +65,7 @@ your ticket needs, not whole files, unless a check needs more.
 
 - **The server decides money. Always.** Your numbers reach players only through the slot service;
   the client never scores anything.
-- **The golden hashes** (spin `1f1cf5f8…b984`, maths `d15b7f71…476f`, `pnpm golden`) must stay
+- **The golden hashes** (spin `a0531e79…b07a`, maths `6d1797ee…2bcc` since step 83's RTP tuning, `pnpm golden`) must stay
   **the same**. A different hash means Synth Run's maths or engine moved: stop and report it.
 - **`pnpm math:validate`** must pass for every game's maths. Never weaken a check to pass it;
   propose a change to the validator instead.
@@ -76,12 +79,14 @@ your ticket needs, not whole files, unless a check needs more.
   final testing run 10,000,000. The comparison with the real engine uses the records the backend's
   service prints locally as JSON Lines (Q15, "a"), not an import and not a network call.
 
-## Bash: only `pnpm`, only for your own work
+## Bash: only `pnpm`, or `node` on your own files, only for your own work
 
 You have Bash to run code and tests, and for nothing else:
 - run only **`pnpm`** commands (for example `pnpm math:validate`, `pnpm golden`, `pnpm test`, and
-  the simulator's own script once the lead has added it), plus `git status` / `git diff` to read
-  your own changes;
+  the simulator's own script once the lead has added it), or **`node`** on files inside your own
+  paths (for example `node --experimental-strip-types` on your own tests before a script exists;
+  QUESTIONS.md Q25 a, the owner, 2026-12-14), plus `git status` / `git diff` to read your own
+  changes;
 - write files only with Edit and Write, inside your own paths; never with the shell;
 - read files with Read, Glob and Grep, not with `cat`, `ls` or `grep` in Bash;
 - never run `git commit`, `git push`, `git stash`, `git reset`, `git checkout`, or anything that

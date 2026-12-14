@@ -7,9 +7,12 @@ Raid's OWN feature, not the platform's), what the player sees and which pictures
 the owner's own answers, given at gate 1 on 2026-12-12. Every decision D1 to D33 is written as
 DECIDED, with a one-line note of the options he did not choose. His later answers of 2026-12-12
 (D37 to D41, his principle that free games are Viking Raid's own feature, animated symbols for every
-slot, and his answers to step 77's questions 3, 5 and 6) are written in as DECIDED too. The few
-points those answers opened (D42 to D47) are set out, with options, in the product manager's
-handoff note of 2026-12-12 (`docs/handoffs/2026-12-12-product-manager-VR-1-answers.md`).
+slot, and his answers to step 77's questions 3, 5 and 6) are written in as DECIDED too. The points
+those answers opened (D42 to D47) he answered on 2026-12-13 (`docs/board/QUESTIONS.md` Q6 to Q11),
+with his answer on when the sprite sheets come (Q1); all are written in as DECIDED (owner,
+2026-12-13), except D44 (the horns behind or over the shield), which stays open for the art stage.
+The two points those answers opened (D48, D49) are set out, with options, in the product manager's
+handoff note of 2026-12-13 (`docs/handoffs/2026-12-13-product-manager-VR-1.md`).
 **What it does later.** Once the owner signs it off, it is the input to VR-2 (the mathematician's
 maths, gate 2) and VR-3 (the frontend's screens, gate 3). Any later change is a new dated line in
 §13, and the old answer stays beside it so the reason is kept.
@@ -17,9 +20,9 @@ maths, gate 2) and VR-3 (the frontend's screens, gate 3). Any later change is a 
 ticket's state. This file holds the answers, and it is the one file both later agents point at. It
 lives under `docs/gdd/` because that folder is the product manager's (`docs/team/ownership.json`).
 
-**Status:** the owner's gate-1 answers and his later answers of 2026-12-12 are written in. Back to
-Lead Review for his sign-off line on the board. Written 2026-12-11, reworked twice on 2026-12-12, by
-the product manager.
+**Status:** the owner's gate-1 answers, his later answers of 2026-12-12 and his answers of
+2026-12-13 are written in. Back to Lead Review for his sign-off line on the board. Written
+2026-12-11, reworked twice on 2026-12-12 and once on 2026-12-13, by the product manager.
 
 ---
 
@@ -30,18 +33,23 @@ the product manager.
 | **DECIDED (owner, gate 1, 2026-12-12)** | The owner's answer at gate 1. The options he did not choose are kept as one line beside it. |
 | **DECIDED (brief)** / **DECIDED (platform)** | The owner's brief, or CLAUDE.md or ARCHITECTURE.md, settled it before gate 1. The source is quoted. |
 | **DECIDED (owner, 2026-12-12)** | The owner's answers after gate 1, the same day: D37 to D41, his principle on free games, animated symbols, and his answers to step 77's questions 3, 5 and 6. Quoted. |
-| **CHANGED at gate 1** / **CHANGED (owner, 2026-12-12)** | An answer of his changes a sentence of his own brief, or an earlier answer of his. Both are quoted, and the old one stays. |
-| **open: D42 to D47** | Points his 2026-12-12 answers opened. Each is named where it arises; its options, costs and recommendation are in the handoff note `docs/handoffs/2026-12-12-product-manager-VR-1-answers.md`, under the same number. |
+| **DECIDED (owner, 2026-12-13)** | His answers of 2026-12-13 in `docs/board/QUESTIONS.md`: Q1 (when the sprite sheets come) and Q6, Q7, Q9, Q10, Q11, which are this document's D42, D43, D45, D46, D47. Quoted verbatim, his spelling kept. |
+| **CHANGED at gate 1** / **CHANGED (owner, 2026-12-12)** / **CHANGED (owner, 2026-12-13)** | An answer of his changes a sentence of his own brief, or an earlier answer of his. Both are quoted, and the old one stays. |
+| **open: D44, D48, D49** | D44 is his choice at the art stage. D48 and D49 are points his 2026-12-13 answers opened. Each is named where it arises; its options, costs and recommendation are in the handoff note `docs/handoffs/2026-12-13-product-manager-VR-1.md`, under the same number. |
 | **mathematician, gate 2** | A number: a pay, an RTP share, a reel strip, a symbol weight, a hit frequency, a volatility figure. The product manager writes none of these. |
 
 The numbers D1 to D33 are the GDD's first draft. Numbers 34, 35 and 36 were the product manager's
 handoff note of 2026-12-11 (the two readings, the lobby, sound); the owner answered them under those
 numbers, and this document keeps them. D37 to D41 were the first rework's open points; the owner
-answered them on 2026-12-12. New points start at **D42**, and the handoff note uses the same numbers.
+answered them on 2026-12-12. D42 to D47 were the second rework's open points; the owner answered
+them on 2026-12-13 as `docs/board/QUESTIONS.md` **Q6 to Q11** (D42 = Q6, D43 = Q7, D44 = Q8,
+D45 = Q9, D46 = Q10, D47 = Q11). New points start at **D48**, and the handoff note uses the same
+numbers.
 
-**Two sets of "Q" numbers.** In this document **Q1 to Q8** are the brief's eight questions, each a
+**Three sets of "Q" numbers.** In this document **Q1 to Q8** are the brief's eight questions, each a
 heading below. The owner's 2026-12-12 answers to step 77's open questions (ARCHITECTURE.md §19) are
-written **step-77 Q3**, **step-77 Q5** and **step-77 Q6**, so the two are never confused.
+written **step-77 Q3**, **step-77 Q5** and **step-77 Q6**. The rows of `docs/board/QUESTIONS.md` are
+written **QUESTIONS.md Q1**, **QUESTIONS.md Q6** and so on. So the three are never confused.
 
 ---
 
@@ -73,12 +81,15 @@ And his rulings in `docs/decisions.md` (2026-12-11):
 A third sentence is affected by the first change: the brief's "**the runes glow**" belonged to the
 rune stone. The owner's gate-1 answer: the rune glow "now belongs to the scatter's design or is
 dropped". His answer of 2026-12-12 gives the scatter "its OWN trigger animation (the horns sound, an
-ember glow), designed with the art" (D41). His words name no runes; that the rune glow is therefore
-gone from the game is this document's reading, for him to confirm (**D46**).
+ember glow), designed with the art" (D41). **DECIDED (owner, 2026-12-13, D46 = QUESTIONS.md Q10):
+"a"**, the option "dropped": **the brief's "the runes glow" is gone from the game.** Not chosen: b
+(runes carved on the shield's rim glow with the embers).
 
 A fourth sentence is changed by his 2026-12-12 requirement for every slot: the brief named three
 animations; now "EVERY slot's symbols get ANIMATION SPRITE SHEETS, so a winning payline is shown with
-its symbols animating" (D7).
+its symbols animating" (D7). **When (owner, 2026-12-13, QUESTIONS.md Q1):** "both game sprite symbol
+to be done in the later phase." So the sprite sheets, Viking Raid's and Synth Run's, come in a later
+phase, not with Viking Raid's art at gate 3 (D7, §8.2).
 
 ## 2. Already decided
 
@@ -91,7 +102,7 @@ its symbols animating" (D7).
 | 3 | The low symbols are wooden | "with low-paying symbols carved in wood" | kept; they are A K Q 10 9 (D6) |
 | 4 | The palette | "cold steel blue, ember orange and weathered wood" | kept |
 | 5 | The style | "a bold, masculine style with a strong market" | kept |
-| 6 | Three animations | "the runes glow, the raven flaps, and sparks fly off the axe" | the raven and the axe kept (D7); **the rune glow goes with the dropped rune stone**; the scatter has its own trigger animation (D41, 2026-12-12). **CHANGED (owner, 2026-12-12): every symbol animates on a win** (D7, row 15) |
+| 6 | Three animations | "the runes glow, the raven flaps, and sparks fly off the axe" | the raven and the axe kept (D7); **the rune glow is dropped** (D46, owner, 2026-12-13: "a"); the scatter has its own trigger animation (D41, 2026-12-12), its horns shown blowing now and heard later (D45, owner, 2026-12-13: "a"). **CHANGED (owner, 2026-12-12): every symbol animates on a win** (D7, row 15), **in a later phase** (owner, 2026-12-13, QUESTIONS.md Q1) |
 | 7 | The one feature | "free games with a SCATTER symbol" and P8: "ONE NEW MECHANIC — free games triggered by a scatter" | kept, and they are **Viking Raid's own feature** (row 14) |
 | 8 | The trigger | "When three scatter symbols land, the player gets 8 free games." | kept, as "3 or more scatters in the BASE game give 8 free games" (D12) |
 | 9 | The retrigger | "In the free games, three scatter symbols give 8 more free games." | **CHANGED at gate 1:** "3 or more scatters DURING free games give 5 MORE free games, not 8" |
@@ -100,7 +111,8 @@ its symbols animating" (D7).
 | 12 | Free means free | (a reading of "free games", put to him as question 34) | **confirmed, owner, gate 1, 2026-12-12:** "a free game takes no bet, and pays exactly like the base game. A player who cannot afford a paid spin still plays every free game already won." |
 | 13 | A scatter counts anywhere | (a reading of "SCATTER symbol", put to him as question 34) | **confirmed, owner, gate 1, 2026-12-12:** "a scatter counts anywhere in the 15 visible cells." |
 | 14 | Free games are Viking Raid's own | **DECIDED (owner, 2026-12-12)**, overruling his earlier S7: "FREE GAMES ARE A SLOT-SPECIFIC FEATURE OF VIKING RAID, NOT a platform capability. Synth Run has NO free games and never will: base game only. Each future game may have its own features, and its own state." | new |
-| 15 | Animated symbols, for every slot | **DECIDED (owner, 2026-12-12):** "EVERY slot's symbols get ANIMATION SPRITE SHEETS, so a winning payline is shown with its symbols animating. This applies to Viking Raid, and Synth Run later." How the sheets are produced is his open question, tracked by the lead (QUESTIONS.md Q1); this document does not answer it | new; D7, §8.2 |
+| 15 | Animated symbols, for every slot | **DECIDED (owner, 2026-12-12):** "EVERY slot's symbols get ANIMATION SPRITE SHEETS, so a winning payline is shown with its symbols animating. This applies to Viking Raid, and Synth Run later." **When, DECIDED (owner, 2026-12-13, QUESTIONS.md Q1):** "both game sprite symbol to be done in the later phase." How the sheets are produced is not decided yet; this document does not answer it | new; D7, §8.2 |
+| 17 | How wins are shown | **DECIDED (owner, 2026-12-13, D47 = QUESTIONS.md Q11):** "in free game we will show all the icons that are invaolve in payline but we will not show line by line of paylines. that part will be skipped." Further: "base game will have the same behavior as we have in the synth run slot. if the free game is trigger in a base game spin then also the all winning symbol will be shown but not the line by line before that comes the free spin start popup." | new; D7, the Q5 sequence, D18, D25 |
 | 16 | DELETE ACCOUNT | **DECIDED (owner, 2026-12-12):** "no warning about pending free games. Game states are separate entities and never block account actions." | new; D29 |
 
 ### 2.2 By the platform (CLAUDE.md and ARCHITECTURE.md, which win over any design brief)
@@ -222,7 +234,7 @@ and 9, carved or drawn, are symbols, not words."
 
 Not chosen: b (A K Q J), c (five carved wooden objects).
 
-### D7. Which symbols animate, and when (CHANGED, owner, 2026-12-12)
+### D7. Which symbols animate, and when (CHANGED, owner, 2026-12-12; when, owner, 2026-12-13)
 
 **At gate 1 the owner chose a**, "the named animations on trigger and on win": the raven flaps and
 sparks fly off the axe when each is part of a winning line, and the scatter has a trigger
@@ -241,13 +253,45 @@ So in Viking Raid:
   the axe**. What the other eight do is designed with the art;
 - **the scatter** is never part of a line (Q3), so it has no line-win animation. It has **its own
   trigger animation**, which plays when the scatters trigger or retrigger free games (**D41**,
-  decided);
-- **in which win stage** the symbols animate (Stage A, all winning cells at once; Stage B, one line
-  at a time; or both) is open: **D47**. It matters here because free games and autoplay play Stage
-  A only (§11.2).
+  decided); its horns are shown blowing now and heard later (**D45**, decided 2026-12-13).
 
-How the sprite sheets are produced is the owner's open question, tracked by the lead as
-QUESTIONS.md Q1. This document does not answer it.
+**When the sprite sheets come: DECIDED (owner, 2026-12-13, QUESTIONS.md Q1):**
+
+> "both game sprite symbol to be done in the later phase."
+
+So the line-win sprite sheets of both games, Viking Raid's ten and Synth Run's, are made in a later
+phase, not with Viking Raid's art at gate 3. Not chosen: Viking Raid's sheets with its art at gate 3
+and Synth Run's in a later step. Until they exist, winning symbols are shown as Synth Run shows them
+today (lit by the shell's win frame, §11.2), in the stages of D47's table below. How the sheets are
+produced is not decided yet; this document does not answer it.
+
+**Open, D48:** whether the scatter's trigger animation (D41, D45: "the horns are drawn blowing
+now") is made now or waits for the later phase with the sprite sheets, and so whether the raven's
+flap and the axe's sparks (both line-win animations) also wait. The two answers of 2026-12-13 each
+fit one reading; the handoff note sets out the options.
+
+**How wins are shown, and so in which win stage the symbols animate: DECIDED (owner, 2026-12-13,
+D47 = QUESTIONS.md Q11):**
+
+> "in free game we will show all the icons that are invaolve in payline but we will not show line by
+> line of paylines. that part will be skipped."
+>
+> Further: "base game will have the same behavior as we have in the synth run slot. if the free game
+> is trigger in a base game spin then also the all winning symbol will be shown but not the line by
+> line before that comes the free spin start popup."
+
+| The spin | What is shown (ARCHITECTURE §11.2) |
+|---|---|
+| a base-game spin with no trigger | exactly as Synth Run today: **Stage A** (every winning symbol at once), then **Stage B** (one line at a time, looping until spin is pressed). In autoplay, Stage A only, as in Synth Run |
+| a base-game spin that triggers free games | **Stage A only**: every winning symbol together, no line-by-line. Then the trigger (D41), then the START popup (D19) |
+| each free game | **Stage A only**: every winning symbol together; the line-by-line part is skipped |
+
+The question offered a (both stages), b (Stage B only) and c (Stage A only). His answer does not
+pick a letter; it settles which stages are shown in each of the three cases above.
+
+**Open, D49 (no answer needed until the later phase):** when the sprite sheets arrive, whether each
+line's symbols also animate during the base game's Stage B, or only in Stage A. His answer names
+what is shown, and Synth Run today has no symbol animation to copy, so this is not read into it.
 
 Not chosen at gate 1: b (idle loops as well), c (every paying picture animates on a win). The
 2026-12-12 requirement goes further than c: it covers the wooden ranks and the wild too.
@@ -278,7 +322,8 @@ The first rework offered three single-object directions (a war horn, a signal fi
 with no recommendation. His answer combines two of them, the horn and the shield.
 
 What is still the art stage's, with the owner: whether the horns cross **behind** the shield or
-**over** it. His words allow both, so it is not picked here: **D44**.
+**over** it. His words allow both, so it is not picked here: **D44**, still open. On 2026-12-13
+(QUESTIONS.md Q8) he left it, with "no recommendation", for his choice at the art stage.
 
 Two rules the picture still obeys, from what is already decided:
 
@@ -296,12 +341,18 @@ Two rules the picture still obeys, from what is already decided:
 It plays on the scatters when they trigger free games and when they retrigger them (D7, the
 sequence steps 3 and 7).
 
-Two points his words open, both in the handoff note:
+The two points his words opened, answered on 2026-12-13:
 
-- **D45.** "The horns sound", while question 36 is "no sound now; sound comes later for BOTH
-  games". Whether the horns are shown sounding now and heard later, or the sound waits, is his.
-- **D46.** His answer names an ember glow and no runes. This document reads that as: the brief's
-  "the runes glow" is gone from the game. A reading, so it is for him to confirm.
+- **D45. "The horns sound" while there is no sound yet. DECIDED (owner, 2026-12-13, QUESTIONS.md
+  Q9): "a"**, the option "shown now, heard later": the horns are drawn blowing now, with the ember
+  glow; the horn's sound arrives when sound comes to both games. Question 36 ("no sound now; sound
+  comes later for BOTH games") stands. Not chosen: b (a horn sound now, for this one moment), c (only
+  the ember glow now).
+- **D46. The brief's "the runes glow". DECIDED (owner, 2026-12-13, QUESTIONS.md Q10): "a"**, the
+  option "dropped": it is gone from the game. Not chosen: b (runes on the shield's rim glow).
+
+Whether this animation is made now or with the sprite sheets in the later phase (QUESTIONS.md Q1)
+is **D48**, open (D7).
 
 At gate 1 he had listed this for the art stage: "The rune-glow now belongs to the scatter's design or
 is dropped". The first rework's options (a: runes on the scatter glow; b: an animation of the
@@ -451,10 +502,13 @@ text"), and all of it shrinks to fit its box.
 
 1. **The paid spin lands.** Three or more scatters show, anywhere, at most one per reel.
 2. **Its line wins come first**, exactly as today: Stage A lights every winning cell, and the win
-   box and the balance roll together (§11.2). Stage B (one line at a time, looping) does **not**
-   loop here; the game moves on (D18).
-3. **The trigger.** The scatters play their own trigger animation: the horns sound, an ember glow
-   (D41; "sound" while there is no sound yet is D45).
+   box and the balance roll together (§11.2). Stage B (one line at a time) is **not** shown on a
+   trigger spin; the game moves on (D18). DECIDED (owner, 2026-12-13, D47): "if the free game is
+   trigger in a base game spin then also the all winning symbol will be shown but not the line by
+   line before that comes the free spin start popup."
+3. **The trigger.** The scatters play their own trigger animation: the horns drawn blowing, an ember
+   glow, no sound until sound comes to both games (D41, D45). Whether it is made now or in the later
+   phase with the sprite sheets: D48.
 4. **Entering.** A START popup on the shared dark cover: **FREE GAMES**, then **8 FREE GAMES**, then
    **AT YOUR BET OF [the trigger's total bet, in full]**, and a **START** button. Nothing happens
    until START is pressed (D19).
@@ -462,16 +516,18 @@ text"), and all of it shrinks to fit its box.
    above the symbols, shows the free games remaining, for example **FREE GAMES REMAINING: 7**. It
    reads 8 after START, and drops by one **as each free game starts** (D20, D38). Each free game
    spins by itself (D25).
-6. **Each free-game win.** Stage A only, as in autoplay today. The win box shows **FREE GAMES WIN**
-   with the free games' running total, and the balance rises by that game's win on the same clock
-   (D21). That the running total leaves out the trigger spin's win, as the FEATURE COMPLETED popup
-   does, is **D42** (a confirmation). The winning symbols animate (D7); in which stage is **D47**.
+6. **Each free-game win.** Stage A only: every winning symbol together, the line-by-line part
+   skipped (D47, decided 2026-12-13). The win box shows **FREE GAMES WIN** with the running total,
+   and the balance rises by that game's win on the same clock (D21). **The running total includes
+   the trigger spin's win** (D42, decided 2026-12-13), unlike the FEATURE COMPLETED popup's TOTAL
+   WIN. The winning symbols animate once the sprite sheets exist, in the later phase (D7).
 7. **A retrigger.** The trigger animation plays, a short popup reads **5 MORE FREE GAMES** and
    closes by itself, and the counter goes up by 5 (D22).
 8. **Leaving.** After the last free game, a popup on the shared cover reads **FEATURE COMPLETED**,
    then **TOTAL WIN** with the free games' total in full, and a **COLLECT** button (D37). The total
-   is the free games' only: the trigger spin's win is not in it. If it is 0 it shows 0. It never
-   suggests that a win is coming next (§11.2's loss-message rule).
+   is the free games' only: the trigger spin's win is not in it, so when the trigger spin won
+   anything, this figure is smaller than the win box's last running total (D42, knowingly). If it
+   is 0 it shows 0. It never suggests that a win is coming next (§11.2's loss-message rule).
 9. **Back to the base game.** COLLECT returns to the base game. The counter goes away, the bet
    controls unlock, and the win box shows the **combined win**: the trigger spin's win plus the free
    games' total (D37, THE TOTALS), until the next spin.
@@ -479,6 +535,10 @@ text"), and all of it shrinks to fit its box.
 ### D18. What comes first on the trigger spin
 
 **DECIDED (owner, gate 1, 2026-12-12): a.** The spin's line wins (Stage A), then the trigger.
+
+**DECIDED (owner, 2026-12-13, D47):** on a trigger spin "the all winning symbol will be shown but not
+the line by line before that comes the free spin start popup": Stage A only, no Stage B, then the
+trigger and the START popup (D7's table).
 
 Not chosen: b (the trigger first, line wins after the free games).
 
@@ -523,6 +583,8 @@ Not chosen: b (the bet box shows the counter), c (the win box's label line shows
 **DECIDED (owner, gate 1, 2026-12-12): a.** "credited per game". Each free game's win reaches the
 balance as it lands. The win box shows **FREE GAMES WIN** with the total so far, and the balance
 rolls up by that game's win on the same clock (§9.6: "The win box and the balance roll together").
+
+**The total so far includes the trigger spin's win: DECIDED (owner, 2026-12-13, D42):** see D37.
 
 Not chosen: b (the balance credited once, at the end).
 
@@ -573,7 +635,8 @@ Not chosen: b (as each free game ends).
 **DECIDED (owner, gate 1, 2026-12-12): a.** "the free games play by themselves", one after another,
 after START (or, on a return, as soon as the game is shown: D29). Tapping the spin button during a
 free game means STOP (all reels slam together, §11.1). Wins play Stage A only, as in autoplay today
-(§11.2).
+(§11.2); DECIDED (owner, 2026-12-13, D47): "in free game we will show all the icons that are
+invaolve in payline but we will not show line by line of paylines. that part will be skipped."
 
 Not chosen: b (the player presses SPIN for each free game).
 
@@ -671,7 +734,7 @@ What the player sees:
 | Moment | The win box | The popup |
 |---|---|---|
 | the trigger spin's line wins (Stage A) | the trigger spin's win, as for any spin | none yet; then START (D19) |
-| during the free games | **FREE GAMES WIN** and the free games' running total (D21; D42) | the retrigger popup, if any (D22) |
+| during the free games | **FREE GAMES WIN** and the running total, **which includes the trigger spin's win** (D21; D42, decided 2026-12-13) | the retrigger popup, if any (D22) |
 | after the last free game | unchanged | **FEATURE COMPLETED**, **TOTAL WIN** and the free games' total only, **COLLECT** |
 | after COLLECT, back in the base game | the **combined win**: the trigger spin's win plus the free games' total, until the next spin | none |
 
@@ -679,10 +742,36 @@ Every figure is the server's (CLAUDE.md: "The server decides money"); the screen
 adds it up. Nothing is paid twice: each free game's win reached the balance as it landed (D21), and
 the trigger spin's win with that spin; the combined win is shown, not credited again.
 
+**D42. The running total during the free games. DECIDED (owner, 2026-12-13, QUESTIONS.md Q6):**
+
+> "no it include the the trigger spins win."
+>
+> Further, 2026-12-13: "what you have written is correct and we will have the same."
+
+So the win box's running total during the free games **includes the trigger spin's win**, while the
+FEATURE COMPLETED popup's TOTAL WIN stays the free games' total only (THE TOTALS, unchanged). The lead
+recorded his "Further" as confirming exactly this, knowingly: the last running figure is larger
+than the popup's total whenever the trigger spin won anything (`docs/decisions.md`, 2026-12-13, "Q6
+CONFIRMED"). What follows from it, with no further choice:
+
+- the running figure starts at the trigger spin's win (0 if it won nothing) and rises by each free
+  game's win;
+- after COLLECT the combined win (the trigger spin's win plus the free games' total) is the same
+  figure as the last running total, so the win box reads the same number before and after the popup.
+
+Not chosen: a (free games only, so the last running figure equals the popup's TOTAL WIN). The label
+FREE GAMES WIN is suggested copy (Q5); the frontend settles the words at gate 3, for a figure that
+now includes the trigger spin's win.
+
 **After a return** the free games' total carries over "as if the player never left": the running
-total and the popup's TOTAL WIN include the games played before he left. That the combined win after
-COLLECT still adds the trigger spin's win, though that spin was played before he left, is this
-document's reading of "as if the player never left", for him to confirm: **D43**.
+total and the popup's TOTAL WIN include the games played before he left.
+
+**D43. The combined win after a return. DECIDED (owner, 2026-12-13, QUESTIONS.md Q7):** "a yes as if
+the player never left." After a return, the combined win after COLLECT still adds the trigger spin's
+win, though that spin was played before he left, and the running total during the remaining free
+games includes it too (D42). Not chosen: b (after a return the win box shows the free games' total
+only). Where the trigger spin's win is kept until COLLECT is ARCHITECTURE §19's, not this
+document's.
 
 The win box's label after COLLECT, and the popup's exact words, are the frontend's copy at gate 3
 (Q5's rule on wording in CAPITALS); the owner's words FEATURE COMPLETED, TOTAL WIN and COLLECT are
@@ -806,6 +895,12 @@ also made by `pack.py`.
 so a winning payline is shown with its symbols animating." So every symbol picture in §8.1 has a
 sprite sheet: eleven in all.
 
+**When: DECIDED (owner, 2026-12-13, QUESTIONS.md Q1):** "both game sprite symbol to be done in the
+later phase." So **this table is not part of Viking Raid's art at gate 3**: the ten line-win sheets
+are made in a later phase, with Synth Run's. It is kept here as the list for that phase. The
+scatter's trigger animation is the one row whose timing is open: **D48** (made now, as D45's "drawn
+blowing now" suggests, or in the later phase with the rest).
+
 | Sprite sheet | Each frame | When it plays | What it shows |
 |---|---|---|---|
 | horned helmet | 180 × 180 / 360 × 360 | when it is part of a winning line | designed with the art |
@@ -814,22 +909,24 @@ sprite sheet: eleven in all.
 | raven | as above | as above | **the raven flaps** (the brief) |
 | Thor's hammer (wild) | as above | when it is part of a winning line | designed with the art |
 | A · K · Q · 10 · 9 (five sheets) | as above | when each is part of a winning line | designed with the art |
-| the scatter | as above | on a trigger and a retrigger (never on a line: Q3) | **its own trigger animation: the horns sound, an ember glow** (D41; "sound" is D45) |
+| the scatter | as above | on a trigger and a retrigger (never on a line: Q3) | **its own trigger animation: the horns drawn blowing, an ember glow**; the horn's sound comes later, with sound for both games (D41, D45). Now or in the later phase: D48 |
 
-Open here: in which win stage the line-win sheets play (Stage A, Stage B, or both): **D47**.
+Which stages are shown is decided (D47, D7's table): Stage A on every winning spin, Stage B only on
+a base-game spin with no trigger, outside autoplay. Whether the line-win sheets also play during
+Stage B is **D49**, for the later phase.
 
 **Each frame is the symbol's own size**, 180 × 180 at @1x and 360 × 360 at @2x, so an animating
 symbol sits in its cell exactly as the still one does (ART-BRIEF, "Symbols"; nothing stretches). That
 is a proposal for the lead's ART-BRIEF entry, not an ART-BRIEF fact yet.
 
-**Not settled here, and not this document's:** how the sheets are produced (the owner's open
-question, tracked by the lead as QUESTIONS.md Q1), how many frames each has, and how they are laid
-out on a sheet. Those follow from the owner's answer to Q1.
+**Not settled here, and not this document's:** how the sheets are produced (not decided yet; the
+owner's 2026-12-13 answer to QUESTIONS.md Q1 settles when, not how), how many frames each has, and
+how they are laid out on a sheet. Those belong to the later phase.
 
 **ART-BRIEF has no animation entry yet.** Design brief §2 planned a separate animation atlas "so the
 base atlas stays small and loads first", and Synth Run never built one. Adding the entry to
-ART-BRIEF is the lead's job; see the handoff note's proposed changes. Synth Run's own sheets, which
-the owner's requirement also asks for "later", are outside this ticket.
+ART-BRIEF is the lead's job, in the later phase; see the handoff note's proposed changes. Synth
+Run's own sheets, which come in the same later phase (QUESTIONS.md Q1), are outside this ticket.
 
 ### 8.3 Backgrounds and large art (sizes from ART-BRIEF, "Backgrounds and large art")
 
@@ -878,7 +975,11 @@ Not chosen: b (another id).
 Each of these was considered and left out. None is added without the owner's word.
 
 - **Sound.** Question 36, **DECIDED (owner, gate 1, 2026-12-12):** "no sound now; sound comes later
-  for BOTH games." How this meets the scatter's "the horns sound" (D41) is **D45**.
+  for BOTH games." The scatter's horns are drawn blowing now and heard later (D45, owner,
+  2026-12-13: "a").
+- **The brief's "the runes glow"**: dropped (D46, owner, 2026-12-13: "a").
+- **Symbol sprite sheets in this build**: they come in a later phase, for both games (QUESTIONS.md
+  Q1, owner, 2026-12-13); the scatter's trigger animation is D48.
 - **Free games in any other game.** Free games are Viking Raid's own (§2.1 row 14): "Synth Run has
   NO free games and never will".
 - **Any ceiling on free games**, of any kind: "NO SAFETY CEILING on free games, ever" (step-77 Q5,
@@ -913,9 +1014,9 @@ total carried over a return) and D39 (every way back goes straight into the free
 
 ## 11. Decided at gate 1, and after it
 
-**The owner, gate 1, 2026-12-12**, and his later answers the same day. Every decision of the first
-draft, with his answer, then the decisions that came after gate 1. The options he did not choose are
-in each D-section.
+**The owner, gate 1, 2026-12-12**, his later answers the same day, and his answers of 2026-12-13.
+Every decision of the first draft, with his answer, then the decisions that came after gate 1. The
+options he did not choose are in each D-section.
 
 | # | Question | Decided | Note |
 |---|---|---|---|
@@ -925,7 +1026,7 @@ in each D-section.
 | D4 | The wild | a: a new picture, **Thor's hammer (Mjölnir)**, behaving as Synth Run's wild | |
 | D5 | Pay tiers | a: helmet top; axe, longship, raven middle; wood low | |
 | D6 | Low symbols | a: A K Q 10 9 carved in wood | card ranks allowed (F1 ruling) |
-| D7 | Animations | a: the named animations, on trigger and on win | **CHANGED 2026-12-12:** every symbol gets an animation sprite sheet; which win stage: D47. The scatter's trigger animation: D41 |
+| D7 | Animations | a: the named animations, on trigger and on win | **CHANGED 2026-12-12:** every symbol gets an animation sprite sheet; **2026-12-13:** in a later phase, for both games (QUESTIONS.md Q1); which stages are shown: D47. The scatter's trigger animation: D41, D45; now or later: D48 |
 | D8 | Scatter reels | a: all five reels | |
 | D9 | One scatter per reel at most | a: yes | |
 | D10 | Scatter pays | a: no | |
@@ -936,10 +1037,10 @@ in each D-section.
 | D15 | Multiplier | a: none | |
 | D16 | Retrigger limit | a: **no cap** | the mathematician proves the expected number of free games per trigger finite at gate 2 (§12). **2026-12-12, step-77 Q5: no safety ceiling, ever**; the maths keeps free games balanced and reports the expected and the rare worst-case feature length |
 | D17 | XP in free games | a: none | |
-| D18 | Trigger spin order | a: line wins, then the trigger | |
+| D18 | Trigger spin order | a: line wins, then the trigger | **2026-12-13 (D47):** Stage A only on a trigger spin, then the START popup |
 | D19 | Entering | a: a START popup on the trigger | |
 | D20 | Counter | a, his wording: bet controls disabled; a separate counter shows the free games remaining | sits above the symbols (F3 corrected). It drops as each free game starts (D38) |
-| D21 | Running total and balance | a: credited per game | |
+| D21 | Running total and balance | a: credited per game | **2026-12-13 (D42):** the running total includes the trigger spin's win |
 | D22 | Retrigger moment | a: a self-closing popup | it reads 5 MORE FREE GAMES |
 | D23 | Leaving | a: an end popup, CONTINUE | **CHANGED 2026-12-12 by D37:** FEATURE COMPLETED, TOTAL WIN, COLLECT |
 | D24 | Free-games screen | a: the same screen | |
@@ -962,38 +1063,47 @@ in each D-section.
 
 | # | Question | Decided | Note |
 |---|---|---|---|
-| D37 | The end of the feature and the totals | **a FEATURE COMPLETED popup with the free games' TOTAL WIN, and COLLECT, which returns to the base game; the popup's total is the free games' only; after COLLECT the win box shows the combined win (the trigger spin's win plus the free games' total); the total carries over a return** | replaces D23's CONTINUE. Opens D42, D43 |
+| D37 | The end of the feature and the totals | **a FEATURE COMPLETED popup with the free games' TOTAL WIN, and COLLECT, which returns to the base game; the popup's total is the free games' only; after COLLECT the win box shows the combined win (the trigger spin's win plus the free games' total); the total carries over a return** | replaces D23's CONTINUE. D42, D43 answered 2026-12-13 |
 | D38 | When the counter drops by one | **a: as each free game starts** | |
 | D39 | Every way back | **confirmed:** the lobby, a reload, a new login, a reconnect: straight into the remaining free games, no popup | |
-| D40 | The scatter's design | **a red shield with two war horns crossed behind or over it**, a combined design | behind or over: D44 |
-| D41 | The scatter's trigger animation | **its own: the horns sound, an ember glow**, designed with the art | opens D45, D46 |
+| D40 | The scatter's design | **a red shield with two war horns crossed behind or over it**, a combined design | behind or over: D44, still open (art stage) |
+| D41 | The scatter's trigger animation | **its own: the horns sound, an ember glow**, designed with the art | D45, D46 answered 2026-12-13 |
 | — | Free games' owner | **Viking Raid's own feature, NOT a platform capability**; Synth Run has none and never will | overrules his earlier S7 |
-| — | Animated symbols | **every slot's symbols get animation sprite sheets**; a winning payline shows its symbols animating | how they are produced: the lead's QUESTIONS.md Q1. Which win stage: D47 |
+| — | Animated symbols | **every slot's symbols get animation sprite sheets**; a winning payline shows its symbols animating | when: a later phase (2026-12-13, QUESTIONS.md Q1); how: not decided yet. Which stages are shown: D47 |
 | — | DELETE ACCOUNT | **no warning** about pending free games | |
 | — | step-77 Q3 | **the bet controls are locked during free games**; the server ignores a different bet, only as a safety net | D13 |
 | — | step-77 Q5 | **no safety ceiling on free games, ever**; the maths keeps them balanced | D16, §12 |
 | — | step-77 Q6 | **the feature's popups are ordinary popups on the shared dark cover, not spin-FSM states** | §2.2, §8.5 |
 
+### Decided on 2026-12-13 (owner, `docs/board/QUESTIONS.md`)
+
+| # | QUESTIONS.md | Question | Decided, his words | Note |
+|---|---|---|---|---|
+| — | Q1 | When the symbol sprite sheets come | "both game sprite symbol to be done in the later phase." | both games' sheets in a later phase, not at gate 3; how they are produced: not decided yet (D7, §8.2) |
+| D42 | Q6 | Does the FREE GAMES WIN running total leave out the trigger spin's win? | "no it include the the trigger spins win." Further: "what you have written is correct and we will have the same." | **b:** it includes it; the popup's TOTAL WIN stays the free games' only, knowingly (D37) |
+| D43 | Q7 | After a return, does the combined win after COLLECT still add the trigger spin's win? | "a yes as if the player never left." | **a** (D37) |
+| D45 | Q9 | "The horns sound" while there is no sound now | "a" | **shown now, heard later** (D41, §9) |
+| D46 | Q10 | Is the brief's "the runes glow" gone from the game? | "a" | **dropped** (§1.1, D41) |
+| D47 | Q11 | In which win stage the symbols animate | "in free game we will show all the icons that are invaolve in payline but we will not show line by line of paylines. that part will be skipped." Further: "base game will have the same behavior as we have in the synth run slot. if the free game is trigger in a base game spin then also the all winning symbol will be shown but not the line by line before that comes the free spin start popup." | free games and a trigger spin: Stage A only; the base game otherwise as Synth Run (D7's table, D18, D25). Stage B animation: D49 |
+
 ### Still open
 
 No ceiling, cap or limit on free games is an open item: the owner ruled it out (step-77 Q5).
 
-The points his 2026-12-12 answers opened. Each one's options, costs and recommendation are in the
-handoff note `docs/handoffs/2026-12-12-product-manager-VR-1-answers.md`, under the same number.
+D44 is his choice at the art stage. D48 and D49 are the points his 2026-12-13 answers opened; each
+one's options, costs and recommendation are in the handoff note
+`docs/handoffs/2026-12-13-product-manager-VR-1.md`, under the same number.
 
 | # | Question | Where it arises | Rec. | Who, when |
 |---|---|---|---|---|
-| D42 | Confirm: the FREE GAMES WIN running total leaves out the trigger spin's win | D37, Q5 step 6 | confirm | owner, at sign-off |
-| D43 | Confirm: after a return, the combined win after COLLECT still adds the trigger spin's win | D37 | confirm | owner, at sign-off |
-| D44 | The war horns behind the shield, or over it | D40 | none: his choice with the art | owner, at the art stage |
-| D45 | "The horns sound" while there is no sound now | D41, §9 | shown now, heard later | owner, at sign-off |
-| D46 | Confirm: the brief's "the runes glow" is gone from the game | §1.1, D41 | confirm | owner, at sign-off |
-| D47 | In which win stage the symbols animate | D7, §8.2 | both stages | owner, at sign-off |
+| D44 (QUESTIONS.md Q8) | The war horns behind the shield, or over it | D40 | none: his choice with the art ("no recommendation", 2026-12-13) | owner, at the art stage |
+| D48 | The scatter's trigger animation: made now (D45's "drawn blowing now"), or in the later phase with the sprite sheets (QUESTIONS.md Q1)? | D7, D41, §8.2 | now; every line-win animation, the raven's and the axe's included, in the later phase | owner, at sign-off |
+| D49 | When the sprite sheets arrive: do each line's symbols also animate during the base game's Stage B? | D7, §8.2 | yes, in every stage that is shown | owner, in the later phase (no answer needed now) |
 
 Also left to later stages, by the owner's answers: where and how the free-games state is kept
-(ARCHITECTURE §19, step 78, not this document); how the sprite sheets are produced (the lead's
-QUESTIONS.md Q1); the stand-in mapping (VR-3); the counter plate's size and position (frontend,
-gate 3); the lobby card design (later); sound (later, both games).
+(ARCHITECTURE §19, step 78, not this document); the sprite sheets themselves and how they are
+produced (a later phase, QUESTIONS.md Q1); the stand-in mapping (VR-3); the counter plate's size
+and position (frontend, gate 3); the lobby card design (later); sound (later, both games).
 
 ## 12. Every "mathematician, gate 2", on one page
 
@@ -1043,3 +1153,14 @@ more free games for 4 or 5 scatters (D12 a), a retrigger cap (D16 a), a ladder o
   the line pointing at the spin machine's future free-spin states are replaced. §10 now points at
   ARCHITECTURE §19 (step 78). New points D42 to D47 named here; their options are in the handoff note
   `docs/handoffs/2026-12-12-product-manager-VR-1-answers.md`, under the same numbers.
+- **2026-12-13** · VR-1 · The owner's answers of 2026-12-13 (`docs/board/QUESTIONS.md`) written in
+  as DECIDED (owner, 2026-12-13), quoted verbatim: QUESTIONS.md Q1 (both games' symbol sprite sheets
+  in a later phase: §1.1, §2.1 rows 6 and 15, D7, §8.2, §9); D42 = Q6 (the running total during the
+  free games includes the trigger spin's win; the popup's TOTAL WIN stays the free games' only,
+  knowingly: the Q5 sequence, D21, D37); D43 = Q7 a (D37); D45 = Q9 a (the horns drawn blowing now,
+  heard later: D41, §9); D46 = Q10 a (the rune glow dropped: §1.1, D41, §9); D47 = Q11 (free games
+  and a trigger spin show Stage A only; the base game as Synth Run: §2.1 row 17, D7's new table, the
+  Q5 sequence, D18, D25). D44 = Q8 stays open for the art stage. §11 gains "Decided on 2026-12-13";
+  "Still open" now holds D44 and the new points **D48** (the scatter's trigger animation now or in
+  the later phase) and **D49** (Stage B animation, for the later phase), whose options are in the
+  handoff note `docs/handoffs/2026-12-13-product-manager-VR-1.md`.

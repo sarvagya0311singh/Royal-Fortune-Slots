@@ -1,0 +1,12 @@
+{
+  "// what this is": "The simulator's TYPECHECK, never an emit. `node --experimental-strip-types` erases types without checking them, so without this a type error in tools/sim runs silently. Run: pnpm exec tsc -p tools/sim/tsconfig.json. allowImportingTsExtensions because every import here is written with its .ts extension, which is what strip-types needs; TypeScript only allows that when nothing is emitted.",
+  "// why typeRoots": "tools/ is not a workspace package, so it has no node_modules of its own and the root has no @types/node. The engine's package declares @types/node (packages/math-engine/package.json), so its copy is borrowed here. The handoff note proposes the clean fix (a root devDependency) to the lead.",
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "typeRoots": ["../../packages/math-engine/node_modules/@types"],
+    "types": ["node"]
+  },
+  "include": ["*.ts", "test/*.ts", "../../packages/math-engine/src/index.ts"]
+}

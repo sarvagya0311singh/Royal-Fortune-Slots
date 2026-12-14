@@ -1,10 +1,11 @@
 {
   "// what this is": "The golden test, typechecked but never emitted (step 24). The same shape as packages/math-engine/tsconfig.test.json and for the same reasons: `node --experimental-strip-types` ERASES types without checking them, so without this a test full of type errors would run; the build config covers src/ only, so tests never land in dist/; rootDir widens to the package root because nothing is emitted.",
   "// why allowImportingTsExtensions": "The test imports its helper as `./golden.ts` WITH the extension, because strip-types resolves specifiers literally. The test imports the SERVICE as `../dist/*.js` — the built output, which is what ships — and TypeScript resolves those to the emitted `.d.ts` files beside them.",
+  "// why rootDir is the repository root (SR-1)": "It was `.` (this package). SR-1's parity test (test/parity.test.ts) imports the RTP simulator, tools/sim/*.ts, which imports packages/math-engine/src/index.ts, and TypeScript refuses any file outside rootDir (TS6059) even when nothing is emitted. With noEmit, rootDir decides nothing but that check, so widening it to the root lets those files be TYPECHECKED here, under the same strict base, instead of skipped. The build config (tsconfig.json) keeps rootDir src: nothing from tools/ can reach dist/.",
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
-    "rootDir": ".",
+    "rootDir": "../../..",
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },

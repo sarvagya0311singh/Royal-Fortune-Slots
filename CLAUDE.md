@@ -121,7 +121,7 @@ find a conflict that is *not* in the errata, stop and raise it — do not pick a
 
 ---
 
-**Current step: Phase 2 — step 79: the mathematician's and backend's role files (steps 76–79 are
+**Current step: Phase 2 — step 83: Synth Run's RTP tuned to 93.426852 % (SR-2; steps 80–83 are
 uncommitted, for the owner's review; this line is updated at the end of every step, QUESTIONS.md Q5).
 The game is live at https://client-production-d98bf824.up.railway.app/. The next item is decided
 by the owner.**

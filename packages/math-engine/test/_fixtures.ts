@@ -62,6 +62,12 @@ export function deepFreeze<T>(value: T): T {
  * a defect. The real file is exercised separately, in `realData.test.ts`, as a
  * fixture — and the two are compared there, which is how a drift between this
  * table and the game's is caught without coupling every test to it.
+ *
+ * STEP 83 (2026-12-14): the owner had Synth Run's pays tuned (RTP 639 % → 93.4 %),
+ * and this table was deliberately NOT changed. It is now §8.5's ORIGINAL table
+ * (steps 09–82), a fixed table for the unit tests, which is exactly the
+ * decoupling described above. `realData.test.ts` compares the game's file with
+ * the tuned table instead, and asserts that this one differs.
  */
 export const PAYTABLE: Paytable = deepFreeze({
   PIC1: { '3': 8, '4': 20, '5': 50 },

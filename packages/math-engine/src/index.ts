@@ -52,7 +52,7 @@ export type { LineWinEvent };
  */
 export type SymbolId = string;
 
-/** One reel's strip. 30 symbols in Synth Run v1 — but see `window`. */
+/** One reel's strip. Synth Run's are 30, 60, 60, 40 and 40 long since step 83 (30 each before) — see `window`. */
 export type Strip = readonly SymbolId[];
 
 /**
@@ -88,8 +88,8 @@ export type Paytable = Readonly<Record<SymbolId, Readonly<Record<string, number>
  * ```
  *
  * **`% n` where `n` is THIS strip's own length, never a shared constant.**
- * §8.1 is explicit that the five strips are 30 long today but need not stay
- * that way — "that is where volatility gets tuned, one reel at a time" — and
+ * §8.1 is explicit that the five strips need not share a length (step 83 made
+ * Synth Run's 30, 60, 60, 40 and 40) — "that is where volatility gets tuned, one reel at a time" — and
  * §8.2 adds that "an offset is only meaningful next to its own reel: validate
  * each against that reel's own `n`, never a shared constant". A module-level
  * `STRIP_LENGTH` here would be the exact bug those two sentences exist to

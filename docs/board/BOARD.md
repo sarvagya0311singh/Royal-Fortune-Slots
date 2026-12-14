@@ -12,7 +12,8 @@ which the **lead session** writes when the owner says so (the owner's ruling, st
 
 **The four gates (T6):** 1 GDD sign-off · 2 maths freeze · 3 playable build · 4 release.
 
-**Ticket ids:** `VR-<n>` Viking Raid · `SR-<n>` Synth Run.
+**Ticket ids:** `VR-<n>` Viking Raid · `SR-<n>` Synth Run · `BL-<n>` the bet ladder, every slot
+(added 2026-12-13, step 82, for the lead's BL-1).
 
 ---
 
@@ -22,14 +23,6 @@ which the **lead session** writes when the owner says so (the owner's ruling, st
 
 ## Lead Review
 
-*(none)*
-
-## In Progress
-
-*(none)*
-
-## Ready
-
 ### SR-1 · The RTP simulator, checked against Synth Run's real engine
 
 - **Owner:** **mathematician**, with the **backend** (assigned 2026-12-12, step 79, by the lead on
@@ -37,12 +30,187 @@ which the **lead session** writes when the owner says so (the owner's ruling, st
 - **Gate:** — (not one of the four; reviewed by the owner in Lead Review like every ticket)
 - **Delivers:** Synth Run's first measured RTP (P6: measured, not tuned), from a simulator in
   `tools/sim/` run against Synth Run's real engine.
-- **Status:** **Ready** (the owner, 2026-12-12). The mathematician's and backend's role files exist
-  since step 79 (`.claude/agents/mathematician.md`, `.claude/agents/backend.md`). Both ran their read-only
-  dry runs on 2026-12-13 and wrote nothing (step 79 §3). Next: the project manager writes its commission and it goes to In Progress. It does
-  **not** wait for gate 1.
-- **Handoffs:** [board update, project manager, 2026-12-12](../handoffs/2026-12-12-project-manager-BOARD.md)
+- **Status:** **Lead Review** since 2026-12-13, **straight from Ready**. It never sat in In
+  Progress: the lead session called the mathematician and then the backend on 2026-12-13 itself,
+  with no project-manager commission note in between. Both agents' handoff notes are written and both
+  gate results are recorded below. It waits for the owner. **Done** only after the owner's sign-off
+  line below, written by the lead session when he says so (step 78); **Rework** if he sends it back.
+- **Gate result:** while several sessions' work is uncommitted, **the lead session's per-agent
+  snapshot check is the agent's gate result** (the owner's ruling, step 78; QUESTIONS.md PM-3):
+  - 2026-12-13, **mathematician** (the simulator): **PASS** — 12 files: `tools/sim/{exact,index,maths,montecarlo,prng,stats}.ts`,
+    `tools/sim/tsconfig.json`, `tools/sim/test/{crosscheck,exact,prng}.test.ts`,
+    `tools/sim/reports/synth-run-rtp.md`, `docs/handoffs/2026-12-13-mathematician-SR-1.md`, all
+    mathematician's.
+  - 2026-12-13, **backend** (the parity test): **PASS** — `games/synth-run/service/test/parity.test.ts`,
+    `games/synth-run/service/tsconfig.test.json`, `docs/handoffs/2026-12-13-backend-SR-1.md`, all
+    backend's.
+  - 2026-12-13, **project-manager** (SR-1 to Lead Review): **PASS** — `docs/board/BOARD.md`,
+    `docs/board/QUESTIONS.md`, `docs/handoffs/2026-12-13-project-manager-SR-1.md`, all
+    project-manager's. (Recorded by the lead session, the owner's step-81 instruction.)
+  - Also by the lead, outside both agents' calls: the root `package.json` gained `pnpm sim`,
+    `pnpm sim:test`, and `pnpm test` now runs the simulator's tests too (the mathematician's proposal
+    1). The lead's own independent check of the work is its to record.
+- **Open questions on this ticket** (in [`QUESTIONS.md`](QUESTIONS.md), all **Open**): **Q19**
+  (M1: tune Synth Run's 639 %?), **Q20** (M2: how Viking Raid's RTP is shown at gate 2), **Q21** (M3:
+  the stale "nothing has simulated a spin" notes in Synth Run's maths files), **Q22** (B1: is the JSON
+  Lines printer of Q15 "a" still wanted?), **Q23** (B2: the parity test opening the debug gate in its
+  own process). None of them blocks the review: SR-1's figures stand whatever the answers.
+  **2026-12-14:** the owner has since answered Q19 (b: tune it, to 93 %–94 %, Q29 a), Q20, Q21 (the
+  lead's choice) and Q23 (the lead's choice: a); Q22 is still Open, with an explanation asked. Q19's
+  tuning is **SR-2** (below). See [`QUESTIONS.md`](QUESTIONS.md) for the answers, word for word.
+
+#### For the owner, in plain words
+
+**What you are reviewing.** The first time anything has measured what Synth Run pays back. Nothing
+in Synth Run's maths was changed to get these numbers (P6: measured, not tuned); its maths hash is
+still `d15b7f71…476f` and `pnpm golden` still says "same" for both hashes. Every run was local, on
+your machine, never production or the Lambda (Q14).
+
+- **RTP, (A) exact:** **639.288066 %** (155,347 / 24,300), worked out from the maths files alone
+  over all 24,300,000 stop combinations, by two methods that agree to the fraction. In plain words:
+  **on average a spin pays back 6.39 times its total bet.** The mathematician's reason: each pay is a
+  multiple of the WHOLE total bet and all 50 lines are always played, so the cheapest three-of-a-kind
+  on any one line already pays 2× the stake.
+- **RTP, (B) measured through the real engine:** **639.3489 %** over **10,000,000** seeded spins
+  (your Q14: 1,000,000 first, then 10,000,000), 99 % interval **638.3005 %–640.3973 %**. The exact
+  figure lies inside it: **PASS**. (The first 1,000,000-spin run gave 640.1982 %, also PASS.)
+- **Hit frequency:** **45.3222 %** exact (a win on about one spin in 2.2); measured 45.3199 %.
+  **No winning spin ever pays less than 2× the stake.**
+- **Volatility** (the standard deviation of win ÷ total bet): **12.8769** exact; measured 12.8710.
+  The largest possible win is **365×** the total bet.
+- **The check can fail, and was shown failing:** one pay changed in a copy in memory (9 × 3 from 2 to
+  3) fails the check by +28.29 standard errors. Its limit is stated too: a disagreement under about
+  one point of RTP can pass at 10,000,000 spins.
+- **Parity (the backend): PASSED, 0 differences.** For the same reel stops, Synth Run's real slot
+  service (`spin()`, the built service) and the simulator score the same wins on every one of the 50
+  lines and in total: 100,000 forced random stops, 100,000 stops rolled by the service itself, and
+  five hand-picked cases (a five of a kind, wilds, no win, the 365× maximum, the wraparound) at all
+  six bet levels. It was also shown it can fail: with 9 × 3 changed in a copy, it flags 641 of 10,000
+  spins, exactly the ones paying 9 × 3. No line of the service's own code changed.
+- **Gate results:** both **PASS** (above).
+
+**Since SR-1's review (2026-12-13, step 82).** The hash and `pnpm golden` lines above were true when
+SR-1 went to Lead Review, and they stay as SR-1's record. Since then step 82, the owner's one-time
+bet-ladder reset, has moved both golden hashes: spin `1f1cf5f8…b984` → `f12a8c24…d1d2`, maths
+`d15b7f71…476f` → `849001ae…4e05`. The ladder is in the maths (`betLevels.json`), and each golden line
+carries its spin's bet in coins. **This was the ladder, not anything SR-1 did:** the lead showed the
+engine did not move (the same 100,000 golden spins, every coin amount divided by its bet, hash
+identically on the old and the new service). The backend re-recorded `golden.json`, and the parity
+test passes on the new ladder at all 10 bet levels. The mathematician says SR-1's figures do not
+change: every pay is a whole multiple of the total bet, so the RTP is the same at any bet. See BL-1
+below for the step-82 notes.
+
+**Since SR-1's review (2026-12-14, step 83): SR-2 tuned Synth Run.** The 639 % figures above, the
+"measured, not tuned" lines and Q19's "pays out 639 %" below are SR-1's record of the maths it
+measured, and they stay as written. They are no longer Synth Run's current maths: on 2026-12-14
+**SR-2** (below, in Lead Review) tuned it, on the owner's answers to Q19 (b) and Q29 (a), to an exact
+RTP of **100,901 / 108,000 = 93.426852 %**, measured with SR-1's own simulator. Its golden hashes
+moved again on purpose: spin `f12a8c24…d1d2` → `a0531e79…b07a`, maths `849001ae…4e05` →
+`6d1797ee…2bcc`. SR-1 itself stays in Lead Review until the owner signs it off.
+
+**What needs your word.** Five questions, Q19–Q23 (above and in QUESTIONS.md). The big one is
+**Q19: Synth Run pays out 639 %, so every balance only grows. Tune it?** The mathematician recommends
+a separate ticket, on your word only, to tune it to a target you name. VR-2 (Viking Raid's maths) is
+blocked until SR-1 is **Done**.
+
+**Sign-off:** by your ruling of step 78, the lead session writes the `Sign-off` line below when you
+say so, and moves SR-1 to Done with it. The project manager does not.
+
+- **Report:** [`tools/sim/reports/synth-run-rtp.md`](../../tools/sim/reports/synth-run-rtp.md)
+- **Handoffs:**
+  - [board update, project manager, 2026-12-12](../handoffs/2026-12-12-project-manager-BOARD.md)
+  - [the simulator and the RTP, mathematician, 2026-12-13](../handoffs/2026-12-13-mathematician-SR-1.md)
+  - [the parity test, backend, 2026-12-13](../handoffs/2026-12-13-backend-SR-1.md)
+  - [moved to Lead Review, questions copied, project manager, 2026-12-13](../handoffs/2026-12-13-project-manager-SR-1.md)
 - **Sign-off:** —
+
+### SR-2 · Tune Synth Run's RTP to 93 %–94 %
+
+- **Owner:** **mathematician** (the maths), with the **backend** (the golden and the parity test) and
+  the **lead** (the other packages' tests and the docs). Step 83.
+- **Gate:** — (not one of the four; reviewed by the owner in Lead Review like every ticket)
+- **Source:** the owner's answers of 2026-12-14 (in [`QUESTIONS.md`](QUESTIONS.md)): **Q19 b**, tune
+  it, "adjusting the value of the winning provided by particular symbols or by changing the reel set
+  so that less wild or less paying symbols occur", and the RTP "should come back to 93 to 94%";
+  **Q29 a**, the band 93 %–94 %, the same as Viking Raid's; **Q21**, the lead's choice: the stale
+  provenance notes in Synth Run's maths files are corrected in this change, which moves the maths hash
+  anyway; **Q28 a**, deploy with no open rounds.
+- **Delivers:** Synth Run's maths tuned into 93 %–94 % (new pays and new reel strips), proved by the
+  SR-1 simulator, with the golden re-recorded and the parity test passing on the new maths.
+- **Status:** **Lead Review** since 2026-12-14, **opened directly in Lead Review**. It never sat in
+  Backlog, Ready or In Progress: it was decided, done and checked in one step (step 83), the lead
+  session calling the mathematician and then the backend itself, the way SR-1 went from Ready straight
+  to Lead Review. Both agents' handoff notes are written and both gate results are recorded below. It
+  waits for the owner. **Done** only after the owner's sign-off line below, written by the lead session
+  when he says so (step 78); **Rework** if he sends it back.
+- **Gate result:** while several sessions' work is uncommitted, **the lead session's per-agent
+  snapshot check is the agent's gate result** (the owner's ruling, step 78; QUESTIONS.md PM-3):
+  - 2026-12-14, **mathematician** (the tuning): **PASS** — only its own paths changed:
+    `games/synth-run/math/paytable.json`, `games/synth-run/math/reelStrips.json`,
+    `tools/sim/{exact,index,montecarlo}.ts`, `tools/sim/test/{crosscheck,exact}.test.ts`,
+    `tools/sim/reports/synth-run-rtp.md`, `docs/handoffs/2026-12-14-mathematician-SR-2.md`.
+  - 2026-12-14, **backend** (the golden and the parity test): **PASS** —
+    `games/synth-run/service/test/{golden.json,parity.test.ts}`,
+    `games/synth-run/service/src/{spin,rng}.ts` (comments only),
+    `docs/handoffs/2026-12-14-backend-SR-2.md`, all backend's.
+  - The project manager's call (this board update) is the lead session's to record.
+- **Open questions on this ticket** (in [`QUESTIONS.md`](QUESTIONS.md), both **Open**): **Q30** (the
+  mathematician: the reels now look uneven; accept?) and **Q31** (the backend: a browser open before
+  the Lambda redeploy keeps the old strips). Neither blocks the review: the figures stand whatever the
+  answers.
+
+#### For the owner, in plain words
+
+**What you are reviewing.** Synth Run no longer pays out more than it takes. Its maths were tuned to
+your band, and the new figure was proved twice. Every run was local, on your machine, never production
+or the Lambda (Q14).
+
+- **RTP, exact:** **100,901 / 108,000 = 93.426852 %** (it was **639.288066 %**). Proved by exact
+  enumeration of all **172,800,000** stop combinations, and by Monte Carlo through the real engine. In
+  plain words: on average a spin now keeps about 6.57 % of the stake, so balances fall over time.
+- **The lead's own check:** the lead re-derived the exact figure independently and ran its own
+  10,000,000-spin check: seed 424242 gave **93.4616 %**, 99 % interval **93.2008 %–93.7225 %**:
+  **PASS**.
+- **One Monte Carlo FAILED, and it is kept on record:** the mathematician's final 10,000,000-spin run on
+  the default seed 20261213 (−3.11 standard errors). It was **settled by looking**: the real engine
+  scored every one of the 172,800,000 combinations and matches the exact figure in every bin; four
+  other seeds and the lead's seed pass. The FAIL is that seed's luck of the draw, not a scoring fault.
+- **Hit frequency:** **18.7685 %**, a win on about one spin in 5.3 (was 45.3 %).
+- **Volatility:** **3.1967** (was 12.88). **Largest possible win:** **144×** the total bet (was 365×).
+- **How it was done:**
+  - **New pays:** PIC1 5 / 12 / 50, PIC2–PIC4 2 / 5 / 20, the royals 1 / 3 / 7. §8.5's tiers are kept,
+    and PIC1 × 5 is still 50, so §9.3's ceiling does not move.
+  - **New strips:** lengths 30 / 60 / 60 / 40 / 40. Reels 1, 2 and 3 each favour different symbols.
+    Still no wild on reel 1, and two wilds on each of reels 2–5.
+- **Golden hashes moved on purpose:** spin `f12a8c24…d1d2` → `a0531e79…b07a`, maths `849001ae…4e05`
+  → `6d1797ee…2bcc`.
+- **Parity (the backend):** **0 differences** between the real slot service and the simulator over
+  100,000 forced and 100,000 rolled spins.
+- **Release:** the Synth Run Lambda must be **redeployed** with the new maths, at a moment with
+  **nobody playing** (Q28 a). **Nothing is committed.**
+- **Gate results:** both **PASS** (above).
+
+**What needs your word.** Q30 and Q31 (above and in QUESTIONS.md), and the sign-off.
+
+**Sign-off:** by your ruling of step 78, the lead session writes the `Sign-off` line below when you
+say so, and moves SR-2 to Done with it. The project manager does not.
+
+- **Report:** [`tools/sim/reports/synth-run-rtp.md`](../../tools/sim/reports/synth-run-rtp.md)
+- **Step record:** [`docs/steps/83-synth-run-rtp-tuning.md`](../steps/83-synth-run-rtp-tuning.md)
+  (being written by the lead)
+- **Handoffs:**
+  - [the tuning, mathematician, 2026-12-14](../handoffs/2026-12-14-mathematician-SR-2.md)
+  - [the golden and the parity test, backend, 2026-12-14](../handoffs/2026-12-14-backend-SR-2.md)
+  - [opened in Lead Review, questions copied, project manager, 2026-12-14](../handoffs/2026-12-14-project-manager-SR-2.md)
+- **Sign-off:** —
+
+## In Progress
+
+*(none)*
+
+## Ready
+
+*(none)*
 
 ## Backlog
 
@@ -52,10 +220,14 @@ which the **lead session** writes when the owner says so (the owner's ruling, st
 - **Gate:** 2 — maths freeze
 - **Delivers:** Viking Raid's maths at RTP 93 %–94 % (P5).
 - **Blocked by:**
-  1. **SR-1 Done** (the simulator that proves it);
+  1. **SR-1 Done** (the simulator that proves it). SR-1 is in **Lead Review** since 2026-12-13;
   2. **the free-games-state design, step 77.** The owner has ruled the state lives on the server,
      in Postgres (passed on by the lead, 2026-12-12); step 77 designs how;
-  3. VR-1 signed off at gate 1 (its line is not yet in VR-1; see above).
+  3. ~~VR-1 signed off at gate 1~~: **met**, VR-1 was signed off on 2026-12-12 and is in Done.
+- **The bet ladder (2026-12-13, step 82):** Viking Raid starts on the 2026-12-13 ladder, the same as
+  Synth Run's (GDD D2 a): ten total bets 100,000 … 10,000,000, default 100,000 (index 0), gates
+  `[1, 1, 1, 2, 3, 4, 5, 6, 8, 10]`. Its `betLevels.json` does not exist yet; VR-2 writes it. The
+  owner's later rework of the ladder is **BL-1** (below).
 - **Handoffs:** *(none yet)*
 - **Sign-off:** —
 
@@ -68,12 +240,39 @@ which the **lead session** writes when the owner says so (the owner's ruling, st
 - **Handoffs:** *(none yet)*
 - **Sign-off:** —
 
+### BL-1 · Rebalance the bet ladder against player level AND balance
+
+- **Owner:** **lead**: the owner's own future work (opened 2026-12-13, step 82, the lead's call)
+- **Gate:** none yet
+- **Slots:** Synth Run **and** Viking Raid, both.
+- **Delivers:** the owner's rework of the bet ladder. A higher-level player with a modest balance
+  should not be pushed to bets he cannot sustain. To consider: the level gates, the player's
+  balance, and other factors. What the rework is, the owner decides. Nothing is designed here.
+- **Starts from:** the 2026-12-13 ladder (step 82: a one-time reset, the owner's decision, "for
+  now"): ten total bets 100,000 · 200,000 · 300,000 · 500,000 · 750,000 · 1,000,000 · 2,000,000 ·
+  3,000,000 · 5,000,000 · 10,000,000, default 100,000 (index 0), gates
+  `[1, 1, 1, 2, 3, 4, 5, 6, 8, 10]`. It lives in `games/synth-run/math/betLevels.json`; Viking Raid
+  takes the same ladder at VR-2 (GDD D2 a).
+- **Status:** Backlog: the owner has not scheduled it, and it has no gate yet.
+- **Open questions** (in [`QUESTIONS.md`](QUESTIONS.md), all **Open**): **Q26** (the lead: levels now
+  come about five times faster; what to do with the level table until then?), **Q27** (the
+  mathematician: does BL-1 change only the gates and append levels, or the values too?). Related,
+  not this ticket's: **Q28** (the mathematician: rounds in flight at step 82's Lambda redeploy).
+- **Step record:** [`docs/steps/82-bet-ladder.md`](../steps/82-bet-ladder.md) (being written by the
+  lead)
+- **Handoffs:**
+  - [the new ladder in `betLevels.json`, mathematician, 2026-12-13 (step 82)](../handoffs/2026-12-13-mathematician-step-82.md)
+  - [the golden hashes re-recorded, backend, 2026-12-13 (step 82)](../handoffs/2026-12-13-backend-step-82.md)
+  - [BL-1 opened, questions copied, project manager, 2026-12-13](../handoffs/2026-12-13-project-manager-BL-1.md)
+- **Sign-off:** —
+
 ## Done
 
 ### VR-1 · Viking Raid's Game Design Document
 
 - **Owner:** product-manager (assigned 2026-12-11; the GDD was written 2026-12-11; reworked
-  2026-12-12 with the owner's gate-1 answers)
+  2026-12-12 with the owner's gate-1 answers; updated 2026-12-13, after the sign-off, with the
+  owner's 2026-12-13 answers: a later update recorded as a link, not a new review)
 - **Gate:** 1 — GDD sign-off. **Signed off 2026-12-12**; the line below and the move to Done were
   written by the lead session on the owner's instruction (the owner's ruling, step 78, amending T6;
   QUESTIONS.md PM-1).
@@ -95,8 +294,13 @@ which the **lead session** writes when the owner says so (the owner's ruling, st
     `docs/board/BOARD.md`, `docs/board/QUESTIONS.md`,
     `docs/handoffs/2026-12-12-project-manager-VR-1.md`, all project-manager's. (Added by the lead
     session with the sign-off.)
-- **Open questions on this ticket:** Q6–Q11 in [`QUESTIONS.md`](QUESTIONS.md) (the product
-  manager's D42–D47), all Open.
+  - 2026-12-13, **product-manager** (the owner's 2026-12-13 answers written into the GDD): **PASS** —
+    `docs/gdd/viking-raid/GDD.md`, `docs/handoffs/2026-12-13-product-manager-VR-1.md`, both
+    product-manager's.
+- **Open questions on this ticket** (in [`QUESTIONS.md`](QUESTIONS.md)): Q6, Q7, Q9, Q10, Q11
+  answered 2026-12-13 and written into the GDD; **open:** Q8 (D44, the horns behind or over the
+  shield, for the art stage), **Q16** (D48, the scatter's trigger animation now or later) and
+  **Q17** (D49, Stage B animation, for the later phase).
 
 #### For the owner, in plain words
 
@@ -107,10 +311,15 @@ PM-1–PM-4 (all recorded, verbatim, in [`QUESTIONS.md`](QUESTIONS.md)), and the
 wrote those answers into the GDD too (its `-answers` note). Every recorded gate result above is
 **PASS**.
 
-**Still open on this ticket:** Q6–Q11 (the product manager's D42–D47: two totals to confirm, the
-horns behind or over the shield, "the horns sound" with no sound yet, the rune glow dropped, and
-which win stage animates). The product manager asks for them "at sign-off", except Q8 (D44), which
-is for the art stage. Whether VR-1 is signed off before or after they are answered is yours.
+**Since the sign-off (2026-12-13).** You answered Q1 and Q6–Q11 on 2026-12-13, and the product
+manager wrote them into the GDD as "DECIDED (owner, 2026-12-13)" (GDD §11, "Decided on
+2026-12-13"). VR-1 stays in Done: this is a later update to its GDD, recorded below as a link, not a
+new review. The lead's snapshot check of that call is **PASS** (above).
+
+**Still open on this ticket:** Q8 (D44, the horns behind or over the shield: yours at the art
+stage), **Q16** (D48: does the scatter's trigger animation come now, or in the later phase with the
+sprite sheets? the product manager recommends now) and **Q17** (D49: in the later phase, do the
+symbols also animate in the base game's Stage B? no answer needed now).
 
 **Sign-off:** by your ruling of step 78, the lead session writes the `Sign-off` line below when you
 say so, and moves VR-1 to Done with it. The project manager does not.
@@ -143,6 +352,8 @@ say so, and moves VR-1 to Done with it. The project manager does not.
   - [board update, project manager, 2026-12-12](../handoffs/2026-12-12-project-manager-BOARD.md)
   - [the owner's later answers written in, product manager, 2026-12-12](../handoffs/2026-12-12-product-manager-VR-1-answers.md)
   - [questions copied and gate results recorded, project manager, 2026-12-12](../handoffs/2026-12-12-project-manager-VR-1.md)
+  - [the GDD updated with the owner's 2026-12-13 answers (after the sign-off), product manager, 2026-12-13](../handoffs/2026-12-13-product-manager-VR-1.md)
+  - [questions Q16–Q17 copied and the update recorded, project manager, 2026-12-13](../handoffs/2026-12-13-project-manager-VR-1.md)
 - **The owner's gate-1 answers:** [`docs/steps/76-gate-1.md`](../steps/76-gate-1.md); every
   question and his answers: [`QUESTIONS.md`](QUESTIONS.md)
 - **The GDD:** [`docs/gdd/viking-raid/GDD.md`](../gdd/viking-raid/GDD.md) (§11: every decision on

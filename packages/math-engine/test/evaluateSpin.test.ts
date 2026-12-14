@@ -426,8 +426,9 @@ test('the returned grid is the grid that was scored, [reel][row]', () => {
 });
 
 test('INTEGER EXACTNESS at the largest real bet — no rounding anywhere', () => {
-  // The top bet level is 2,000,000. Five PIC1 pays 50 ×, on all three straight
-  // lines at once:  50 × 2,000,000 = 100,000,000 per line, × 3 = 300,000,000.
+  // The top bet level is 10,000,000 (step 82, the owner's ladder of 2026-12-13;
+  // it was 2,000,000). Five PIC1 pays 50 ×, on all three straight lines at once:
+  // 50 × 10,000,000 = 500,000,000 per line, × 3 = 1,500,000,000.
   const out = score(
     [
       ['PIC1', 'PIC1', 'PIC1', 'PIC1', 'PIC1'],
@@ -435,9 +436,9 @@ test('INTEGER EXACTNESS at the largest real bet — no rounding anywhere', () =>
       ['PIC1', 'PIC1', 'PIC1', 'PIC1', 'PIC1'],
     ],
     STRAIGHTS,
-    2_000_000,
+    10_000_000,
   );
-  assert.equal(out.totalWin, 300_000_000);
+  assert.equal(out.totalWin, 1_500_000_000);
   assert.ok(Number.isSafeInteger(out.totalWin));
   for (const e of out.events) assert.ok(Number.isSafeInteger(e.win));
 });

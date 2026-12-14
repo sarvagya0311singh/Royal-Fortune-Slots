@@ -56,9 +56,11 @@ test('PAYS: every value shown is paytable.json × the total bet, at every bet on
     }
     assert.equal(paysCaption(bet), `WINS AT YOUR TOTAL BET OF ${commas.format(bet)}`);
   }
-  // Two numbers worked by hand from §8.5, so the arithmetic is not only checked against itself.
-  assert.equal(payColumns(SYNTH, ['PIC1'], 1000)[0]?.rows[0]?.coins, '50,000');
-  assert.equal(payColumns(SYNTH, ['9'], 2000000)[0]?.rows[2]?.coins, '4,000,000');
+  // Two numbers worked by hand from §8.5, so the arithmetic is not only checked against itself,
+  // at the ladder's two ends (step 82's 100,000 and 10,000,000; they were 1,000 and 2,000,000):
+  // PIC1 × 5 = 50 × 100,000; 9 × 3 = 1 × 10,000,000 (step 83's tuned pays; it was 2 × until then).
+  assert.equal(payColumns(SYNTH, ['PIC1'], 100000)[0]?.rows[0]?.coins, '5,000,000');
+  assert.equal(payColumns(SYNTH, ['9'], 10000000)[0]?.rows[2]?.coins, '10,000,000');
 });
 
 test("R4's grouping: PIC1, PIC2, PIC3, PIC4 then A, K, Q, 10, 9; pages PAYS 2, LINES 2, RULES 1", () => {

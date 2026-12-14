@@ -1166,8 +1166,9 @@ export class GameScreen implements Screen {
       // the stepper's value, and the press's prediction — and they are the
       // ladder the server itself delivered, not a price the client decided.
       //
-      // STARTS AT `defaultLevel` (2 → 20,000, what every test since step 14
-      // has spent) ON EVERY ENTRY, AND DOES NOT PERSIST. There is no profile
+      // STARTS AT `defaultLevel` (0 → 100,000 since step 82, the owner's
+      // ladder of 2026-12-13; it was 2 → 20,000, what every test from step 14
+      // to step 81 spent) ON EVERY ENTRY, AND DOES NOT PERSIST. There is no profile
       // until step 29, so remembering it is not this step's — turbo's ruling
       // at step 18, for turbo's reason. And it CANNOT be carried across entries
       // safely even in memory: the ladder is fetched fresh on every entry
@@ -1187,7 +1188,7 @@ export class GameScreen implements Screen {
       const gates = config.minPlayerLevels;
       this.#gate = { ladder, minPlayerLevels: gates }; // step 52: for the level-up popup's second line
       const open = (rung: number): boolean => (gates[rung] ?? Number.POSITIVE_INFINITY) <= this.#playerLevel();
-      // THE TRAP (step 30): `defaultLevel` is 2, and a gate above level 1 on it
+      // THE TRAP (step 30): `defaultLevel` is 0 (2 until step 82), and a gate above level 1 on it
       // would open every new player's game on a bet they cannot place. The
       // validator's B6 refuses that ladder, so this clamp never moves the bet on
       // the shipped data; it is here so a ladder that slipped past the validator

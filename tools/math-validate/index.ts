@@ -490,8 +490,11 @@ if (isObj(stripsFile)) {
           // TWO MUST STAY PAIRED. They were 28× / 45× / 2,250× in both places until the
           // maintenance pass after step 14 found them to be rev 2's FLAT-FORMULA figures
           // — computed under `lineWin = count × totalBet`, the formula the same errata
-          // replaces at §5.2. Recomputed from `paytable.json` (§8.5) they are 36× / 215×
-          // / 10,750×.
+          // replaces at §5.2. Recomputed from `paytable.json` (§8.5) they were 36× / 215×
+          // / 10,750×. STEP 83 (2026-12-14) tuned §8.5's table (RTP 639 % → 93.4 %), so
+          // they are recomputed again: A[4] = 3 plus the other eight [3] = 5 + 2 + 2 + 2
+          // + 1 + 1 + 1 + 1 = 15 gives 18×; the nine [5] = 50 + 3 × 20 + 5 × 7 = 145×;
+          // × 50 lines = 7,250×.
           //
           // This message is what an OPERATOR reads when the maths is broken, which is
           // why the numbers being right matters more here than in a document: a figure
@@ -505,9 +508,9 @@ if (isObj(stripsFile)) {
           `        there is EXACTLY ONE candidate combination per line.\n\n` +
           `        Put a wild on reel 1 and a leading wild can stand in for any of the nine paying\n` +
           `        symbols, so one line has NINE readings at once. \`W W W A K\` would pay a\n` +
-          `        four-of-a-kind of A and a three-of-a-kind of all eight other symbols — 36× the\n` +
-          `        bet from a single line, and five leading wilds would pay 215× on one line and\n` +
-          `        10,750× across all fifty. Design brief rev 2 §6.2 debated which of those readings\n` +
+          `        four-of-a-kind of A and a three-of-a-kind of all eight other symbols — 18× the\n` +
+          `        bet from a single line, and five leading wilds would pay 145× on one line and\n` +
+          `        7,250× across all fifty. Design brief rev 2 §6.2 debated which of those readings\n` +
           `        to pay; ERRATA §6.2 DELETED the question rather than answering it, because with\n` +
           `        no wild on reel 1 there is only ever one reading and nothing to filter.\n\n` +
           `        So this is not balance and it is not taste. Every win in this game is checkable\n` +

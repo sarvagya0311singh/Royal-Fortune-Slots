@@ -63,9 +63,10 @@ const log = createLogger(`slot:${GAME_ID}`);
  * **§8.2 AT THE ROLL: each offset is drawn against ITS OWN reel's `n`.** The
  * bound is `strip.length` read from the strip being rolled, inside the loop —
  * there is no `STRIP_LENGTH` in this file, no `reelCount × 30`, and no bound
- * hoisted out of the loop. §8.1 says the five strips are 30 long today and need
- * not stay that way ("that is where volatility gets tuned, one reel at a time"),
- * and a shared bound would not fail loudly when they diverge: it would quietly
+ * hoisted out of the loop. §8.1 said the five strips were 30 long and need not
+ * stay that way ("that is where volatility gets tuned, one reel at a time"); since
+ * step 83 (SR-2) they are 30, 60, 60, 40 and 40, and this line did not change for
+ * it. A shared bound would not fail loudly when they diverge: it would quietly
  * draw a stop that is legal on reel 1 and out of range on a shorter reel 4, or
  * — worse — never draw the last few positions of a longer one, which is a
  * silently biased reel.

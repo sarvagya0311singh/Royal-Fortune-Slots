@@ -176,6 +176,14 @@ discouraged.
 > than 45× and 2,250× were. `tools/math-validate`'s rule R6 message quoted the same three
 > figures and has been corrected to match; the two are meant to stay paired, because R6 is what
 > an operator actually reads when the maths is broken.
+>
+> **Step 83 (2026-12-14): recomputed again, for the TUNED paytable.** The owner had Synth Run's
+> RTP brought from 639 % to 93.4 % (ARCHITECTURE §8.5), so the real paytable is now PIC1 5 / 12 /
+> 50, PIC2–PIC4 2 / 5 / 20, royals 1 / 3 / 7. Under it the same three cases pay `A[4]=3` +
+> (5+2+2+2+1+1+1+1)=15 → **18×**; 50+20+20+20+7+7+7+7+7 → **145×** on one line; 145 × 50 →
+> **7,250×** across fifty. The figures above are kept as what they were; R6's message now quotes
+> 18× / 145× / 7,250×. The argument is unchanged: a single line paying 145× the whole bet is still
+> reason enough to keep wilds off reel 1.
 
 The two-phase structure the brief recommended — "which combinations matched" separate from
 "which we pay" — is no longer needed and would be a layer with nothing in it.
@@ -190,6 +198,11 @@ The two-phase structure the brief recommended — "which combinations matched" s
 all five royals at 2/5/15. Still all 27 entries written out per symbol even though rows
 repeat, so the evaluator never knows values are shared and giving `Q` its own numbers later
 stays a JSON edit.
+
+**Step 83 (2026-12-14):** the values above were the placeholders SR-1 measured at an RTP of
+639.288066 %. The owner had them tuned (QUESTIONS.md Q19 b, Q29 a): `PIC1` 5/12/50, `PIC2`–`PIC4`
+2/5/20, the royals 1/3/7, with new strips, for an exact RTP of 93.426852 % (ARCHITECTURE §8.5).
+The correction to the brief stands: real multipliers on the whole bet, not `1`s.
 
 ---
 

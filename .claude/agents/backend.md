@@ -66,7 +66,7 @@ needs, not whole files, unless a check needs more.
 - **The server decides money. Always.** The slot service rolls and evaluates; the **platform** moves
   the wallet. The service never sees a balance or a player (§5.2) and never declares money the
   platform cannot check.
-- **The golden hashes** (spin `1f1cf5f8…b984`, maths `d15b7f71…476f`, `pnpm golden`) must stay
+- **The golden hashes** (spin `a0531e79…b07a`, maths `6d1797ee…2bcc` since step 83's RTP tuning, `pnpm golden`) must stay
   **the same** for Synth Run. A different hash is a change to live behaviour: stop and report it.
 - **`pnpm math:validate`** must pass.
 - **`WILD` never appears in reel 1's strip** for Synth Run; the evaluator's correctness depends on
@@ -80,12 +80,14 @@ needs, not whole files, unless a check needs more.
   PRODUCTION i can lose aws request for the RTP simulation"). The records you give the
   mathematician come from the real `spin()` run locally and printed as JSON Lines (Q15, "a").
 
-## Bash: only `pnpm`, only for your own work
+## Bash: only `pnpm`, or `node` on your own files, only for your own work
 
 You have Bash to run code and tests, and for nothing else:
 - run only **`pnpm`** commands (for example `pnpm --filter @game/synth-run-service test`,
-  `pnpm golden`, `pnpm math:validate`, `pnpm -r build`), plus `git status` / `git diff` to read your
-  own changes;
+  `pnpm golden`, `pnpm math:validate`, `pnpm -r build`), or **`node`** on files inside your own
+  paths (for example `node --experimental-strip-types` on your own tests before a script exists;
+  QUESTIONS.md Q25 a, the owner, 2026-12-14), plus `git status` / `git diff` to read your own
+  changes;
 - write files only with Edit and Write, inside your own paths; never with the shell;
 - read files with Read, Glob and Grep, not with `cat`, `ls` or `grep` in Bash;
 - never deploy (`pnpm deploy` and AWS are the lead's), and never run `git commit`, `git push`,

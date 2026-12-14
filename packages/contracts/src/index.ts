@@ -248,18 +248,20 @@ export interface GamesListResponse {
 // step that first PRODUCES one.
 //
 // ```ts
-// { type: "lineWin", line: 13, symbol: "PIC3", count: 3, mult: 5,
-//   cells: [[0,2],[1,1],[2,1]],          // [reel, row]
-//   win: 100000 }
+// { type: "lineWin", line: 8, symbol: "PIC1", count: 3, mult: 5,
+//   cells: [[0,0],[1,0],[2,1]],          // [reel, row]
+//   win: 500000 }                         // 5 × 100,000 (step 83's spin; see below)
 // ```
 //
 // **The example was replaced by the maintenance pass after step 14.** It used to
 // copy ARCHITECTURE §12.2's, which read `line: 7` with `cells: [[0,1],[1,1],
 // [2,1]]` — three MIDDLE-row cells, which is the shape of line 1, not line 7,
 // under any reading. §12.2 has been corrected and this copy with it. The event
-// above is real: it is line 13 (`[2,1,1,1,2]`) of the spin at stops
-// `[25,23,26,19,18]`, bet 20,000, reading `PIC3 WILD WILD A PIC3` — a run of
-// three with two wilds substituting. It is asserted in
+// above is real: it is line 8 (`[0,0,1,2,2]`) of the spin at stops
+// `[12,21,2,10,4]`, bet 100,000, reading `PIC1 PIC1 WILD PIC2 PIC2` — a run of
+// three with a wild substituting. (Step 83 tuned the strips and pays; until then
+// this was line 13 of the spin at `[25,23,26,19,18]`, `PIC3 WILD WILD A PIC3`,
+// also 5 × the bet.) It is asserted in
 // `packages/math-engine/test/realData.test.ts`, which is why this comment can
 // be trusted: **there is a test behind it.**
 //
@@ -358,12 +360,12 @@ export interface LineWinEvent {
 //   schemaVersion: 1,
 //   gameId: "synth-run",
 //   grid: { reels: 5, rows: 3 },
-//   reelset: { base: [ ["PIC3","PIC2", …], … ] },
+//   reelset: { base: [ ["A","K", …], … ] },      ← step 83's tuned strips (reel 1 began "PIC3","PIC2" until then)
 //   paylines: [[1,1,1,1,1], [0,0,0,0,0], … ],
-//   paytable: { PIC1: { "3":8, "4":20, "5":50 }, … },
+//   paytable: { PIC1: { "3":5, "4":12, "5":50 }, … },   ← step 83 (was 8 / 20 / 50)
 //   symbols:  ["PIC1", …, "WILD"],
-//   betLevels: [1000, 5000, 20000, 100000, 500000, 2000000],
-//   defaultLevel: 2,
+//   betLevels: [100000, 200000, 300000, 500000, 750000, 1000000, 2000000, 3000000, 5000000, 10000000],
+//   defaultLevel: 0,            ← step 82, the owner's ladder of 2026-12-13 (was the six-rung 1000 … 2000000, default 2)
 //   balance: 50000000,          ← the one field the slot service cannot know
 // }
 // ```
@@ -629,10 +631,17 @@ export interface SlotSpinRequest {
 // ---------------------------------------------------------------------------
 //
 // ```ts
-// { schemaVersion: 1, gameId: "synth-run", betLevel: 2, totalBet: 20000,
-//   reelStops: [25,23,26,19,18], totalWin: 340000, events: [ … ],
+// { schemaVersion: 1, gameId: "synth-run", betLevel: 0, totalBet: 100000,
+//   reelStops: [12,21,2,10,4], totalWin: 11000000, events: [ … ],
 //   seed: "9f1c…", forced: false }
 // ```
+//
+// (Step 82: the owner's ladder made the default bet 100,000 at index 0. This
+// example read `betLevel: 2, totalBet: 20000` and `totalWin: 340000`, which was
+// the three-straight-line subtotal; the real fifty-line total of these stops is
+// 47 × the bet, 940,000 then and 4,700,000 at step 82. Step 83 tuned the strips
+// and pays, so the example is now the stops [12,21,2,10,4], 110 × the bet, which
+// realData.test.ts asserts.)
 //
 // **`totalBet` travels BACK, not forward.** The platform debits the bet, and it
 // does not hold the bet ladder — that is `games/synth-run/math/betLevels.json`,
@@ -690,8 +699,10 @@ export interface SlotSpinOutcome {
 // ---------------------------------------------------------------------------
 //
 // ```ts
-// { schemaVersion: 1, roundId: "r_…", reelStops: [5,4,7,6,2], totalWin: 1200000,
-//   balanceAfterBet: 51180000, balance: 52380000, events: [ … ] }
+// { schemaVersion: 1, roundId: "r_…", reelStops: [12,21,2,10,4], totalWin: 11000000,
+//   balanceAfterBet: 51180000, balance: 62180000, events: [ … ] }
+// (step 83: was `reelStops: [5,4,7,6,2], totalWin: 1200000, balance: 52380000`,
+// a pairing no strips ever paid; now realData.test.ts's spin at bet 100,000)
 // ```
 //
 // **Two balances, and why** (§12.2): the client already predicted
