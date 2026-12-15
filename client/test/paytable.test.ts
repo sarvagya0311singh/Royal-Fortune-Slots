@@ -51,16 +51,24 @@ test('PAYS: every value shown is paytable.json × the total bet, at every bet on
       for (const row of column.rows) {
         const multiplier = paytableFile.paytable[column.symbol]?.[String(row.count)];
         assert.ok(multiplier !== undefined);
-        assert.equal(row.coins, commas.format(multiplier * bet), `${column.symbol} × ${String(row.count)} at ${String(bet)}`);
+        assert.equal(row.coins, commas.format(Math.round(multiplier * bet)), `${column.symbol} × ${String(row.count)} at ${String(bet)}`);
       }
     }
     assert.equal(paysCaption(bet), `WINS AT YOUR TOTAL BET OF ${commas.format(bet)}`);
   }
   // Two numbers worked by hand from §8.5, so the arithmetic is not only checked against itself,
   // at the ladder's two ends (step 82's 100,000 and 10,000,000; they were 1,000 and 2,000,000):
-  // PIC1 × 5 = 50 × 100,000; 9 × 3 = 1 × 10,000,000 (step 83's tuned pays; it was 2 × until then).
-  assert.equal(payColumns(SYNTH, ['PIC1'], 100000)[0]?.rows[0]?.coins, '5,000,000');
-  assert.equal(payColumns(SYNTH, ['9'], 10000000)[0]?.rows[2]?.coins, '10,000,000');
+  // PIC1 × 5 = 8 × 100,000; 9 × 3 = 0.1 × 10,000,000 (step 86's retuned pays, SR-3: every three
+  // of a kind 0.1 ×). Step 83's were 50 × 100,000 = 5,000,000 and 1 × 10,000,000 = 10,000,000.
+  assert.equal(payColumns(SYNTH, ['PIC1'], 100000)[0]?.rows[0]?.coins, '800,000');
+  assert.equal(payColumns(SYNTH, ['9'], 10000000)[0]?.rows[2]?.coins, '1,000,000');
+});
+
+test('STEP 85: a DECIMAL pay shows the coins the engine pays, rounded to the nearest coin (Q36 b, Q39 b)', () => {
+  // A made-up row, worked by hand: 0.1 × 100,000 = 10,000; 2.3 × 100,000 = 230,000 (JavaScript's
+  // own product is 229,999.99999999997, which `formatCoins` would refuse); 5 × 100,000 = 500,000.
+  const src: PaytableSource = { symbols: ['a'], paytable: { a: { '3': 0.1, '4': 2.3, '5': 5 } }, paylines: [], reelset: {}, wilds: [] };
+  assert.deepEqual(payColumns(src, ['a'], 100000)[0]?.rows.map((r) => r.coins), ['500,000', '230,000', '10,000']);
 });
 
 test("R4's grouping: PIC1, PIC2, PIC3, PIC4 then A, K, Q, 10, 9; pages PAYS 2, LINES 2, RULES 1", () => {

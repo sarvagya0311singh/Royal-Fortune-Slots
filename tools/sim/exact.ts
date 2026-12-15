@@ -14,8 +14,11 @@
 //   §8.3  S = the line's symbol on reel 1 (never the wild: reel 1 has none); run = the LEADING
 //         count of cells that are S or the wild; pay = run ≥ 3 ? paytable[S][run] : 0.
 //   §8.4  a payline is one row index per reel.
-//   §8.5  a pay is a whole multiple of the WHOLE total bet, so a spin's win ÷ total bet is a whole
-//         number X, and RTP = E[X].
+//   §8.5  a pay is a multiplier of the WHOLE total bet, so RTP = E[X] with X = a spin's win ÷ its
+//         total bet. Until step 85 every pay, and so X, was a whole number. Since step 85 (the
+//         owner's Q36 b, Q39 b) a pay may be a decimal (0.1×), so this file counts X in HUNDREDTHS
+//         of the total bet (tools/sim/maths.ts `HUNDREDTHS`): every pay becomes a whole number of
+//         hundredths, and a pay finer than 0.01× is refused. Everything below stays whole numbers.
 //
 // TWO EXACT METHODS, which must agree to the last digit:
 //
@@ -30,16 +33,19 @@
 //
 //          RTP = lines × Σ_S Σ_{k≥3} paytable[S][k] × combos(S, k)  ÷  Π_r n_r
 //
-//        Exact, in whole numbers (BigInt). It cannot give the hit frequency: P(win > 0) needs the
+//        Exact, in whole numbers (BigInt): each pay enters as its hundredths h = 100 × pay, and the
+//        denominator carries the matching factor 100 (RTP = lines × Σ h × combos ÷ (Π_r n_r × 100)).
+//        It cannot give the hit frequency: P(win > 0) needs the
 //        JOINT distribution of the lines, which share cells.
 //
 //   (A2) FULL ENUMERATION. Every one of the Π n_r stop combinations (24,300,000 for Synth Run),
-//        scored, counted into a histogram of X. That gives the exact hit frequency, the exact
+//        scored, counted into a histogram of X (in hundredths). That gives the exact hit frequency, the exact
 //        standard deviation (the volatility) and the exact win bands, and its mean must equal (A1).
 //        It is fast because a line that has stopped matching cannot pay more: once every line on a
 //        partial combination has stopped, all the combinations of the remaining reels are counted
 //        at once instead of one by one.
 
+import { HUNDREDTHS, payInHundredths } from './maths.ts';
 import type { GameMaths } from './maths.ts';
 
 /** §8.3: a run pays from three of a kind. */
@@ -60,9 +66,9 @@ interface Compiled {
   readonly vis: readonly Int32Array[];
   /** rowOf[line × reels + reel]: the row that line reads on that reel (§8.4). */
   readonly rowOf: Int32Array;
-  /** pay[symbol × (reels + 1) + run]: the multiple of the total bet; 0 below MIN_RUN. */
+  /** pay[symbol × (reels + 1) + run]: the pay in HUNDREDTHS of the total bet; 0 below MIN_RUN. */
   readonly pay: Int32Array;
-  /** The largest single-line pay, for sizing the histogram. */
+  /** The largest single-line pay, in hundredths, for sizing the histogram. */
   readonly maxLinePay: number;
 }
 
@@ -133,12 +139,13 @@ function compile(m: GameMaths): Compiled {
       if (value === undefined) {
         throw new Error(`sim: '${ids[leader]}' is on reel 1 but the paytable has no entry for ${String(k)}.`);
       }
-      // §8.5: every pay is a whole multiple of the total bet; the histogram depends on it.
-      if (!Number.isSafeInteger(value) || value < 0) {
-        throw new Error(`sim: pay ${ids[leader]} × ${String(k)} = ${String(value)} is not a whole number.`);
-      }
-      pay[leader * (reels + 1) + k] = value;
-      if (value > maxLinePay) maxLinePay = value;
+      // §8.5 as amended at step 85: a pay may be a decimal, counted here in whole hundredths of the
+      // total bet; a pay finer than 0.01× is refused, naming it (the histogram depends on it).
+      // Until step 85 this refused any pay that was not a whole number.
+      const h = payInHundredths(value, `${ids[leader]} × ${String(k)}`);
+      if (h > 0x7fffffff) throw new Error(`sim: pay ${ids[leader]} × ${String(k)} = ${String(value)} is too large to count.`);
+      pay[leader * (reels + 1) + k] = h;
+      if (h > maxLinePay) maxLinePay = h;
     }
   }
 
@@ -151,7 +158,10 @@ function compile(m: GameMaths): Compiled {
 export interface LineTerm {
   readonly symbol: string;
   readonly run: number;
+  /** The pay as written, × the total bet (5, 0.1). For printing; never for arithmetic. */
   readonly pay: number;
+  /** The same pay in whole HUNDREDTHS of the total bet (500, 10): what the arithmetic uses. */
+  readonly payHundredths: number;
   /** combos(S, k): stop combinations in which ONE given line is a run of exactly k of S. */
   readonly combos: bigint;
 }
@@ -159,8 +169,14 @@ export interface LineTerm {
 export interface LineFormula {
   readonly lines: number;
   /** Π n_r: every stop combination. */
+  readonly combinations: bigint;
+  /**
+   * Π n_r × 100: the combinations times the hundredths in one total bet, so that
+   * RTP = rtpNumerator / denominator exactly. (Until step 85 it was Π n_r alone, every pay being
+   * whole; the factor 100 is the unit, not a change in what is counted.)
+   */
   readonly denominator: bigint;
-  /** Σ pay × combos over the terms: one line's total pay over all combinations. */
+  /** Σ payHundredths × combos over the terms: one line's total pay over all combinations, in hundredths. */
   readonly perLine: bigint;
   /** lines × perLine. RTP = rtpNumerator / denominator, exactly. */
   readonly rtpNumerator: bigint;
@@ -176,7 +192,7 @@ export function lineFormula(m: GameMaths): LineFormula {
     for (const s of c.strips[r]) if (s === sym) k++;
     return k;
   };
-  const denominator = c.n.reduce((p, x) => p * BigInt(x), 1n);
+  const combinations = c.n.reduce((p, x) => p * BigInt(x), 1n);
   const terms: LineTerm[] = [];
   let perLine = 0n;
   for (const S of [...new Set(c.strips[0])].sort((a, b) => a - b)) {
@@ -185,20 +201,30 @@ export function lineFormula(m: GameMaths): LineFormula {
       for (let r = 1; r < k; r++) combos *= count(r, S) + count(r, c.wild);
       if (k < R) combos *= BigInt(c.n[k]) - (count(k, S) + count(k, c.wild));
       for (let r = k + 1; r < R; r++) combos *= BigInt(c.n[r]);
-      const pay = c.pay[S * (R + 1) + k];
-      terms.push({ symbol: c.ids[S], run: k, pay, combos });
-      perLine += BigInt(pay) * combos;
+      const payHundredths = c.pay[S * (R + 1) + k];
+      terms.push({ symbol: c.ids[S], run: k, pay: payHundredths / HUNDREDTHS, payHundredths, combos });
+      perLine += BigInt(payHundredths) * combos;
     }
   }
-  return { lines: c.lines, denominator, perLine, rtpNumerator: BigInt(c.lines) * perLine, terms };
+  return {
+    lines: c.lines,
+    combinations,
+    denominator: combinations * BigInt(HUNDREDTHS),
+    perLine,
+    rtpNumerator: BigInt(c.lines) * perLine,
+    terms,
+  };
 }
 
 // --- (A2) the enumeration ---------------------------------------------------
 
 export interface Distribution {
-  /** Π n_r. */
+  /** Π n_r: every stop combination (the histogram's counts sum to it). */
   readonly denominator: bigint;
-  /** hist[x]: stop combinations whose total win is x × the total bet. Exact whole numbers. */
+  /**
+   * hist[x]: stop combinations whose total win is x HUNDREDTHS of the total bet (so hist[100] is
+   * "the stake back exactly"). Exact whole numbers. Until step 85 x was in whole multiples.
+   */
   readonly hist: Float64Array;
   /**
    * The FIRST stop combination (in the enumeration's order: reel 1's stop, then reel 2's, …) that
@@ -286,7 +312,11 @@ export function enumerate(m: GameMaths): Distribution {
 
 // --- one spin, scored independently -----------------------------------------
 
-/** One spin's score in multiples of the total bet: per line (index 0 = line 1) and in total. */
+/**
+ * One spin's score: per line (index 0 = line 1) and in total. From `independentScorer`, in
+ * multiples of the total bet (as before step 85; a decimal pay gives a decimal, 0.1); from
+ * `independentScorerInHundredths`, in whole hundredths of the total bet (10), for exact comparison.
+ */
 export interface IndependentScore {
   readonly total: number;
   readonly lines: readonly number[];
@@ -294,10 +324,25 @@ export interface IndependentScore {
 
 /**
  * This file's own scoring of ONE spin, the plain way (no shortcuts), for comparing spin by spin with
- * the engine (tools/sim/test/crosscheck.test.ts) and with any other scorer. Returns a function so
- * that the maths is compiled once for many spins.
+ * the engine (tools/sim/test/crosscheck.test.ts, the backend's parity test) and with any other
+ * scorer. Returns a function so that the maths is compiled once for many spins. In multiples of the
+ * total bet: each line is its hundredths ÷ 100 and the total is the summed hundredths ÷ 100, so a
+ * whole pay comes back exactly as before step 85 and a decimal one as the nearest double (0.1).
  */
 export function independentScorer(m: GameMaths): (stops: readonly number[]) => IndependentScore {
+  const score = independentScorerInHundredths(m);
+  return (stops) => {
+    const s = score(stops);
+    return { total: s.total / HUNDREDTHS, lines: s.lines.map((h) => h / HUNDREDTHS) };
+  };
+}
+
+/**
+ * The same scoring in whole HUNDREDTHS of the total bet (step 85): every number exact, so it can be
+ * compared with a histogram index or with the engine's coins (`win × 100 ÷ totalBet`) without any
+ * float in between.
+ */
+export function independentScorerInHundredths(m: GameMaths): (stops: readonly number[]) => IndependentScore {
   const c = compile(m);
   return (stops) => {
     if (stops.length !== c.reels) throw new Error(`sim: ${String(stops.length)} stops for ${String(c.reels)} reels.`);

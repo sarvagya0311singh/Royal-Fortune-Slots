@@ -23,8 +23,44 @@
 import { evaluateSpin } from '../../packages/math-engine/src/index.ts';
 import type { LineWinEvent, SpinInput } from '../../packages/math-engine/src/index.ts';
 
+import { HUNDREDTHS, maxPayInHundredths, payInHundredths } from './maths.ts';
 import type { GameMaths } from './maths.ts';
 import { Xoshiro128StarStar } from './prng.ts';
+
+/**
+ * Step 85: before any engine call, every pay at THIS total bet must be a whole coin exactly
+ * (hundredths × totalBet divisible by 100: whole-number arithmetic, no float). The engine rounds a
+ * line win to the nearest coin (Q39 b); if a pay × bet were not already whole, the rounding would
+ * change the win, the engine's RTP would depend on the bet, and (A)'s figure (which knows no bet)
+ * would not describe this run. The validator's rule C2 checks the same on the real ladder; this is
+ * the simulator refusing to measure a bet that breaks it (a test's made-up maths, `--bet-level`).
+ */
+function requireWholeCoins(maths: GameMaths, totalBet: number): void {
+  for (const [symbol, row] of Object.entries(maths.paytable)) {
+    for (const [count, pay] of Object.entries(row)) {
+      const h = payInHundredths(pay, `${symbol} × ${count}`);
+      if ((h * totalBet) % HUNDREDTHS !== 0) {
+        throw new Error(
+          `sim: pay ${symbol} × ${count} = ${String(pay)} on a total bet of ${String(totalBet)} is ` +
+            `${String((h * totalBet) / HUNDREDTHS)} coins, not a whole coin; the engine would round it.`,
+        );
+      }
+    }
+  }
+}
+
+/**
+ * The engine's `totalWin` in whole HUNDREDTHS of the total bet: totalWin × 100 ÷ totalBet. Refuses a
+ * result that is not whole: the engine and this tool would then disagree about what a pay is, and
+ * every number after it would be wrong. (Until step 85: totalWin ÷ totalBet, refused unless whole.)
+ */
+function winInHundredths(totalWin: number, totalBet: number): number {
+  const x = (totalWin * HUNDREDTHS) / totalBet;
+  if (!Number.isSafeInteger(x)) {
+    throw new Error(`sim: a win of ${String(totalWin)} on a bet of ${String(totalBet)} is not a whole hundredth of it.`);
+  }
+  return x;
+}
 
 /** The engine's input for one spin, built exactly as the slot service builds it. */
 function engineInput(maths: GameMaths, stops: readonly number[], totalBet: number): SpinInput {
@@ -66,8 +102,8 @@ export function scoreStops(
 }
 
 /**
- * The REAL engine on EVERY stop combination, counted into a histogram of win ÷ total bet: not a
- * sample, the whole space (Π n_r spins, about 172,800,000 for SR-2's strips, so it takes minutes).
+ * The REAL engine on EVERY stop combination, counted into a histogram of win ÷ total bet (in
+ * hundredths since step 85, like (A2)'s): not a sample, the whole space (Π n_r spins, about 172,800,000 for SR-2's strips, so it takes minutes).
  *
  * Added at SR-2 (step 83) for the case a Monte Carlo cannot settle: when one seed FAILS, this says
  * whether the engine's exact distribution is (A2)'s, bin for bin. If it is, the engine's exact RTP
@@ -79,9 +115,8 @@ export function engineEveryCombination(
   onProgress?: (done: number, of: number) => void,
 ): { readonly hist: Float64Array; readonly ms: number } {
   const totalBet = maths.betLevels[maths.defaultLevel];
-  let maxPay = 0;
-  for (const row of Object.values(maths.paytable)) for (const v of Object.values(row)) maxPay = Math.max(maxPay, v);
-  const hist = new Float64Array(maths.paylines.length * maxPay + 1);
+  requireWholeCoins(maths, totalBet);
+  const hist = new Float64Array(maths.paylines.length * maxPayInHundredths(maths.paytable) + 1);
   const n = maths.strips.map((s) => s.length);
   const first = n[0];
   const stops = n.map(() => 0);
@@ -89,9 +124,7 @@ export function engineEveryCombination(
   // An odometer over the stops, the last reel turning fastest.
   for (;;) {
     const { totalWin } = evaluateSpin(engineInput(maths, stops, totalBet));
-    const x = totalWin / totalBet;
-    if (!Number.isInteger(x)) throw new Error(`sim: a win of ${String(totalWin)} on a bet of ${String(totalBet)}.`);
-    hist[x] += 1;
+    hist[winInHundredths(totalWin, totalBet)] += 1;
     let r = n.length - 1;
     while (r >= 0 && ++stops[r] === n[r]) stops[r--] = 0;
     if (r < 0) break;
@@ -106,7 +139,7 @@ export interface MonteCarloRun {
   readonly seed: bigint;
   readonly betLevel: number;
   readonly totalBet: number;
-  /** hist[x]: spins whose win was x × the total bet. */
+  /** hist[x]: spins whose win was x HUNDREDTHS of the total bet (step 85; whole multiples before). */
   readonly hist: Float64Array;
   /** The stops of the first spin that paid the largest win seen, to replay it by hand. */
   readonly maxStops: readonly number[];
@@ -131,10 +164,9 @@ export function runMonteCarlo(
   if (!Number.isSafeInteger(spins) || spins < 2) throw new Error(`sim: ${String(spins)} spins is not a run.`);
   const totalBet = maths.betLevels[betLevel];
   if (totalBet === undefined) throw new Error(`sim: bet level ${String(betLevel)} is not on the ladder.`);
+  requireWholeCoins(maths, totalBet);
 
-  let maxPay = 0;
-  for (const row of Object.values(maths.paytable)) for (const v of Object.values(row)) maxPay = Math.max(maxPay, v);
-  const hist = new Float64Array(maths.paylines.length * maxPay + 1);
+  const hist = new Float64Array(maths.paylines.length * maxPayInHundredths(maths.paytable) + 1);
 
   const rng = Xoshiro128StarStar.fromSeed(seed);
   const strips = maths.strips;
@@ -144,10 +176,9 @@ export function runMonteCarlo(
   for (let i = 0; i < spins; i++) {
     const stops = strips.map((strip) => rng.nextInt(strip.length));
     const { totalWin } = evaluateSpin(engineInput(maths, stops, totalBet));
-    const x = totalWin / totalBet;
-    // §8.5: a win is a whole multiple of the total bet. If not, the engine and this tool disagree
-    // about what a pay is, and every number below would be wrong.
-    if (!Number.isInteger(x)) throw new Error(`sim: a win of ${String(totalWin)} on a bet of ${String(totalBet)}.`);
+    // §8.5 as amended at step 85: a win is a whole number of hundredths of the total bet. If not,
+    // the engine and this tool disagree about what a pay is (winInHundredths refuses it).
+    const x = winInHundredths(totalWin, totalBet);
     hist[x] += 1;
     if (x > max) {
       max = x;

@@ -163,6 +163,8 @@ function readJson(name: string): unknown | null {
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
+/** STEP 85: a paytable value — any finite number above zero, a decimal included (Q36 b, Q39 b). */
+const isPay = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
 const symbolsFile = readJson('symbols.json');
 const paytableFile = readJson('paytable.json');
@@ -330,7 +332,8 @@ if (isObj(paylinesFile)) {
       () =>
         `Found ${Array.isArray(raw) ? raw.length : 'no'} paylines; Synth Run has FIFTY FIXED ` +
         `paylines (§8.4, Appendix A). The count is not cosmetic: it is one of the two numbers in ` +
-        `§9.3's ceiling assertion (50 lines × 50 for PIC1 five-of-a-kind = a 2,500× cap), and ` +
+        `§9.3's ceiling assertion (50 lines × 8 for PIC1 five-of-a-kind = a 400× cap since step 86; ` +
+        `2,500× while PIC1 × 5 was 50), and ` +
         `every line is always staked, so changing it changes what a bet buys.`,
     )
   ) {
@@ -494,7 +497,10 @@ if (isObj(stripsFile)) {
           // / 10,750×. STEP 83 (2026-12-14) tuned §8.5's table (RTP 639 % → 93.4 %), so
           // they are recomputed again: A[4] = 3 plus the other eight [3] = 5 + 2 + 2 + 2
           // + 1 + 1 + 1 + 1 = 15 gives 18×; the nine [5] = 50 + 3 × 20 + 5 × 7 = 145×;
-          // × 50 lines = 7,250×.
+          // × 50 lines = 7,250×. STEP 86 (SR-3, 2026-12-15) retuned the table again
+          // (every [3] = 0.1, PIC1 3 / 8, PIC2-PIC4 1.5 / 4, royals 0.5 / 1): A[4] = 0.5
+          // plus the other eight [3] = 8 × 0.1 = 0.8 gives 1.3×; the nine [5] = 8 + 3 × 4
+          // + 5 × 1 = 25×; × 50 lines = 1,250×. (Step 83's: 18× / 145× / 7,250×.)
           //
           // This message is what an OPERATOR reads when the maths is broken, which is
           // why the numbers being right matters more here than in a document: a figure
@@ -508,9 +514,9 @@ if (isObj(stripsFile)) {
           `        there is EXACTLY ONE candidate combination per line.\n\n` +
           `        Put a wild on reel 1 and a leading wild can stand in for any of the nine paying\n` +
           `        symbols, so one line has NINE readings at once. \`W W W A K\` would pay a\n` +
-          `        four-of-a-kind of A and a three-of-a-kind of all eight other symbols — 18× the\n` +
-          `        bet from a single line, and five leading wilds would pay 145× on one line and\n` +
-          `        7,250× across all fifty. Design brief rev 2 §6.2 debated which of those readings\n` +
+          `        four-of-a-kind of A and a three-of-a-kind of all eight other symbols — 1.3× the\n` +
+          `        bet from a single line, and five leading wilds would pay 25× on one line and\n` +
+          `        1,250× across all fifty. Design brief rev 2 §6.2 debated which of those readings\n` +
           `        to pay; ERRATA §6.2 DELETED the question rather than answering it, because with\n` +
           `        no wild on reel 1 there is only ever one reading and nothing to filter.\n\n` +
           `        So this is not balance and it is not taste. Every win in this game is checkable\n` +
@@ -543,6 +549,8 @@ if (isObj(stripsFile)) {
 
 const COUNTS = ['3', '4', '5'];
 let maxMultiplier = 0;
+/** STEP 85: every legal pay and where it is, for C2 (each pay × each bet level is a whole coin). */
+const pays: { at: string; v: number }[] = [];
 
 if (isObj(paytableFile)) {
   const table = paytableFile.paytable;
@@ -615,23 +623,28 @@ if (isObj(paytableFile)) {
       );
 
       const vals = COUNTS.map((c) => row[c]);
+      // STEP 85 (the owner's Q36 b and Q39 b, 2026-12-15): a multiplier may be a DECIMAL
+      // fraction of the total bet (0.1 = a tenth). Until step 85 this rule was 'P6 · every
+      // paytable value is a positive integer', because whole multipliers made every win exact
+      // with no rounding rule; the owner reversed that. Exactness is now C2's job below: it
+      // checks every pay against every bet level, so a decimal that cannot land on a whole
+      // coin is still refused, with the pay and the bet named.
       check(
-        'P6 · every paytable value is a positive integer',
+        'P6 · every paytable value is a number greater than zero',
         `paytable.json · ${sym}`,
-        vals.every((v) => isInt(v) && (v as number) > 0),
+        vals.every((v) => isPay(v)),
         () =>
-          `The row for \`${sym}\` is ${JSON.stringify(row)}. Every multiplier must be a whole ` +
-          `number greater than zero (§8.5, design brief §5.4). Whole numbers are what make every ` +
-          `win an exact integer, so NO ROUNDING RULE IS NEEDED ANYWHERE in the game — one ` +
-          `fractional multiplier here would force a rounding decision into the evaluator, the ` +
-          `wallet and the display at once. A zero or negative value is a combination that pays ` +
-          `nothing or takes money.`,
+          `The row for \`${sym}\` is ${JSON.stringify(row)}. Every multiplier must be a number ` +
+          `greater than zero: a multiple of the TOTAL BET, which may be a decimal such as 0.1 ` +
+          `(§8.5 as amended at step 85, the owner's Q36 b). A zero or negative value is a ` +
+          `combination that pays nothing or takes money; a string such as "0.1" is not a number ` +
+          `and the evaluator would multiply it wrongly.`,
       );
 
       check(
         'P7 · a paytable row increases with count',
         `paytable.json · ${sym}`,
-        vals.every((v) => isInt(v)) &&
+        vals.every((v) => isPay(v)) &&
           (vals[0] as number) < (vals[1] as number) &&
           (vals[1] as number) < (vals[2] as number),
         () =>
@@ -641,7 +654,11 @@ if (isObj(paytableFile)) {
           `screen — the win box would simply show a smaller number for a longer line.`,
       );
 
-      for (const v of vals) if (isInt(v)) maxMultiplier = Math.max(maxMultiplier, v);
+      vals.forEach((v, i) => {
+        if (!isPay(v)) return;
+        maxMultiplier = Math.max(maxMultiplier, v);
+        pays.push({ at: `${sym} × ${COUNTS[i]}`, v });
+      });
     }
 
     // NOT CHECKED, DELIBERATELY: that PIC2/PIC3/PIC4 agree with one another, or
@@ -763,7 +780,9 @@ if (isObj(betsFile)) {
 if (betLevels.length > 0 && maxMultiplier > 0 && paylines.length > 0) {
   const maxBet = betLevels[betLevels.length - 1];
   const maxTotal = paylines.length * maxMultiplier;
-  const worst = maxBet * maxTotal;
+  // Rounded first (step 85): with a decimal top multiplier the product can carry float
+  // error, and the engine pays the rounded coin (Q39 b), so that is the number to bound.
+  const worst = Math.round(maxBet * maxTotal);
   check(
     'C1 · the largest theoretical win stays an exact integer',
     'betLevels.json × paytable.json × paylines.json',
@@ -774,8 +793,44 @@ if (betLevels.length > 0 && maxMultiplier > 0 && paylines.length > 0) {
       `which exceeds Number.MAX_SAFE_INTEGER (${Number.MAX_SAFE_INTEGER.toLocaleString('en-US')}). ` +
       `§9.1: money is plain JavaScript integers, exact only below that bound. Past it, addition ` +
       `silently stops being addition and a balance can be wrong by a coin with nothing thrown. ` +
-      `§9.3 fixes the maximum bet at just under 3,602,879,701,896 for the current paytable. ` +
+      `§9.3 fixes the maximum bet at just under 22,517,998,136,852 for the current paytable ` +
+      `(step 86, top multiplier 8; it was 3,602,879,701,896 while it was 50). ` +
       `Lower a bet level, or lower the top multiplier — the two are not independent.`,
+  );
+}
+
+// --- CROSS-FILE · every pay × every bet level is a whole coin (step 85) -------
+//
+// The owner's Q39 b: pays are decimals and a line win is rounded to the NEAREST coin. The rounding
+// is there to remove JavaScript's float error (2.3 × 100,000 = 229,999.99999999997, measured) and
+// for nothing else: it must never decide a real win. This rule proves it on the data, for every
+// pay and every rung of the ladder: the product, before rounding, is within a millionth of a coin
+// of a whole number. A pay of 0.15 on a bet of 100,050 (15,007.5 coins) fails here, naming both,
+// instead of quietly paying 15,008. It also covers a FUTURE bet level: a rung that does not divide
+// by 100 fails against a pay such as 0.01.
+
+const EPSILON_COINS = 1e-6;
+if (betLevels.length > 0 && pays.length > 0) {
+  const inexact: string[] = [];
+  for (const bet of betLevels) {
+    for (const { at, v } of pays) {
+      const raw = v * bet;
+      if (Math.abs(raw - Math.round(raw)) > EPSILON_COINS) {
+        inexact.push(`${at} = ${String(v)} × bet ${bet.toLocaleString('en-US')} = ${String(raw)}`);
+      }
+    }
+  }
+  check(
+    'C2 · every pay × every bet level is a whole coin before rounding',
+    'betLevels.json × paytable.json',
+    inexact.length === 0,
+    () =>
+      `${String(inexact.length)} pay × bet product${inexact.length > 1 ? 's are' : ' is'} not a whole ` +
+      `coin: ${inexact.slice(0, 5).join('; ')}${inexact.length > 5 ? '; and more' : ''}. The engine rounds a ` +
+      `line win to the nearest coin (§8.5 as amended at step 85, the owner's Q39 b) ONLY to remove ` +
+      `JavaScript's float error; a product that is really a fraction of a coin would be paid by the ` +
+      `rounding instead of by the maths. Change the pay (a multiple of 0.01 always lands on a whole ` +
+      `coin while every bet level divides by 100) or the bet level.`,
   );
 }
 

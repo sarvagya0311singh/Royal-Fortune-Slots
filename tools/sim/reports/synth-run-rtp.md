@@ -1,30 +1,294 @@
-# Synth Run · RTP, tuned into the owner's band (step 83 / SR-2)
+# Synth Run · RTP, retuned for decimal pays (step 86 / SR-3)
 
-**Date:** 2026-12-14 · **By:** the mathematician · **Maths measured:** `games/synth-run/math/` as step 83
-left it (the strips and pays below; maths golden hash `6d1797ee…2bcc`, spin hash `a0531e79…b07a`; both moved on purpose) · **Where:** locally, in process, on
-the owner's machine (node v22.17.1, win32-x64). Nothing ran against production or the AWS Lambda (the
-owner, QUESTIONS.md Q14). No 100,000,000-spin run (the owner, Q20).
+**Date:** 2026-12-15 · **By:** the mathematician · **Maths measured:** `games/synth-run/math/` as step 86
+left it (the strips and pays below; maths golden hash `4c1d4ed8…452c`, computed with the backend's own
+`mathsHash()`; the spin hash is recorded by the backend, see "The golden hashes") · **Where:** locally, in
+process, on the owner's machine (node v22.17.1, win32-x64). Nothing ran against production or the AWS
+Lambda (the owner, QUESTIONS.md Q14). No 100,000,000-spin run (the owner, Q20).
 
-The owner lifted P6 ("measure, never tune") for Synth Run for this one ticket (QUESTIONS.md Q19 b and
-Q29 a, 2026-12-14): bring the RTP into **93 %–94 %**, Viking Raid's band. SR-1's measurement of the
-maths step 83 replaced, 639.288066 %, is kept at the end of this report as the history.
+The owner lifted P6 ("measure, never tune") for Synth Run once more (QUESTIONS.md Q38 and Q40 a,
+2026-12-15, after Q36 b and Q39 b made decimal pays legal at step 85): **every three of a kind pays
+0.1× the total bet**, the reels and the four and five pays change, and the RTP stays inside
+**93 %–94 %** (Q29). SR-2's measurement of the maths step 86 replaced (93.426852 %) and SR-1's
+(639.288066 %) are kept at the end of this report as the history.
 
 ## The result in one paragraph
 
-**Synth Run now returns 93.426852 % of the stake: on average a spin keeps 6.57 % of what it costs.**
-That is the exact figure, **100,901 / 108,000**, computed from the maths files alone over all
-172,800,000 stop combinations, and it lies inside the owner's band. The hit frequency is **18.7685 %**
-(exact; a win on one spin in 5.3), the volatility (the standard deviation of win ÷ total bet) is
-**3.1967** (exact) and the largest possible win is **144×** the total bet. The Monte Carlo through the
-real engine: 1,000,000 spins, **93.7212 % (99 % interval 92.8926 %–94.5498 %): PASS**; the final
-10,000,000 spins on the same seed, **93.7421 % (93.4809 %–94.0032 %): FAIL, −3.11 standard errors**.
-That FAIL was looked into, as the rule below requires, and it is sampling, not the engine: **the real
-engine run on all 172,800,000 combinations gives exactly 100,901 / 108,000, with a histogram equal to
-the exact one in every bin**, and four further 10,000,000-spin seeds all PASS.
+**Synth Run now returns 93.592988 % of the stake: on average a spin keeps 6.41 % of what it costs.**
+That is the exact figure, **695,000 / 742,577**, computed from the maths files alone over all
+742,577 stop combinations, inside the owner's band. The hit frequency is **33.4854 %** (exact; a win
+on one spin in 2.99), the volatility (the standard deviation of win ÷ total bet) is **2.3167** (exact;
+it was 3.1967) and the largest possible win is **53.3×** the total bet (it was 144×). **12.1962 %** of
+spins win something but LESS than the stake, **0.9241 %** win exactly the stake and **20.3652 %** win
+MORE. The Monte Carlo through the real engine: 1,000,000 spins, **93.9257 % (99 % interval
+93.3276 %–94.5237 %): PASS**; the final 10,000,000 spins, **93.6040 % (93.4152 %–93.7927 %): PASS,
+−0.15 standard errors**.
 
 ---
 
-## What step 83 changed (the full design reasoning is in `reelStrips.json`'s and `paytable.json`'s notes)
+## What step 86 changed (the full design reasoning is in `reelStrips.json`'s and `paytable.json`'s notes)
+
+| pays (× the total bet, for 3 / 4 / 5 of a kind) | step 83 (SR-2) | step 86 (SR-3) |
+|---|---|---|
+| PIC1 | 5 / 12 / 50 | **0.1 / 3 / 8** |
+| PIC2, PIC3, PIC4 | 2 / 5 / 20 | **0.1 / 1.5 / 4** |
+| A, K, Q, 10, 9 | 1 / 3 / 7 | **0.1 / 0.5 / 1** |
+
+| copies per reel (new) | reel 1 | reel 2 | reel 3 | reel 4 | reel 5 |
+|---|---|---|---|---|---|
+| PIC1 | 1 | 1 | 1 | 1 | 1 |
+| PIC2, PIC3, PIC4 (each) | 2 | 2 | 2 | 1 | 1 |
+| A, K, Q, 10, 9 (each) | 2 | 2 | 2 | 1 | 1 |
+| WILD | 0 | 2 | 2 | 2 | 2 |
+| **length** | **17** | **19** | **19** | **11** | **11** |
+
+```
+reel 1  PIC2 A PIC2 A PIC3 K PIC3 K PIC4 Q PIC4 Q 10 9 10 9 PIC1
+reel 2  PIC4 Q PIC4 Q WILD 10 9 10 9 PIC1 PIC2 A PIC2 A WILD PIC3 K PIC3 K
+reel 3  PIC3 K PIC3 K WILD PIC2 A PIC2 A PIC1 10 9 10 9 WILD PIC4 Q PIC4 Q
+reel 4  WILD PIC1 PIC4 Q PIC3 K WILD PIC2 A 10 9
+reel 5  WILD PIC2 9 PIC1 A Q WILD PIC3 10 PIC4 K
+```
+
+§8.5's tiers are kept (PIC1 alone at the top, PIC2 = PIC3 = PIC4, the five royals identical), so the
+paytable popup pages as before. §8.1's wilds are kept: none on reel 1, two on each of reels 2–5.
+
+**Why it works.** At 0.1× a three of a kind can only be a small part of the return (here 15.70 of the
+93.59 points), so the return has to come from four and five of a kind, at the modest pays the owner
+asked for. Three choices make that possible:
+
+1. **Even reels.** Every paying symbol has the same number of copies on a reel, except PIC1, the top
+   payer, which has half as many on reels 1–3. (Step 83's uneven reels, Q30, are gone.)
+2. **Short reels 4 and 5 (11 long, two wilds each).** The cell under a line on reel 4 is that line's
+   symbol or a WILD 3 times in 11, and the same on reel 5, so a run of three grows to four 3 times in
+   11 and to five 9 times in 121. Four and five of a kind carry **83.22 %** of the return.
+3. **The same four pairs on reels 1–3** (PIC2 + A, PIC3 + K, PIC4 + Q, 10 + 9, each laid X Y X Y, in a
+   different block order on each reel). The order of a strip changes no line's chance, so the RTP is
+   the same for any order; it changes how line wins group into SPINS. Measured with these counts and
+   pays:
+
+| order of reels 1–3 | hit frequency | volatility | largest win |
+|---|---|---|---|
+| each symbol's copies spread apart | 61.27 % | 1.9484 | 23.6× |
+| pairs, different on each reel | 44.74 % | 2.1377 | 40.4× |
+| **the same pairs on reels 1–3 (built)** | **33.4854 %** | **2.3167** | **53.3×** |
+
+   The built order wins on one spin in three, not on three spins in five: fewer, slightly larger wins,
+   for the owner's "not a pay line on nearly every spin", still well under step 83's volatility.
+
+**The cost, stated:** on reels 4 and 5 a WILD is in view on 6 of the 11 stops (on reels 2 and 3, 6 of
+19), so wilds are seen often; the strips are short, so a spinning reel repeats quickly; and reels 1–3
+often show one symbol on their top and bottom rows.
+
+---
+
+## Method
+
+Two independent methods, which must agree. Neither one is checked against itself. (Unchanged since
+SR-1, with (B-all) from SR-2 and the unit of step 85: every win is counted in whole HUNDREDTHS of the
+total bet, so a 0.1× pay is 10 and every sum stays a whole number.)
+
+### (A) Exact, from the maths files alone (`tools/sim/exact.ts`)
+
+It does not import `packages/math-engine`. It reads the six JSON files as data and scores with its own
+code, written from ARCHITECTURE §8.2–§8.5:
+
+- a spin is five **independent, uniform** reel stops, each on its own strip, `% n` per reel (§8.2);
+- a payline reads one row per reel (§8.4); its symbol on reel 1 is S (never the wild: reel 1 has none);
+  its run is the leading count of cells that are S or the wild; it pays `paytable[S][run]` × the total
+  bet when the run is 3 or more (§8.3, §8.5 as amended at step 85: a pay may be a decimal);
+- so a spin's win ÷ its total bet is X, a whole number of hundredths, and **RTP = E[X]**, whatever the
+  bet level (every pay × every bet level is a whole coin: the validator's C2).
+
+**(A1) the line formula.** With c_r(S) the copies of S on reel r, m_r(S) = c_r(S) + c_r(WILD) and n_r
+reel r's length:
+
+```
+combos(S, k) = c_1(S) × m_2(S) × … × m_k(S) × (n_{k+1} − m_{k+1}(S)) × n_{k+2} × … × n_5
+               (for k = 5 the bracket and the tail are absent)
+RTP          = 50 lines × Σ_S Σ_{k=3..5} paytable[S][k] × combos(S, k)  ÷  (n_1 × … × n_5)
+```
+
+**(A2) the full enumeration.** All 17 × 19 × 19 × 11 × 11 = **742,577** stop combinations, each scored,
+counted into a histogram of X: the hit frequency, the exact standard deviation and the exact win bands,
+whose mean must equal (A1) as a fraction. It also records the first combination that pays the largest
+win.
+
+### (B) Monte Carlo through the real engine (`tools/sim/montecarlo.ts`)
+
+- Each spin: one stop per reel, in reel order, each drawn against that reel's own strip length (the slot
+  service's `rollOffsets` rule); then `evaluateSpin` from `packages/math-engine/src/index.ts`, called
+  with exactly the arguments the slot service passes, including its rounding of each line win to the
+  nearest coin (step 85).
+- Generator: **xoshiro128\*\*** seeded by **SplitMix64** (`tools/sim/prng.ts`), rejection-sampled so
+  every stop is exactly uniform.
+- Bet: level 0 (100,000 coins), the default. RTP does not depend on it (§8.5).
+- **How the interval is computed:** the RTP estimate is the sample mean of X over N spins; the standard
+  error is SE = s / √N with s the sample standard deviation (divisor N − 1); the 99 % interval is
+  mean ± 2.5758 × SE (the normal approximation, justified by the central limit theorem at millions of
+  spins). The hit frequency's interval is p̂ ± 2.5758 × √(p̂(1 − p̂)/N). All sums are exact (BigInt).
+
+### (B-all) The real engine on every combination (`--exhaustive`)
+
+Not run for this report: (A) and (B) agree (it is run only when they disagree, as at SR-2).
+
+### PASS
+
+**PASS = (A)'s RTP lies inside (B)'s 99 % interval.** A correct engine passes 99 runs in 100; a FAIL on
+a fresh seed means look, and a FAIL that repeats means the engine and the maths disagree.
+
+---
+
+## (A) Exact
+
+| figure | value |
+|---|---|
+| stop combinations | 742,577 (17 × 19 × 19 × 11 × 11) |
+| one line's total pay over all combinations | 13,900 × the total bet |
+| **RTP** | 50 × 13,900 / 742,577 = **695,000 / 742,577 = 93.592988 %** |
+| (A1) = (A2) exactly, as fractions | **yes** |
+| **hit frequency** | 2,055 / 6,137 = **33.4854 %** (one spin in 2.986) |
+| a spin wins something but LESS than the stake (above 0×, under 1×) | **12.1962 %** |
+| a spin returns exactly the stake (1×) | **0.9241 %** |
+| a spin returns MORE than the stake (over 1×) | **20.3652 %** |
+| **volatility** (standard deviation of X) | **2.3167** |
+| largest possible win | **53.3×** the total bet, on 1 of the 742,577 combinations, at stops [8, 2, 13, 0, 9] |
+
+The hit frequency's denominator is 6,137 because whether a spin wins at all is decided by reels 1–3
+alone (a pay needs a run of 3), and 17 × 19 × 19 = 6,137.
+
+**Where the return comes from, by run** (the 50 lines together):
+
+| run | points of RTP | share of the return |
+|---|---|---|
+| three of a kind (every one 0.1×) | 15.7021 | 16.78 % (2,332 of 13,900) |
+| four of a kind | 40.5616 | 43.34 % (6,024 of 13,900) |
+| five of a kind | 37.3296 | 39.89 % (5,544 of 13,900) |
+
+**By symbol and run** (the column sums to 93.5930 %, up to rounding):
+
+| symbol (pays) | 3 | 4 | 5 | the symbol's share |
+|---|---|---|---|---|
+| PIC1 (0.1 / 3 / 8) | 0.5333 % | 4.3632 % | 4.3632 % | 9.2597 % |
+| PIC2, PIC3, PIC4, each (0.1 / 1.5 / 4) | 1.8961 % | 7.7568 % | 7.7568 % | 17.4097 % |
+| A, K, Q, 10, 9, each (0.1 / 0.5 / 1) | 1.8961 % | 2.5856 % | 1.9392 % | 6.4209 % |
+
+(For example A × 3 is 2 × 4 × 4 × 8 × 11 = 2,816 combinations for one line: 2 A on reel 1; 2 A + 2
+WILD on reels 2 and 3; 11 − 3 = 8 cells on reel 4 that are neither A nor WILD; any of reel 5's 11. And
+50 × 0.1 × 2,816 / 742,577 = 1.8961 %. PIC1 × 5 is 1 × 3 × 3 × 3 × 3 = 81, and 50 × 8 × 81 / 742,577
+= 4.3632 %.)
+
+### The largest possible win, 53.3×, at stops [8, 2, 13, 0, 9]
+
+```
+row 0   PIC4  PIC4  9     WILD  PIC4
+row 1   Q     Q     WILD  PIC1  K
+row 2   PIC4  WILD  PIC4  PIC4  WILD
+```
+
+Reel 1 shows PIC4 (rows 0 and 2) and Q (row 1). Eighteen lines pay: **thirteen PIC4 × 5** (lines 3, 8,
+9, 18, 20, 25, 26, 27, 29, 40, 48, 49, 50; 4 each), **two Q × 4** (lines 11 and 47, 0.5 each), **two Q × 3**
+(lines 1 and 33, 0.1 each) and **one PIC4 × 3** (line 38, 0.1): 52 + 1 + 0.2 + 0.1 = **53.3**, which is
+5,330,000 coins at the default bet. (`tools/sim/test/crosscheck.test.ts` asserts every line of it in the
+engine and in (A)'s own scorer.)
+
+### Win bands (X = win ÷ total bet)
+
+| win ÷ total bet | exact probability (A) | combinations | share of all winnings (A) |
+|---|---|---|---|
+| no win (0×) | 66.5146 % | 493,922 | 0.00 % |
+| above 0× and under 1× | 12.1962 % | 90,566 | 6.09 % |
+| 1× to under 2× | 6.9271 % | 51,439 | 10.43 % |
+| 2× to under 5× | 8.4181 % | 62,511 | 29.15 % |
+| 5× to under 10× | 4.4410 % | 32,978 | 32.70 % |
+| 10× to under 20× | 1.4170 % | 10,522 | 19.41 % |
+| 20× to under 50× | 0.0855 % | 635 | 2.19 % |
+| 50× to under 100× | 0.0005 % | 4 | 0.03 % |
+| 100× and above | 0.0000 % | 0 | 0.00 % |
+
+## (B) Monte Carlo through the real engine
+
+| run | N | seed | time | RTP | SE | 99 % interval | hit frequency (99 % interval) | volatility | check |
+|---|---|---|---|---|---|---|---|---|---|
+| first (Q14) | 1,000,000 | 20261213 | 4.0 s | 93.9257 % | 0.2322 % | 93.3276 %–94.5237 % | 33.5243 % (33.4027 %–33.6459 %) | 2.3217 | **PASS**, −1.43 SE |
+| **final** | **10,000,000** | **20261213** | **39.5 s** (252,886 spins a second) | **93.6040 %** | **0.0733 %** | **93.4152 %–93.7927 %** | **33.4802 %** (33.4418 %–33.5187 %) | **2.3172** | **PASS**, −0.15 SE |
+
+The first 1,000,000 spins of the final run are the first run (same seed). Both runs met
+the largest possible win, 53.3×, first at stops [8, 2, 13, 0, 9]. The exact hit frequency, 33.4854 %,
+lies inside both runs' hit-frequency intervals.
+
+Observed bands, final run (10,000,000 spins), against the exact ones above:
+
+| win ÷ total bet | observed (B) | spins in (B) | exact (A) |
+|---|---|---|---|
+| no win (0×) | 66.5198 % | 6,651,978 | 66.5146 % |
+| above 0× and under 1× | 12.1900 % | 1,219,002 | 12.1962 % |
+| 1× to under 2× | 6.9335 % | 693,349 | 6.9271 % |
+| 2× to under 5× | 8.4099 % | 840,994 | 8.4181 % |
+| 5× to under 10× | 4.4375 % | 443,750 | 4.4410 % |
+| 10× to under 20× | 1.4232 % | 142,318 | 1.4170 % |
+| 20× to under 50× | 0.0856 % | 8,560 | 0.0855 % |
+| 50× to under 100× | 0.0005 % | 49 | 0.0005 % |
+
+## The check
+
+**PASS** (first run, 1,000,000): (A) = 93.5930 % lies inside [93.3276 %, 94.5237 %]; −1.43 standard
+errors.
+
+**PASS** (final run, 10,000,000, seed 20261213, the simulator's default, not chosen after the fact):
+(A) = 93.5930 % lies inside [93.4152 %, 93.7927 %]; **−0.15 standard errors** (the limit is ±2.58).
+
+## The can-fail proof
+
+A check that cannot fail proves nothing. One pay is changed **in an in-memory copy** (`withPay`; the
+file is never touched): **9 × 3 pays 0.2 instead of 0.1**, one tenth of the stake more on the cheapest
+pay. Predicted shift (A1): 50 lines × (0.2 − 0.1) × 2,816 / 742,577 = **+1.8961 points**; (A') =
+37,320 / 39,083 = **95.489087 %**. `pnpm sim --spins 10000000 --change 9:3:0.2`, seed 20261213:
+
+| | result |
+|---|---|
+| **(A') against (B) on the real maths** | **FAIL**, +25.73 SE (must fail) |
+| (B') the engine on the changed copy, same stops | 93.6040 % → 95.5016 % (SE 0.0737 %, 99 % interval 95.3119 %–95.6913 %): **+1.8976** (predicted +1.8961) |
+| (A') against (B') | **PASS**, −0.17 SE |
+| the tool's verdict | **"shown"**, exit code 0 |
+
+**The check's limit:** at 10,000,000 spins the 99 % half-width is about ±0.19 points, so a disagreement
+smaller than about a fifth of a point can pass a single run. (B-all), the engine on all 742,577
+combinations, has no such limit, and on these short strips it takes seconds rather than minutes.
+
+## The golden hashes
+
+The maths changed on purpose, so both hashes move. **`pnpm golden` stops before printing them**:
+`golden: spin 0 event 0 mult is 0.1, which is not a safe integer.` The backend's
+`games/synth-run/service/test/golden.ts` hashes every event's `mult` through `int()`, which refuses a
+decimal; step 85 made decimals legal but had no decimal pay to meet. That file is the backend's
+(the handoff note proposes the change). The **maths hash**, which does not depend on spins, was
+computed by calling that file's own `mathsHash()` unchanged: **`4c1d4ed87125e66164af98954c606fdf3259e422a57e18ee31221999b751452c`**
+(was `6d1797ee…2bcc`). The spin hash is recorded by the backend, once its fix lands.
+
+---
+
+## Reproduce it
+
+From the repository root:
+
+```
+pnpm sim                                                  (1,000,000 spins, seed 20261213: PASS −1.43)
+pnpm sim --spins 10000000                                 (the final run: PASS −0.15)
+pnpm sim --spins 10000000 --change 9:3:0.2                (the same, with the can-fail proof: shown)
+pnpm sim --spins 2 --exhaustive                           (B-all: the engine on every combination)
+pnpm sim:test                                             (the simulator's tests: 33 pass)
+```
+
+The same seed gives the same figures to the last digit; the times will differ by machine.
+
+---
+
+## History: SR-2 (2026-12-14, step 83), the maths step 86 replaced
+
+SR-2 tuned Synth Run from 639 % into the band while every pay was still a whole multiple of the total
+bet. **Step 86 replaced those maths; the figures below describe them, not the live game.** They are kept
+unchanged (maths golden hash `6d1797ee…2bcc`, spin hash `a0531e79…b07a` at the time).
 
 | | pays (× the total bet, for 3 / 4 / 5 of a kind) |
 |---|---|
@@ -32,7 +296,7 @@ the exact one in every bin**, and four further 10,000,000-spin seeds all PASS.
 | PIC2, PIC3, PIC4 | 5 / 12 / 30 → **2 / 5 / 20** |
 | A, K, Q, 10, 9 | 2 / 5 / 15 → **1 / 3 / 7** |
 
-| copies per reel (new) | reel 1 | reel 2 | reel 3 | reel 4 | reel 5 |
+| copies per reel (step 83) | reel 1 | reel 2 | reel 3 | reel 4 | reel 5 |
 |---|---|---|---|---|---|
 | PIC1 | 1 | 2 | 12 | 3 | 3 |
 | PIC2 | 7 | 2 | 2 | 4 | 4 |
@@ -46,247 +310,29 @@ the exact one in every bin**, and four further 10,000,000-spin seeds all PASS.
 | WILD | 0 | 2 | 2 | 2 | 2 |
 | **length** | **30** | **60** | **60** | **40** | **40** |
 
-(Every strip was 30 long before, each a near-even mix with two wilds on each of reels 2–5.) §8.5's
-tiers are kept: PIC1 alone at the top, PIC2 = PIC3 = PIC4, the five royals identical.
-
-**Why it works.** Every win is at least the whole total bet (the validator's P6 and P7 make 1 / 2 / 3 the
-lowest row), and all 50 lines are always played, so the only lever strong enough is the chance that one
-line is a run of three or more. On the old near-even reels it was 820 in 27,000 (3.04 %), and even the
-minimum paytable returned 44,603 / 24,300 = 183.551440 %. Reels 1, 2 and 3 now favour different symbols
-(A K PIC2 / Q 10 PIC3 / 9 PIC4 PIC1), so whichever symbol leads a line, at least two of its first three
-reels are against it: one line is a run of three or more **972 times in 108,000, exactly 0.9 %**. The
-longer reels 2–5 keep two wilds each, so the wild's share falls from 1 in 15 to 1 in 30 (reels 2–3) and
-1 in 20 (reels 4–5). Reels 4 and 5 stay near-even; they only decide four and five of a kind. The pays
-came last: royals 1 / 3 / 8 gave 94.256944 %, and the royals' five of a kind 8 → 7 took it to
-93.426852 % (50 × 28,688 / 172,800,000 = 0.8301 points).
-
----
-
-## Method
-
-Two independent methods, which must agree. Neither one is checked against itself. (Unchanged since
-SR-1, with one addition, (B-all).)
-
-### (A) Exact, from the maths files alone (`tools/sim/exact.ts`)
-
-It does not import `packages/math-engine`. It reads the six JSON files as data and scores with its own
-code, written from ARCHITECTURE §8.2–§8.5:
-
-- a spin is five **independent, uniform** reel stops, each on its own strip, `% n` per reel (§8.2);
-- a payline reads one row per reel (§8.4); its symbol on reel 1 is S (never the wild: reel 1 has none);
-  its run is the leading count of cells that are S or the wild; it pays `paytable[S][run]` × the total
-  bet when the run is 3 or more (§8.3, §8.5);
-- so a spin's win ÷ its total bet is a whole number X, and **RTP = E[X]**, whatever the bet level.
-
-**(A1) the line formula.** With c_r(S) the copies of S on reel r, m_r(S) = c_r(S) + c_r(WILD) and n_r
-reel r's length:
-
-```
-combos(S, k) = c_1(S) × m_2(S) × … × m_k(S) × (n_{k+1} − m_{k+1}(S)) × n_{k+2} × … × n_5
-               (for k = 5 the bracket and the tail are absent)
-RTP          = 50 lines × Σ_S Σ_{k=3..5} paytable[S][k] × combos(S, k)  ÷  (n_1 × … × n_5)
-```
-
-**(A2) the full enumeration.** All 30 × 60 × 60 × 40 × 40 = **172,800,000** stop combinations, each
-scored, counted into a histogram of X: the hit frequency, the exact standard deviation and the exact
-win bands, whose mean must equal (A1) as a fraction. **It took 0.3 s** (once every line on a partial
-combination has stopped matching, all combinations of the remaining reels are counted at once). It also
-records the first combination that pays the largest win.
-
-### (B) Monte Carlo through the real engine (`tools/sim/montecarlo.ts`)
-
-- Each spin: one stop per reel, in reel order, each drawn against that reel's own strip length (the slot
-  service's `rollOffsets` rule); then `evaluateSpin` from `packages/math-engine/src/index.ts`, called
-  with exactly the arguments the slot service passes.
-- Generator: **xoshiro128\*\*** seeded by **SplitMix64** (`tools/sim/prng.ts`), rejection-sampled so
-  every stop is exactly uniform.
-- Bet: level 0 (100,000 coins), the default since step 82. RTP does not depend on it (§8.5).
-- **How the interval is computed:** the RTP estimate is the sample mean of X over N spins; the standard
-  error is SE = s / √N with s the sample standard deviation (divisor N − 1); the 99 % interval is
-  mean ± 2.5758 × SE (the normal approximation, justified by the central limit theorem at millions of
-  spins). The hit frequency's interval is p̂ ± 2.5758 × √(p̂(1 − p̂)/N). All sums are exact (BigInt).
-
-### (B-all) The real engine on every combination (`--exhaustive`, new at step 83)
-
-`evaluateSpin` called on all 172,800,000 stop combinations, counted into a histogram and compared with
-(A2)'s **bin for bin**. If they are equal, the engine's exact RTP is (A)'s, and any Monte Carlo
-difference is sampling; if not, the first differing bin says where to look. It takes minutes, so it runs
-only on request.
-
-### PASS
-
-**PASS = (A)'s RTP lies inside (B)'s 99 % interval.** A correct engine passes 99 runs in 100; a FAIL on
-a fresh seed means look, and a FAIL that repeats means the engine and the maths disagree.
-
----
-
-## (A) Exact
-
-| figure | value |
-|---|---|
-| stop combinations | 172,800,000 (30 × 60 × 60 × 40 × 40) |
-| one line's total pay over all combinations | 3,228,832 × the total bet |
-| **RTP** | 50 × 3,228,832 / 172,800,000 = **100,901 / 108,000 = 93.426852 %** |
-| (A1) = (A2) exactly, as fractions | **yes** |
-| **hit frequency** | 2,027 / 10,800 = **18.7685 %** (one spin in 5.328) |
-| a spin returns exactly the stake (1×) | **3.5989 %** |
-| a spin returns MORE than the stake (2× or more) | **15.1696 %** |
-| **volatility** (standard deviation of X) | **3.1967** |
-| largest possible win | **144×** the total bet, on 2 of the 172,800,000 combinations; the first at stops [10, 1, 2, 23, 6] |
-
-The hit frequency's denominator is 10,800 because whether a spin wins at all is decided by reels 1–3
-alone (a pay needs a run of 3), and 30 × 60 × 60 = 108,000 = 10 × 10,800.
-
-Each line's RTP by symbol and run (the 50 lines together; the column sums to 93.4269 %):
-
-| symbol (pays) | 3 | 4 | 5 | the symbol's share |
-|---|---|---|---|---|
-| PIC1 (5 / 12 / 50) | 11.3426 % | 3.4028 % | 2.0255 % | 16.7709 % |
-| PIC2 (2 / 5 / 20) | 8.8148 % | 3.3056 % | 2.3333 % | 14.4537 % |
-| PIC3 (2 / 5 / 20) | 5.3519 % | 2.0069 % | 1.4167 % | 8.7755 % |
-| PIC4 (2 / 5 / 20) | 5.6667 % | 2.1250 % | 1.5000 % | 9.2917 % |
-| A (1 / 3 / 7) | 4.2778 % | 2.2458 % | 1.1116 % | 7.6352 % |
-| K (1 / 3 / 7) | 4.2778 % | 2.2458 % | 1.1116 % | 7.6352 % |
-| Q (1 / 3 / 7) | 5.5000 % | 2.8875 % | 1.4292 % | 9.8167 % |
-| 10 (1 / 3 / 7) | 5.3519 % | 2.4083 % | 0.9917 % | 8.7519 % |
-| 9 (1 / 3 / 7) | 6.2963 % | 2.8333 % | 1.1667 % | 10.2963 % |
-
-(For example A × 3 is 7 × 4 × 4 × 33 × 40 = 147,840 combinations for one line: 7 A on reel 1; 2 A + 2
-WILD on reels 2 and 3; 40 − 7 = 33 cells on reel 4 that are neither A nor WILD; any of reel 5's 40. And
-50 × 1 × 147,840 / 172,800,000 = 4.2778 %.)
-
-### The largest possible win, 144×, at stops [10, 1, 2, 23, 6]
-
-```
-row 0   A     10     PIC1   9     PIC2
-row 1   9     PIC3   WILD   A     9
-row 2   PIC1  WILD   9      WILD  WILD
-```
-
-Reel 2 shows none of reel 1's symbols (A, 9, PIC1), so only lines through reel 2's WILD (row 2) can pass
-it: 17 of the 50 lines, of which 12 pay. Lines 7, 11 and 33 (9 × 5, 7 each), 19 and 48 (PIC1 × 5, 50
-each), 9, 39 and 41 (PIC1 × 3, 5 each), 29 (A × 4, 3), 47 (9 × 4, 3), 26 (A × 3, 1) and 37 (9 × 3, 1):
-7 + 7 + 7 + 50 + 50 + 5 + 5 + 5 + 3 + 3 + 1 + 1 = **144**. (`tools/sim/test/crosscheck.test.ts` asserts
-every line of it in the engine and in (A)'s own scorer.)
-
-### Win bands (X = win ÷ total bet)
-
-| win ÷ total bet | exact probability (A) | combinations | share of all winnings (A) |
-|---|---|---|---|
-| no win (0×) | 81.2315 % | 140,368,000 | 0.00 % |
-| above 0× and under 1× | 0.0000 % | 0 | 0.00 % |
-| 1× to under 2× | 3.5989 % | 6,218,960 | 3.85 % |
-| 2× to under 5× | 8.6828 % | 15,003,924 | 26.05 % |
-| 5× to under 10× | 4.2325 % | 7,313,781 | 29.41 % |
-| 10× to under 20× | 1.6733 % | 2,891,462 | 23.00 % |
-| 20× to under 50× | 0.5382 % | 929,995 | 14.75 % |
-| 50× to under 100× | 0.0396 % | 68,416 | 2.56 % |
-| 100× to under 250× | 0.0032 % | 5,462 | 0.38 % |
-| 250× and above | 0.0000 % | 0 | 0.00 % |
-
-No win is ever smaller than the stake: the smallest pay is 1× the total bet.
-
-## (B) Monte Carlo through the real engine
-
-| run | N | seed | time | RTP | SE | 99 % interval | hit frequency (99 % interval) | volatility | check |
-|---|---|---|---|---|---|---|---|---|---|
-| first (Q14) | 1,000,000 | 20261213 | 4.8 s | 93.7212 % | 0.3217 % | 92.8926 %–94.5498 % | 18.7532 % (18.6527 %–18.8537 %) | 3.2170 | **PASS**, −0.91 SE |
-| **final** | **10,000,000** | **20261213** | **49.2 s** (203,231 spins a second) | **93.7421 %** | **0.1014 %** | **93.4809 %–94.0032 %** | **18.7922 %** (18.7604 %–18.8241 %) | **3.2063** | **FAIL, −3.11 SE** |
-
-The first 1,000,000 spins of the final run are the first run (same seed). The largest win seen was 132×
-(first at stops [10, 31, 2, 6, 8]); the largest possible, 144× on 2 combinations in 172,800,000, has
-about an 11 % chance of appearing in 10,000,000 spins, and did not.
-
-Observed bands, final run (10,000,000 spins), against the exact ones above:
-
-| win ÷ total bet | observed (B) | spins in (B) | exact (A) |
-|---|---|---|---|
-| no win (0×) | 81.2078 % | 8,120,776 | 81.2315 % |
-| 1× to under 2× | 3.5951 % | 359,509 | 3.5989 % |
-| 2× to under 5× | 8.6875 % | 868,754 | 8.6828 % |
-| 5× to under 10× | 4.2537 % | 425,372 | 4.2325 % |
-| 10× to under 20× | 1.6690 % | 166,899 | 1.6733 % |
-| 20× to under 50× | 0.5430 % | 54,297 | 0.5382 % |
-| 50× to under 100× | 0.0411 % | 4,107 | 0.0396 % |
-| 100× to under 250× | 0.0029 % | 286 | 0.0032 % |
-
-## The check, and the FAIL
-
-**PASS** (first run, 1,000,000): (A) = 93.4269 % lies inside [92.8926 %, 94.5498 %]; −0.91 standard
-errors.
-
-**FAIL** (final run, 10,000,000, seed 20261213): (A) = 93.4269 % lies OUTSIDE [93.4809 %, 94.0032 %];
-the difference is −3.11 standard errors (the limit is ±2.58). The hit frequency agrees: the exact
-18.7685 % lies inside (B)'s 18.7604 %–18.8241 %. The seed was not chosen after the fact: 20261213 is the
-simulator's default and SR-1's seed.
-
-**A FAIL on a fresh seed means look. What the look found:**
-
-1. **(B-all), the decisive one: the real engine on every stop combination.** `evaluateSpin` scored all
-172,800,000 combinations in 758.0 s (run while other simulations shared the machine). **The engine's
-exact RTP is 100,901 / 108,000 = 93.426852 %, and its histogram equals (A2)'s in every bin.** So the
-engine and the maths agree exactly, on every spin there is, not on average: no rare combination is
-scored differently. The final run's −3.11 is therefore the sampling of seed 20261213's 10,000,000 spins;
-a deviation that large or larger happens about once in 535 runs (two-sided normal tail, 0.19 %). Its
-excess sits mostly in the 5× to 10× band (425,372 spins observed against 423,250 expected, about +3.3
-standard deviations of that count).
-
-2. **Four more seeds, 10,000,000 spins each, run after the FAIL, all PASS:**
-
-| seed | N | RTP | SE | 99 % interval | hit frequency (99 % interval) | check |
-|---|---|---|---|---|---|---|
-| 1 | 10,000,000 | 93.4534 % | 0.1015 % | 93.1920 %–93.7148 % | 18.7784 % (18.7466 %–18.8102 %) | **PASS**, −0.26 SE |
-| 2 | 10,000,000 | 93.4920 % | 0.1010 % | 93.2318 %–93.7523 % | 18.7765 % (18.7447 %–18.8083 %) | **PASS**, −0.64 SE |
-| 3 | 10,000,000 | 93.5022 % | 0.1012 % | 93.2416 %–93.7628 % | 18.7838 % (18.7520 %–18.8156 %) | **PASS**, −0.74 SE |
-| 4 | 10,000,000 | 93.2855 % | 0.1008 % | 93.0259 %–93.5451 % | 18.7552 % (18.7234 %–18.7870 %) | **PASS**, +1.40 SE |
-
-(Seed 1's run took 54.8 s and measured a volatility of 3.2092; for seeds 2–4 only the lines above were
-kept. Seeds 1–4 ran four at a time, in parallel.) All five 10,000,000-spin runs together, 50,000,000
-spins: mean 93.4950 %, SE 0.0453 % (√ of the summed squared SEs, ÷ 5), 99 % interval 93.3785 %–93.6116 %;
-(A) lies inside, −1.51 SE.
-
-3. **Spin by spin:** `tools/sim/test/crosscheck.test.ts` scores 200,000 random spins with both the engine
-and (A)'s own scorer and requires every line of every spin to be equal; it passes.
-
-## The can-fail proof
-
-A check that cannot fail proves nothing. One pay is changed **in an in-memory copy** (`withPay`; the
-file is never touched): **9 × 3 pays 2 instead of 1**, the smallest possible change to the cheapest pay.
-Predicted shift (A1): 50 lines × (2 − 1) × 217,600 / 172,800,000 = **+6.2963 points**; (A') =
-107,701 / 108,000 = **99.723148 %**.
-
-| | seed 20261213 (the final run) | seed 1 |
-|---|---|---|
-| **(A') against (B) on the real maths** | **FAIL**, +58.99 SE (must fail) | **FAIL**, +61.78 SE (must fail) |
-| (B') the engine on the changed copy, same stops | 93.7421 % → 100.0339 %: **+6.2918** (predicted +6.2963) | 93.4534 % → 99.7624 %: **+6.3090** (predicted +6.2963) |
-| (A') against (B') | FAIL, −2.97 SE: the same stops, so the same excursion as the final run | **PASS**, −0.37 SE |
-| the tool's verdict | "NOT shown" (its rule needs the last line to pass) | **"shown"** |
-
-So the check fails when the maths and the engine disagree by one pay step (by 59 and 62 standard errors),
-and the engine on the changed copy moves by the predicted amount on both seeds. On seed 20261213 the last
-line inherits that seed's excursion, as it must: (B') is the same 10,000,000 stops.
-
-**The check's limit:** at 10,000,000 spins the 99 % half-width is about ±0.26 points, so a disagreement
-smaller than about a quarter of a point can pass a single run. (B-all) has no such limit.
-
----
-
-## Reproduce it
-
-From the repository root:
-
-```
-pnpm sim                                                  (1,000,000 spins, seed 20261213)
-pnpm sim --spins 10000000                                 (the final run: FAIL, −3.11 SE)
-pnpm sim --spins 10000000 --change 9:3:2                  (the same, with the can-fail proof)
-pnpm sim --spins 10000000 --seed 1 --change 9:3:2         (seed 1: PASS, and the proof shown)
-pnpm sim --spins 2 --exhaustive                           (B-all: the engine on every combination)
-pnpm sim:test                                             (the simulator's tests)
-```
-
-The same seed gives the same figures to the last digit; the times will differ by machine.
-
----
+- **Exact RTP 100,901 / 108,000 = 93.426852 %** over all 172,800,000 combinations ((A1) = (A2)); hit
+  frequency 2,027 / 10,800 = 18.7685 %; the stake back exactly 3.5989 %; more than the stake (2× or
+  more) 15.1696 %; no win smaller than the stake (the smallest pay was 1×); volatility 3.1967; largest
+  win 144× the total bet on 2 combinations, the first at stops [10, 1, 2, 23, 6].
+- **Why it worked:** every win was at least the whole stake, so the only strong lever was the chance
+  that one line is a run of three: reels 1, 2 and 3 favoured different symbols (A K PIC2 / Q 10 PIC3 / 9
+  PIC4 PIC1), making it 972 in 108,000 (0.9 %). Royals 1 / 3 / 8 gave 94.256944 %; the royals' five of
+  a kind 8 → 7 took it to 93.426852 %.
+- **Exact win bands:** no win 81.2315 %; 1× to under 2× 3.5989 %; 2× to under 5× 8.6828 %; 5× to under
+  10× 4.2325 %; 10× to under 20× 1.6733 %; 20× to under 50× 0.5382 %; 50× to under 100× 0.0396 %;
+  100× to under 250× 0.0032 %.
+- **Monte Carlo through the real engine, seed 20261213, bet 100,000:** 1,000,000 spins in 4.8 s,
+  93.7212 % (SE 0.3217 %, 99 % interval 92.8926 %–94.5498 %), PASS −0.91 SE; **10,000,000 spins in
+  49.2 s, 93.7421 % (SE 0.1014 %, 99 % interval 93.4809 %–94.0032 %), FAIL −3.11 SE**; hit frequency
+  18.7922 % (18.7604 %–18.8241 %); volatility 3.2063.
+- **The FAIL was looked into:** the real engine on all 172,800,000 combinations (`--exhaustive`, 758.0 s)
+  gave exactly 100,901 / 108,000 with a histogram equal to (A2)'s in every bin, so the FAIL was that
+  seed's sampling (about 1 in 535). Four more 10,000,000-spin seeds passed: seed 1 93.4534 % (−0.26 SE),
+  seed 2 93.4920 % (−0.64), seed 3 93.5022 % (−0.74), seed 4 93.2855 % (+1.40); all five together,
+  50,000,000 spins, 93.4950 % (99 % interval 93.3785 %–93.6116 %), −1.51 SE.
+- **Can-fail proof:** 9 × 3 from 1 to 2 in memory, +6.2963 points predicted ((A') 99.723148 %); against
+  the real run it failed by +58.99 SE (seed 20261213) and +61.78 SE (seed 1); the engine on the changed
+  copy moved +6.2918 and +6.3090; on seed 1 (A') against (B') passed, −0.37 SE ("shown").
 
 ## History: SR-1 (2026-12-13), the maths step 83 replaced
 

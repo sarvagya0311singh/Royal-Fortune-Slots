@@ -88,6 +88,11 @@ math-module load and fails the service at startup.
 The `2,500` comes from the real paytable: 50 lines × 50 (`PIC1` five of a kind). Rev 2's
 figure of 250 assumed the flat `count × bet` formula and no longer applies.
 
+**Step 86 (2026-12-15, SR-3):** `PIC1` five of a kind now pays 8, so the figure is 50 lines × 8 =
+**400**, and the maximum bet is under **22,517,998,136,852** (≈ 22.5 trillion). The assertion
+computes it from the files, so no code changed; the 2,500 and 3.6 trillion above were true until
+then.
+
 ---
 
 ### §5.5 · No bankroll in v1 — reversed
@@ -184,6 +189,13 @@ discouraged.
 > **7,250×** across fifty. The figures above are kept as what they were; R6's message now quotes
 > 18× / 145× / 7,250×. The argument is unchanged: a single line paying 145× the whole bet is still
 > reason enough to keep wilds off reel 1.
+>
+> **Step 86 (2026-12-15, SR-3): recomputed once more, for the RETUNED paytable** (every three of a
+> kind 0.1, `PIC1` 3 / 8, `PIC2`–`PIC4` 1.5 / 4, royals 0.5 / 1; ARCHITECTURE §8.5). The three cases:
+> `A[4]=0.5` + 8 × 0.1 = **1.3×**; 8+4+4+4+1+1+1+1+1 → **25×** on one line; 25 × 50 → **1,250×**
+> across fifty. R6's message now quotes 1.3× / 25× / 1,250×. The figures are smaller, and the
+> argument is unchanged: it was never the size of the pay, it is that one line would have nine
+> readings at once.
 
 The two-phase structure the brief recommended — "which combinations matched" separate from
 "which we pay" — is no longer needed and would be a layer with nothing in it.
@@ -203,6 +215,10 @@ stays a JSON edit.
 639.288066 %. The owner had them tuned (QUESTIONS.md Q19 b, Q29 a): `PIC1` 5/12/50, `PIC2`–`PIC4`
 2/5/20, the royals 1/3/7, with new strips, for an exact RTP of 93.426852 % (ARCHITECTURE §8.5).
 The correction to the brief stands: real multipliers on the whole bet, not `1`s.
+
+**Step 86 (2026-12-15, SR-3):** retuned again, the first decimal pays (step 85, §5.4 above): every
+three of a kind 0.1 (the owner's Q38), `PIC1` 3 / 8, `PIC2`–`PIC4` 1.5 / 4, the royals 0.5 / 1, with
+new strips (Q40 a), for an exact RTP of 695,000 / 742,577 = 93.592988 %. Still all 27 entries.
 
 ---
 
@@ -624,6 +640,24 @@ reported it as "autoplay does not work". It was not a regression: the row dates 
 
 ---
 
+### §5.4 · Whole-number multipliers — REVERSED, 2026-12-15, step 85
+
+**Brief (rev 2) §5.4, and `ARCHITECTURE.md` §8.5 until this date:** every multiplier is a whole
+number, so every win is an exact integer and no rounding rule is needed anywhere. This file listed
+it under "Nothing below has changed" (that line is kept, with a pointer here).
+
+**Now:** a multiplier may be a **decimal fraction of the whole total bet** (`0.1` = a tenth), and
+a line win is **rounded to the nearest whole coin** (`ARCHITECTURE.md` §8.5, §9.2). The validator's
+rule C2 checks every pay × every bet level is already a whole coin, so the rounding only removes
+JavaScript's float error and never decides a win. Coins are still whole (§5.1 unchanged).
+
+**Why — the owner's rulings, 2026-12-15 (QUESTIONS.md Q36 b, Q39 b):** "change my rule that the pay
+line win should be a multiplier of the bet. It can be a zero point 0.1, 0.2 of the bet value too",
+and "We have to round it off to the nearest integer value." Whole multipliers made the smallest win
+the whole stake, so low symbols could not pay below the bet (step 84, Q36). `docs/steps/85-*.md`.
+
+---
+
 ### Nothing below has changed
 
 Recorded so it is clear these were checked, not overlooked.
@@ -643,7 +677,8 @@ Recorded so it is clear these were checked, not overlooked.
 - **§4.2–§4.5** — the offset rule, the wrapping window, `reelStops` as the whole spin,
   validating each offset against its own reel's `n`, and the forced-offsets debug flag.
 - **§5.1, §5.4** — whole coins as plain integers, and whole-number multipliers so no
-  rounding rule is needed anywhere. *§5.6 changed; see above.*
+  rounding rule is needed anywhere. *§5.6 changed; see above.* **§5.4 was reversed on
+  2026-12-15 (step 85): see "§5.4 · Whole-number multipliers — REVERSED" above. §5.1 stands.**
 - **§8.3–§8.8** — three files, illegal events ignored rather than thrown, button enabling
   derived from the machine and nothing else, what becomes a state and what never does,
   free spins reusing the same states with only context changing, no XState, and the debug

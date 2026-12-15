@@ -1,13 +1,23 @@
 // tools/sim/test/exact.test.ts — path (A) on toy machines small enough to work out by hand.
 // Every expected number below is derived in the comment beside it, not copied from a run.
+//
+// Step 85: the simulator counts wins in HUNDREDTHS of the total bet (tools/sim/maths.ts). The
+// hand-worked numbers are unchanged and still written in × the total bet; `H` (100n) and `X(k)`
+// (k × 100, a histogram index) only state the unit they are compared in. The line formula's
+// `combinations` is Π n_r, and its `denominator` is Π n_r × 100.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { enumerate, independentScorer, lineFormula } from '../exact.ts';
+import { enumerate, independentScorer, independentScorerInHundredths, lineFormula } from '../exact.ts';
 import type { GameMaths } from '../maths.ts';
 import { withPay } from '../maths.ts';
 import { moments, populationSd } from '../stats.ts';
+
+/** Hundredths in one total bet, for the exact sums. */
+const H = 100n;
+/** The histogram index of a win of k × the total bet. */
+const X = (k: number): number => k * 100;
 
 const toy = (m: Omit<GameMaths, 'source' | 'betLevels' | 'defaultLevel'>): GameMaths => ({
   ...m,
@@ -39,8 +49,9 @@ const TOY1 = toy({
 
 test('toy 1: the line formula gives 104 / 36', () => {
   const f = lineFormula(TOY1);
-  assert.equal(f.denominator, 36n);
-  assert.equal(f.rtpNumerator, 104n);
+  assert.equal(f.combinations, 36n);
+  assert.equal(f.denominator, 36n * H);
+  assert.equal(f.rtpNumerator, 104n * H);
   const terms = Object.fromEntries(f.terms.map((t) => [`${t.symbol}${String(t.run)}`, t.combos]));
   assert.deepEqual(terms, { A3: 8n, B3: 6n });
 });
@@ -48,12 +59,12 @@ test('toy 1: the line formula gives 104 / 36', () => {
 test('toy 1: the enumeration gives the same RTP, and the hand-worked distribution', () => {
   const d = enumerate(TOY1);
   assert.equal(d.denominator, 36n);
-  assert.deepEqual([d.hist[0], d.hist[4], d.hist[10]], [22, 6, 8]);
+  assert.deepEqual([d.hist[X(0)], d.hist[X(4)], d.hist[X(10)]], [22, 6, 8]);
   const m = moments(d.hist);
   assert.equal(m.n, 36n);
-  assert.equal(m.s1, 104n);
+  assert.equal(m.s1, 104n * H);
   assert.equal(m.hits, 14n);
-  assert.equal(m.s2, 896n);
+  assert.equal(m.s2, 896n * H * H);
   assert.ok(Math.abs(populationSd(m) - Math.sqrt(21440 / 1296)) < 1e-12);
 });
 
@@ -88,14 +99,14 @@ const TOY2 = toy({
 
 test('toy 2: the line formula and the enumeration agree, and the hit frequency is the JOINT one', () => {
   const f = lineFormula(TOY2);
-  assert.equal(f.denominator, 8n);
-  assert.equal(f.rtpNumerator, 16n);
+  assert.equal(f.combinations, 8n);
+  assert.equal(f.rtpNumerator, 16n * H);
   const d = enumerate(TOY2);
-  assert.deepEqual([d.hist[0], d.hist[3], d.hist[5]], [4, 2, 2]);
+  assert.deepEqual([d.hist[X(0)], d.hist[X(3)], d.hist[X(5)]], [4, 2, 2]);
   // The largest win, 5, is paid by (0,0,1) and (1,1,0); the enumeration meets (0,0,1) first.
   assert.deepEqual(d.maxStops, [0, 0, 1]);
   const m = moments(d.hist);
-  assert.equal(m.s1, 16n);
+  assert.equal(m.s1, 16n * H);
   assert.equal(m.hits, 4n);
 });
 
@@ -126,11 +137,11 @@ const TOY3 = toy({
 
 test('toy 3: runs of 3, 4 and 5 counted as worked by hand', () => {
   const f = lineFormula(TOY3);
-  assert.equal(f.denominator, 162n);
-  assert.equal(f.rtpNumerator, 304n);
+  assert.equal(f.combinations, 162n);
+  assert.equal(f.rtpNumerator, 304n * H);
   const combos = Object.fromEntries(f.terms.map((t) => [`${t.symbol}${String(t.run)}`, t.combos]));
   assert.deepEqual(combos, { A3: 12n, A4: 8n, A5: 16n, B3: 12n, B4: 8n, B5: 16n });
-  assert.equal(moments(enumerate(TOY3).hist).s1, 304n);
+  assert.equal(moments(enumerate(TOY3).hist).s1, 304n * H);
 });
 
 test('a 5-reel, 3-row, 4-line toy: the fast enumeration equals scoring every spin the plain way', () => {
@@ -152,8 +163,8 @@ test('a 5-reel, 3-row, 4-line toy: the fast enumeration equals scoring every spi
     paytable: { A: { '3': 2, '4': 5, '5': 9 }, B: { '3': 1, '4': 4, '5': 8 }, C: { '3': 3, '4': 6, '5': 20 } },
     wild: 'W',
   });
-  const score = independentScorer(m);
-  const plain = new Float64Array(m.paylines.length * 20 + 1);
+  const score = independentScorerInHundredths(m);
+  const plain = new Float64Array(m.paylines.length * X(20) + 1);
   const n = m.strips.map((s) => s.length);
   for (let a = 0; a < n[0]; a++)
     for (let b = 0; b < n[1]; b++)
@@ -161,7 +172,8 @@ test('a 5-reel, 3-row, 4-line toy: the fast enumeration equals scoring every spi
         for (let d = 0; d < n[3]; d++) for (let e = 0; e < n[4]; e++) plain[score([a, b, c, d, e]).total]++;
   assert.deepEqual(Array.from(enumerate(m).hist), Array.from(plain));
   const f = lineFormula(m);
-  assert.equal(moments(plain).s1 * f.denominator, f.rtpNumerator * moments(plain).n);
+  // (A2)'s RTP is s1 / (n × 100); (A1)'s is rtpNumerator / denominator. Equal as fractions:
+  assert.equal(moments(plain).s1 * f.denominator, f.rtpNumerator * moments(plain).n * H);
 });
 
 test('a wild on reel 1 is refused, as the engine refuses it', () => {
@@ -175,5 +187,5 @@ test('withPay changes an in-memory copy only, and the RTP moves by exactly the p
   assert.equal(TOY1.paytable.B['3'], 4);
   assert.equal(changed.paytable.B['3'], 5);
   // B × 3 is 6 of the 36 spins, so +1 on it adds 6 / 36: 104 → 110.
-  assert.equal(lineFormula(changed).rtpNumerator, 110n);
+  assert.equal(lineFormula(changed).rtpNumerator, 110n * H);
 });

@@ -3,6 +3,8 @@
 //
 // Today: reads games/<game>/math/*.json for Synth Run, and makes in-memory copies with one pay
 // changed (`withPay`), which is how the report proves its check can fail without touching a file.
+// Since step 85 it also owns the simulator's UNIT, hundredths of the total bet (`HUNDREDTHS`,
+// `payInHundredths`), because that is where a pay is read: decimal pays (Q39 b) enter here.
 // Later: Viking Raid's math folder through the same function (VR-2).
 //
 // IT READS FILES; IT DOES NOT IMPORT THEM. eslint.config.js denies any import that reaches into
@@ -16,8 +18,51 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** `paytable[symbol][count]`: the full line win as a multiple of the TOTAL bet (§8.5). */
+/**
+ * `paytable[symbol][count]`: the full line win as a multiplier of the TOTAL bet (§8.5), written as
+ * it reads. Since step 85 (the owner's Q36 b, Q39 b) it may be a DECIMAL: 0.1 is a tenth of the
+ * total bet. Until then every pay was a whole number.
+ */
 export type PaytableData = Readonly<Record<string, Readonly<Record<string, number>>>>;
+
+/**
+ * THE SIMULATOR'S UNIT (step 85): every win is counted in HUNDREDTHS of the total bet, so a pay of
+ * 0.1× is 10, 2.3× is 230 and 50× is 5,000. Hundredths are the finest unit the owner's 0.1× and
+ * 0.2× need (Q39 b), and they keep every count, sum and fraction a whole number (exact in BigInt),
+ * as whole multiples did before. Everything PRINTED is converted back to × the total bet.
+ */
+export const HUNDREDTHS = 100;
+
+/**
+ * One pay as whole hundredths of the total bet: `Math.round(pay × 100)`, which removes the float
+ * error of a decimal (2.3 × 100 = 229.99999999999997 in JavaScript, so 230). REFUSES, naming the
+ * pay, anything that is not a hundredth exactly (0.125×, 0.001×): the simulator would have to round
+ * it, and a rounded pay is not the pay in the file. Also refuses a negative or non-finite pay.
+ * `what` names the pay in the message, for example "PIC1 × 5".
+ */
+export function payInHundredths(pay: number, what: string): number {
+  if (typeof pay !== 'number' || !Number.isFinite(pay) || pay < 0) {
+    throw new Error(`sim: pay ${what} = ${String(pay)} is not a pay (a number, zero or more).`);
+  }
+  const h = Math.round(pay * HUNDREDTHS);
+  if (!Number.isSafeInteger(h) || Math.abs(pay * HUNDREDTHS - h) > 1e-9) {
+    throw new Error(
+      `sim: pay ${what} = ${String(pay)} is finer than a hundredth of the total bet (0.01×).\n` +
+        '  The simulator counts every win in whole hundredths of the total bet (step 85, Q39 b);\n' +
+        '  it refuses a pay it would have to round rather than measure a different game.',
+    );
+  }
+  return h;
+}
+
+/** The largest single pay in `paytable`, in hundredths of the total bet (sizes a histogram). */
+export function maxPayInHundredths(paytable: PaytableData): number {
+  let max = 0;
+  for (const [symbol, row] of Object.entries(paytable)) {
+    for (const [count, pay] of Object.entries(row)) max = Math.max(max, payInHundredths(pay, `${symbol} × ${count}`));
+  }
+  return max;
+}
 
 /** Everything the simulator needs about one game's maths. Every field is plain data. */
 export interface GameMaths {
@@ -99,6 +144,8 @@ export function withPay(maths: GameMaths, symbol: string, count: number, value: 
   if (row === undefined || row[String(count)] === undefined) {
     throw new Error(`sim: the paytable has no entry ${symbol} × ${String(count)} to change.`);
   }
+  // Step 85: the new value may be a decimal (0.1); refused here, at once, if finer than 0.01×.
+  payInHundredths(value, `${symbol} × ${String(count)}`);
   const paytable: Record<string, Record<string, number>> = {};
   for (const [s, r] of Object.entries(maths.paytable)) paytable[s] = { ...r };
   paytable[symbol][String(count)] = value;

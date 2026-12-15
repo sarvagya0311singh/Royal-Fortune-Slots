@@ -29,6 +29,10 @@ Read `CLAUDE.md` first, every session. It outranks this file.
   **The owner did, once:** SR-2 (step 83, 2026-12-14, QUESTIONS.md Q19 b, Q29 a) tuned it to
   100,901 / 108,000 = 93.426852 %. P6 applies again from then: the tuned maths is frozen by the new
   golden hashes.
+  **And again, once more:** SR-3 (step 86, 2026-12-15; QUESTIONS.md Q38, Q40 a, and the owner's
+  "Both here, as 85 then 86" in step 85's session): every three of a kind pays 0.1× the total bet,
+  the reels and the four and five pays change, the RTP stays 93 %–94 % (Q29). The golden hashes
+  move on purpose in that step, and P6 applies again after it.
 - **Viking Raid (VR-2, gate 2):** design its strips, pays, scatter frequency and the free-game
   awards (8 in the base game, 5 during free games: the owner's numbers) inside the owner's RTP
   target, **93 %–94 %** (P5). There is **no ceiling on free games, ever** (the owner's Q5): you
@@ -71,8 +75,11 @@ your ticket needs, not whole files, unless a check needs more.
   propose a change to the validator instead.
 - **`WILD` never appears in reel 1's strip** (Synth Run, and every game whose evaluator reads lines
   the same way; a test enforces it).
-- Line wins pay a whole-number multiple of the **whole** total bet (§8.5, §9.2). §9.3's ceiling
-  assertion must hold for one spin.
+- Line wins pay a multiple of the **whole** total bet (§8.5, §9.2). **Since step 85 (2026-12-15,
+  the owner's Q36 b and Q39 b) a multiple may be a DECIMAL** (`0.1` = a tenth of the total bet) and
+  the engine rounds a line win to the nearest whole coin; the validator's C2 requires every pay ×
+  every bet level to be a whole coin before rounding. (Until step 85: a whole-number multiple.)
+  §9.3's ceiling assertion must hold for one spin.
 - **Every simulation runs LOCALLY, in-process. Never against production, never against the AWS
   Lambda** (the owner, QUESTIONS.md Q14, 2026-12-13: "No RTP simulation run on the PRODUCTION i
   can lose aws request for the RTP simulation"). The first reported run is 1,000,000 spins; the

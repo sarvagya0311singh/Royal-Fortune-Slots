@@ -161,13 +161,16 @@ export class SeededRng implements Rng {
    * **REJECTION SAMPLING, not `% maxExclusive`.** The naive modulo is biased
    * whenever `maxExclusive` does not divide 2³²: the low `2³² mod n` outputs map
    * to one more value each than the rest. For a 30-symbol strip the bias is
-   * about one part in 143 million (for Synth Run's 60- and 40-symbol strips
-   * since step 83, about one part in 72 million and 107 million) and nobody
-   * would ever see it — which is precisely why it would never be found and never
-   * be fixed. The loop below discards outputs at or above the largest multiple
-   * of `n` that fits, so every value is equally likely, exactly. It runs more
-   * than once with probability under 1 in 10⁸ for a strip of 30, 40 or 60
-   * symbols (2³² mod n is 16 for each: 16 in 2³²).
+   * about one part in 143 million (for step 83's 60- and 40-symbol strips, about
+   * one part in 72 million and 107 million; for Synth Run's 17-, 19- and
+   * 11-symbol strips since step 86, about one part in 253 million, 226 million
+   * and 390 million: 2³² = 252,645,135 × 17 + 1 = 226,050,910 × 19 + 6 =
+   * 390,451,572 × 11 + 4) and nobody would ever see it — which is precisely why
+   * it would never be found and never be fixed. The loop below discards outputs
+   * at or above the largest multiple of `n` that fits, so every value is equally
+   * likely, exactly. It runs more than once with probability under 1 in 10⁸ for
+   * every one of these lengths: 2³² mod n is 16 for 30, 40 and 60, and 1, 6 and
+   * 4 for 17, 19 and 11 (so at most 16 in 2³²).
    *
    * A biased reel is the one defect in a slot machine that is both invisible in
    * play and fatal in audit.

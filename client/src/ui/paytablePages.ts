@@ -11,8 +11,12 @@
 // 2026-12-03). §12.3 keeps the presentation of a ROUND away from the maths; this
 // is not that. It reads `paytable`, `paylines`, `reelset`, `symbols` and `wilds`,
 // which the server already sends in the slot's config, and SCORES NOTHING: the
-// only arithmetic is R2's `paytable[symbol][count] × totalBet`, an integer product
-// of two server numbers, shown and never used for a balance or a win.
+// only arithmetic is R2's `paytable[symbol][count] × totalBet`, a product of two
+// server numbers, shown and never used for a balance or a win. STEP 85: the
+// multiplier may be a decimal (0.1 = a tenth of the bet, the owner's Q36 b), so
+// the product is rounded to the nearest coin exactly as the engine rounds a win
+// (Q39 b); without it 2.3 × 100,000 = 229,999.99999999997 and `formatCoins`
+// throws. The validator's C2 keeps the rounding from ever changing a value.
 //
 // PLATFORM, NOT GAME: no game is named here. A symbol pays when it has a paytable
 // row; a wild is whatever the server lists in `wilds`.
@@ -123,7 +127,8 @@ export function payPages(src: PaytableSource): string[][] {
 export function payColumns(src: PaytableSource, page: readonly string[], totalBet: number): PayColumn[] {
   return page.map((symbol) => {
     const row = src.paytable[symbol] ?? {};
-    return { symbol, rows: countsOf(row).map((count) => ({ count, coins: formatCoins((row[String(count)] ?? 0) * totalBet) })) };
+    // Math.round: the engine's rule for a win (step 85, Q39 b), so the screen shows what a line pays.
+    return { symbol, rows: countsOf(row).map((count) => ({ count, coins: formatCoins(Math.round((row[String(count)] ?? 0) * totalBet)) })) };
   });
 }
 

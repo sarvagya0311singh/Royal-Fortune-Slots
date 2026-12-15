@@ -52,7 +52,7 @@ export type { LineWinEvent };
  */
 export type SymbolId = string;
 
-/** One reel's strip. Synth Run's are 30, 60, 60, 40 and 40 long since step 83 (30 each before) — see `window`. */
+/** One reel's strip. Synth Run's are 17, 19, 19, 11 and 11 long since step 86 (30, 60, 60, 40, 40 at step 83; 30 each before) — see `window`. */
 export type Strip = readonly SymbolId[];
 
 /**
@@ -72,6 +72,8 @@ export type Payline = readonly number[];
  * `paytable[symbol][count]` → the FULL line win as a multiplier of the total
  * bet (§8.5). The count key is a STRING because that is how it survives JSON,
  * and `games/synth-run/math/paytable.json` is the file this shape describes.
+ * STEP 85 (the owner's Q36 b, Q39 b): the multiplier may be a DECIMAL, 0.1
+ * meaning a tenth of the total bet; until step 85 it was always a whole number.
  */
 export type Paytable = Readonly<Record<SymbolId, Readonly<Record<string, number>>>>;
 
@@ -89,7 +91,7 @@ export type Paytable = Readonly<Record<SymbolId, Readonly<Record<string, number>
  *
  * **`% n` where `n` is THIS strip's own length, never a shared constant.**
  * §8.1 is explicit that the five strips need not share a length (step 83 made
- * Synth Run's 30, 60, 60, 40 and 40) — "that is where volatility gets tuned, one reel at a time" — and
+ * Synth Run's 17, 19, 19, 11 and 11 since step 86) — "that is where volatility gets tuned, one reel at a time" — and
  * §8.2 adds that "an offset is only meaningful next to its own reel: validate
  * each against that reel's own `n`, never a shared constant". A module-level
  * `STRIP_LENGTH` here would be the exact bug those two sentences exist to
@@ -234,7 +236,7 @@ export interface SpinOutcome {
  * ```
  * S   = grid[reel 0][payline[0]]        ← never WILD, because reel 1 has none
  * run = leading count of cells matching (S or WILD), from reel 1 rightwards
- * pay = run >= 3 ? paytable[S][run] × totalBet : 0
+ * pay = run >= 3 ? round(paytable[S][run] × totalBet) : 0
  * ```
  *
  * **A run that does not begin on reel 1 pays nothing.** There is no scan for
@@ -249,10 +251,22 @@ export interface SpinOutcome {
  * reel 1 there is only ever one reading and nothing to filter. That is why a
  * wild on reel 1 throws below instead of scoring something.
  *
- * **Every multiplier is a whole number, so every win is an exact integer** and
- * no rounding rule exists anywhere in this game (§8.5, design brief §5.4).
- * Nothing in this function rounds, floors or truncates, and nothing may be
- * added that does.
+ * **Every win is a whole number of coins, rounded to the NEAREST coin** (§8.5
+ * as amended at step 85, the owner's Q39 b: "We have to round it off to the
+ * nearest integer value"). A multiplier may now be a decimal (0.1 = a tenth of
+ * the total bet), and JavaScript cannot multiply every decimal exactly: 2.3 ×
+ * 100,000 is 229,999.99999999997 (measured). The intended win is 230,000, so
+ * the product is rounded, never floored or truncated, which would pay 229,999.
+ * The rounding is ONLY there to remove that float error: the math folder
+ * validator's rule C2 checks that every pay × every bet level on the ladder is
+ * already a whole coin, so on real data the rounding never changes a win.
+ * Whole multipliers (every pay until step 85) multiply exactly, so `Math.round`
+ * returns the very same number for them: the golden spin hash proves it.
+ *
+ * UNTIL STEP 85 this said: "Every multiplier is a whole number, so every win is
+ * an exact integer and no rounding rule exists anywhere in this game (§8.5,
+ * design brief §5.4). Nothing in this function rounds, floors or truncates, and
+ * nothing may be added that does." The owner reversed it (Q36 b, Q39 b).
  */
 export function evaluateSpin(input: SpinInput): SpinOutcome {
   const { strips, stops, rows, paylines, paytable, totalBet, wild } = input;
@@ -270,8 +284,8 @@ export function evaluateSpin(input: SpinInput): SpinOutcome {
       `math-engine: a total bet of ${String(totalBet)} is not a stake.\n` +
         '  Money is whole coins as plain JavaScript integers, exact only below\n' +
         `  Number.MAX_SAFE_INTEGER (${String(Number.MAX_SAFE_INTEGER)}) — §9.1. A\n` +
-        '  fractional bet would force a rounding rule into the evaluator, the wallet and\n' +
-        '  the display at once, and §8.5 exists so that none is ever needed.',
+        '  fractional bet would put fractions of a coin into the wallet and the display;\n' +
+        '  only a WIN is ever rounded (step 85, Q39 b), never a stake.',
     );
   }
 
@@ -360,7 +374,9 @@ export function evaluateSpin(input: SpinInput): SpinOutcome {
       );
     }
 
-    const win = mult * totalBet;
+    // STEP 85: rounded to the nearest whole coin (Q39 b). See the comment above
+    // this function: it only removes float error, and changes no whole-number pay.
+    const win = Math.round(mult * totalBet);
     const cells: (readonly [number, number])[] = [];
     for (let reel = 0; reel < count; reel++) cells.push([reel, payline[reel]] as const);
 

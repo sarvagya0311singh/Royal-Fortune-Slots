@@ -9,12 +9,17 @@
 //   mathDir    default games/synth-run/math
 //   --spins    default 1,000,000 (the owner's first run, Q14); 10,000,000 for the final run
 //   --seed     default 20261213; decimal or 0x hex
-//   --change   the CAN-FAIL PROOF: one pay changed in an IN-MEMORY copy (never the file). Prints
+//   --change   the CAN-FAIL PROOF: one pay changed in an IN-MEMORY copy (never the file). VALUE may
+//              be a decimal multiplier of the total bet since step 85 (9:3:0.1), at most two
+//              decimals (a hundredth of the total bet; finer is refused). Prints
 //              (A) on the changed copy against (B) on the real maths, which must FAIL, and (B) re-run
 //              on the changed copy with the same seed, which must agree with the changed (A).
 //   --exhaustive  also scores EVERY stop combination with the real engine and compares its
 //              histogram with (A2)'s, bin for bin (SR-2, step 83: what settles a seed that FAILS).
 //              Minutes, not seconds: 172,800,000 engine calls for SR-2's strips.
+//
+// Every figure is computed in whole HUNDREDTHS of the total bet (step 85, tools/sim/maths.ts) and
+// printed in × the total bet, as before: 144×, 0.1×, an RTP in %.
 //
 // Local and in-process only (the owner, Q14): nothing here opens a socket.
 
@@ -23,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 
 import { enumerate, lineFormula } from './exact.ts';
 import type { Distribution, LineFormula } from './exact.ts';
-import { loadGameMaths, withPay } from './maths.ts';
+import { loadGameMaths, payInHundredths, withPay } from './maths.ts';
 import type { GameMaths } from './maths.ts';
 import { engineEveryCombination, runMonteCarlo } from './montecarlo.ts';
 import type { MonteCarloRun } from './montecarlo.ts';
@@ -34,11 +39,14 @@ import {
   commas,
   fractionText,
   hitEstimate,
+  meanFraction,
   moments,
   pct,
   populationSd,
   ratio,
   rtpEstimate,
+  stakeCounts,
+  timesText,
   Z99,
 } from './stats.ts';
 
@@ -75,8 +83,9 @@ function parseArgs(argv: readonly string[]): Args {
     else if (a === '--bet-level') args.betLevel = Number(value());
     else if (a === '--exhaustive') args.exhaustive = true;
     else if (a === '--change') {
-      const m = /^([^:]+):(\d+):(\d+)$/.exec(value());
-      if (m === null) throw new Error('sim: --change is SYMBOL:COUNT:VALUE, for example 9:3:3.');
+      // Step 85: VALUE may be a decimal (0.1); withPay refuses one finer than 0.01×.
+      const m = /^([^:]+):(\d+):(\d+(?:\.\d+)?)$/.exec(value());
+      if (m === null) throw new Error('sim: --change is SYMBOL:COUNT:VALUE, for example 9:3:3 or 9:3:0.1.');
       args.change = { symbol: m[1], count: Number(m[2]), value: Number(m[3]) };
     } else if (a.startsWith('--')) throw new Error(`sim: unknown option ${a}.`);
     else args.mathDir = resolve(a);
@@ -94,15 +103,15 @@ function printExact(maths: GameMaths, label: string): { rtp: number; formula: Li
   const rtp = ratio(f.rtpNumerator, f.denominator);
   out(`## ${label} the line formula`);
   out();
-  out(`- stop combinations: ${commas(f.denominator)} (${maths.strips.map((s) => s.length).join(' × ')})`);
-  out(`- one line's total pay over all combinations: ${commas(f.perLine)} × the total bet`);
-  out(`- RTP = ${String(f.lines)} lines × ${commas(f.perLine)} / ${commas(f.denominator)} = ${fractionText(f.rtpNumerator, f.denominator)} = **${pct(rtp, 6)}**`);
+  out(`- stop combinations: ${commas(f.combinations)} (${maths.strips.map((s) => s.length).join(' × ')})`);
+  out(`- one line's total pay over all combinations: ${timesText(f.perLine)} × the total bet`);
+  out(`- RTP = ${String(f.lines)} lines × ${timesText(f.perLine)} / ${commas(f.combinations)} = ${fractionText(f.rtpNumerator, f.denominator)} = **${pct(rtp, 6)}**`);
   out();
   out('| symbol | run | pay (× total bet) | combinations for one line | share of RTP |');
   out('|---|---|---|---|---|');
   for (const t of f.terms) {
-    const share = ratio(BigInt(f.lines) * BigInt(t.pay) * t.combos, f.denominator);
-    out(`| ${t.symbol} | ${String(t.run)} | ${String(t.pay)} | ${commas(t.combos)} | ${pct(share, 4)} |`);
+    const share = ratio(BigInt(f.lines) * BigInt(t.payHundredths) * t.combos, f.denominator);
+    out(`| ${t.symbol} | ${String(t.run)} | ${timesText(t.payHundredths)} | ${commas(t.combos)} | ${pct(share, 4)} |`);
   }
   out();
   return { rtp, formula: f };
@@ -114,18 +123,19 @@ function printEnumeration(maths: GameMaths, formula: LineFormula): Distribution 
   out('## (A2) full enumeration of every stop combination');
   out();
   out(`- combinations scored: ${commas(m.n)} in ${seconds(d.ms)}`);
-  out(`- RTP = ${fractionText(m.s1, m.n)} = **${pct(ratio(m.s1, m.n), 6)}**`);
-  const same = m.s1 * formula.denominator === formula.rtpNumerator * m.n;
+  const mean = meanFraction(m);
+  out(`- RTP = ${fractionText(mean.num, mean.den)} = **${pct(ratio(mean.num, mean.den), 6)}**`);
+  // Both fractions exact: (A2) s1 / (n × 100) against (A1) rtpNumerator / denominator.
+  const same = mean.num * formula.denominator === formula.rtpNumerator * mean.den;
   out(`- (A1) and (A2) equal EXACTLY (as fractions): **${same ? 'yes' : 'NO'}**`);
   if (!same) throw new Error('sim: the line formula and the enumeration disagree; one of them is wrong.');
   out(`- hit frequency (any win > 0) = ${fractionText(m.hits, m.n)} = **${pct(ratio(m.hits, m.n), 4)}** (one spin in ${(Number(m.n) / Number(m.hits)).toFixed(3)})`);
   out(`- volatility (standard deviation of win ÷ total bet, exact) = **${populationSd(m).toFixed(4)}**`);
-  out(`- largest possible win = ${commas(m.max)}× the total bet, in ${commas(BigInt(d.hist[m.max]))} of the ${commas(m.n)} combinations; the first, in enumeration order, at stops [${d.maxStops.join(', ')}]`);
-  // Wins are whole multiples of the total bet, so "more than the stake" is X ≥ 2 and X = 1 is the
-  // stake back exactly. Counts are exact below 2^53.
-  const backOnly = d.hist[1] ?? 0;
-  const profit = d.hist.reduce((s, c, x) => (x >= 2 ? s + c : s), 0);
-  out(`- the stake back exactly (1×) ${pct(backOnly / Number(m.n), 4)} · MORE than the stake (2× or more) ${pct(profit / Number(m.n), 4)} of spins`);
+  out(`- largest possible win = ${timesText(m.max)}× the total bet, in ${commas(BigInt(d.hist[m.max]))} of the ${commas(m.n)} combinations; the first, in enumeration order, at stops [${d.maxStops.join(', ')}]`);
+  // Step 85: "more than the stake" is a win over 1× the total bet (X > 1), no longer X ≥ 2, which
+  // was the same thing only while every win was a whole multiple. Counts are exact below 2^53.
+  const stake = stakeCounts(d.hist);
+  out(`- the stake back exactly (1×) ${pct(stake.back / Number(m.n), 4)} · MORE than the stake (over 1×) ${pct(stake.more / Number(m.n), 4)} of spins`);
   out();
   printBands(d.hist, m.n, 'exact probability');
   return d;
@@ -140,13 +150,14 @@ function printExhaustive(maths: GameMaths, exact: Distribution): boolean {
   out('## (B-all) the REAL engine on EVERY stop combination');
   out();
   out(`- combinations scored by \`evaluateSpin\`: ${commas(m.n)} in ${seconds(e.ms)}`);
-  out(`- the engine's exact RTP = ${fractionText(m.s1, m.n)} = **${pct(ratio(m.s1, m.n), 6)}**`);
+  const mean = meanFraction(m);
+  out(`- the engine's exact RTP = ${fractionText(mean.num, mean.den)} = **${pct(ratio(mean.num, mean.den), 6)}**`);
   const length = Math.max(e.hist.length, exact.hist.length);
   const differ: string[] = [];
   for (let x = 0; x < length; x++) {
     const a = exact.hist[x] ?? 0;
     const b = e.hist[x] ?? 0;
-    if (a !== b) differ.push(`${String(x)}×: (A2) ${commas(a)}, engine ${commas(b)}`);
+    if (a !== b) differ.push(`${timesText(x)}×: (A2) ${commas(a)}, engine ${commas(b)}`);
   }
   const same = differ.length === 0;
   out(`- the engine's histogram equals (A2)'s in every bin: **${same ? 'yes' : 'NO'}**${same ? '' : ` (first differences: ${differ.slice(0, 5).join('; ')})`}`);
@@ -181,7 +192,7 @@ function printMonteCarlo(maths: GameMaths, args: Args, label: string): MonteCarl
   out(`- RTP = **${pct(r.mean, 4)}** · standard error ${pct(r.se, 4)} · 99 % interval [${pct(r.lo, 4)}, ${pct(r.hi, 4)}] (mean ± ${Z99.toFixed(4)} × SE)`);
   out(`- hit frequency = **${pct(h.mean, 4)}** · 99 % interval [${pct(h.lo, 4)}, ${pct(h.hi, 4)}]`);
   out(`- volatility (sample standard deviation of win ÷ total bet) = **${r.sd.toFixed(4)}**`);
-  out(`- largest win seen = ${commas(m.max)}× the total bet, first at stops [${run.maxStops.join(', ')}]`);
+  out(`- largest win seen = ${timesText(m.max)}× the total bet, first at stops [${run.maxStops.join(', ')}]`);
   out();
   printBands(run.hist, m.n, 'observed frequency');
   return run;
@@ -220,13 +231,14 @@ function main(): void {
   if (args.change !== undefined) {
     const { symbol, count, value } = args.change;
     const changed = withPay(maths, symbol, count, value);
-    const old = maths.paytable[symbol][String(count)];
-    out(`# The can-fail proof: ${symbol} × ${String(count)} pays ${String(value)} instead of ${String(old)}, IN MEMORY only`);
-    out();
     const term = a.formula.terms.find((t) => t.symbol === symbol && t.run === count);
     if (term === undefined) throw new Error(`sim: no term ${symbol} × ${String(count)} in the line formula.`);
-    const predicted = ratio(BigInt(a.formula.lines) * BigInt(value - old) * term.combos, a.formula.denominator);
-    out(`- predicted shift = ${String(a.formula.lines)} lines × (${String(value)} − ${String(old)}) × ${commas(term.combos)} / ${commas(a.formula.denominator)} = **${predicted >= 0 ? '+' : ''}${pct(predicted, 4)}**`);
+    // In hundredths, so a decimal change (0.1) stays whole-number arithmetic (step 85).
+    const newH = payInHundredths(value, `${symbol} × ${String(count)}`);
+    out(`# The can-fail proof: ${symbol} × ${String(count)} pays ${timesText(newH)} instead of ${timesText(term.payHundredths)}, IN MEMORY only`);
+    out();
+    const predicted = ratio(BigInt(a.formula.lines) * BigInt(newH - term.payHundredths) * term.combos, a.formula.denominator);
+    out(`- predicted shift = ${String(a.formula.lines)} lines × (${timesText(newH)} − ${timesText(term.payHundredths)}) × ${commas(term.combos)} / ${commas(a.formula.combinations)} = **${predicted >= 0 ? '+' : ''}${pct(predicted, 4)}**`);
     out();
     const a2 = printExact(changed, "(A') the CHANGED copy:");
     out(`- (A') − (A) = ${pct(a2.rtp - a.rtp, 4)} (predicted ${pct(predicted, 4)})`);

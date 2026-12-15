@@ -16,7 +16,11 @@
 // ===========================================================================
 //
 //   i | betLevel | totalBet | seed | s0,s1,s2,s3,s4 | totalWin | events…
-//   event = type:line:symbol:count:mult:r.c;r.c;r.c:win
+//   event = type:line:symbol:count:mult×100:r.c;r.c;r.c:win
+//
+//   (`mult×100`: the multiplier in whole HUNDREDTHS of the total bet, since
+//   step 86 — a 0.1 pay is hashed as `10`, a 4 as `400`. See the last
+//   paragraph below for why.)
 //
 //   i          the spin's index. Without it, two spins swapping places would
 //              hash the same multiset in a different order — and the order
@@ -33,8 +37,9 @@
 //   lineWin    every field §12.2 sends, because the client renders every one:
 //              `line` (which payline — 1-based, the human number), `symbol`
 //              (what the run is OF), `count` (how far it ran — the wild
-//              substitution), `mult` (the paytable cell), `cells` (what the
-//              overlay frames), `win` (`mult × totalBet`). A change to any one
+//              substitution), `mult` (the paytable cell, in hundredths),
+//              `cells` (what the overlay frames), `win` (`mult × totalBet`,
+//              rounded to the nearest coin since step 85). A change to any one
 //              of them is a change the player can see.
 //
 // NOT in: `schemaVersion` and `gameId` (constant for the run — they cannot
@@ -59,6 +64,22 @@
 // makes that a check rather than a sentence — the day a float reaches a
 // payout, the golden stops running instead of hashing a platform-dependent
 // rendering of it.
+//
+// THE ONE EXCEPTION, `mult` (step 86, SR-3, 2026-12-15). Since step 85 a pay
+// may be a DECIMAL multiple of the total bet (the owner's Q36 b, Q39 b), and
+// since step 86 every three of a kind pays 0.1. A `mult` is a multiplier, not
+// money: the money is `win`, which the engine rounds to a whole coin and which
+// still goes through `int()`. So `mult` goes through `hundredths()` instead:
+// × 100, and it must then be a whole number (within 1e-9 of one, to absorb
+// the float error of the × 100 itself: 0.1 × 100 is 10.000000000000002), or
+// the golden throws. What is hashed is that whole number's decimal text, so
+// the header's rule still holds — no float text is ever hashed. Hundredths are
+// the simulator's own unit (tools/sim/maths.ts `payInHundredths`, step 85),
+// and like the simulator this refuses a pay finer than 0.01×. Until step 86
+// `mult` went through `int()`, which refuses 0.1 ("not a safe integer"); every
+// pay was whole then. Writing `mult` × 100 is a FORMAT change on its own (it
+// would move the spin hash even on unchanged maths); it was made in step 86,
+// in the same re-recording as the new maths, so the hash moved once.
 
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -97,6 +118,23 @@ function int(value: unknown, what: string): string {
   return String(value);
 }
 
+/**
+ * A multiplier as whole HUNDREDTHS of the total bet, as decimal text — or a
+ * throw. Step 86: pays are decimals (Q39 b). See the header's last paragraph.
+ */
+function hundredths(value: unknown, what: string): string {
+  const h = typeof value === 'number' ? Math.round(value * 100) : Number.NaN;
+  if (typeof value !== 'number' || !Number.isSafeInteger(h) || Math.abs(value * 100 - h) > 1e-9) {
+    throw new Error(
+      `golden: ${what} is ${JSON.stringify(value)}, which is not a whole number of hundredths.\n` +
+        '  A multiplier is hashed as whole hundredths of the total bet (step 86), so that no\n' +
+        "  float text reaches the hash; a pay finer than 0.01× has no such form, and the\n" +
+        '  simulator refuses it too.',
+    );
+  }
+  return String(h);
+}
+
 /** One spin's line. Field order is the header's, and only the header's. */
 export function lineFor(i: number, outcome: SlotSpinOutcome): string {
   const events = outcome.events.map((e, k) => {
@@ -109,7 +147,7 @@ export function lineFor(i: number, outcome: SlotSpinOutcome): string {
       int(e.line, `${at} line`),
       e.symbol,
       int(e.count, `${at} count`),
-      int(e.mult, `${at} mult`),
+      hundredths(e.mult, `${at} mult`),
       cells,
       int(e.win, `${at} win`),
     ].join(':');

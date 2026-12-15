@@ -248,20 +248,21 @@ export interface GamesListResponse {
 // step that first PRODUCES one.
 //
 // ```ts
-// { type: "lineWin", line: 8, symbol: "PIC1", count: 3, mult: 5,
-//   cells: [[0,0],[1,0],[2,1]],          // [reel, row]
-//   win: 500000 }                         // 5 × 100,000 (step 83's spin; see below)
+// { type: "lineWin", line: 11, symbol: "Q", count: 4, mult: 0.5,
+//   cells: [[0,1],[1,2],[2,1],[3,0]],    // [reel, row]
+//   win: 50000 }                          // 0.5 × 100,000 (step 86's spin; see below)
 // ```
 //
 // **The example was replaced by the maintenance pass after step 14.** It used to
 // copy ARCHITECTURE §12.2's, which read `line: 7` with `cells: [[0,1],[1,1],
 // [2,1]]` — three MIDDLE-row cells, which is the shape of line 1, not line 7,
 // under any reading. §12.2 has been corrected and this copy with it. The event
-// above is real: it is line 8 (`[0,0,1,2,2]`) of the spin at stops
-// `[12,21,2,10,4]`, bet 100,000, reading `PIC1 PIC1 WILD PIC2 PIC2` — a run of
-// three with a wild substituting. (Step 83 tuned the strips and pays; until then
-// this was line 13 of the spin at `[25,23,26,19,18]`, `PIC3 WILD WILD A PIC3`,
-// also 5 × the bet.) It is asserted in
+// above is real: it is line 11 (`[1,2,1,0,1]`) of the spin at stops
+// `[8,2,13,0,9]`, bet 100,000, reading `Q WILD WILD WILD K` — a run of four with
+// three wilds substituting, paying a DECIMAL multiplier (step 85). (Step 86
+// retuned the strips and pays; at step 83 this was line 8 of `[12,21,2,10,4]`,
+// `PIC1 PIC1 WILD PIC2 PIC2`, 5 × the bet; before that line 13 of
+// `[25,23,26,19,18]`, `PIC3 WILD WILD A PIC3`, also 5 ×.) It is asserted in
 // `packages/math-engine/test/realData.test.ts`, which is why this comment can
 // be trusted: **there is a test behind it.**
 //
@@ -332,7 +333,9 @@ export interface LineWinEvent {
   /**
    * `paytable[symbol][count]` — the multiplier applied to the WHOLE total bet
    * (§8.5). Never a per-line value, never divided by the number of lines.
-   * Always a whole number, which is what makes `win` an exact integer.
+   * STEP 85 (the owner's Q36 b): it may be a DECIMAL, 0.1 meaning a tenth of
+   * the total bet. Until step 85 it was always a whole number, which made `win`
+   * exact with no rounding; now `win` is the product rounded (below).
    */
   readonly mult: number;
   /**
@@ -343,7 +346,13 @@ export interface LineWinEvent {
    * module allowed to turn them into pixels is `client/src/core/layout.ts`.
    */
   readonly cells: readonly (readonly [number, number])[];
-  /** `mult × totalBet`, in whole coins. Exact — no rounding rule exists (§8.5). */
+  /**
+   * `mult × totalBet` ROUNDED TO THE NEAREST WHOLE COIN (step 85, the owner's
+   * Q39 b). Always a whole number of coins. The rounding only removes float
+   * error (2.3 × 100,000 = 229,999.99999999997 in JavaScript): the validator's
+   * C2 checks every pay × every bet level is already whole. Until step 85:
+   * "Exact — no rounding rule exists (§8.5)".
+   */
   readonly win: number;
 }
 
@@ -360,9 +369,9 @@ export interface LineWinEvent {
 //   schemaVersion: 1,
 //   gameId: "synth-run",
 //   grid: { reels: 5, rows: 3 },
-//   reelset: { base: [ ["A","K", …], … ] },      ← step 83's tuned strips (reel 1 began "PIC3","PIC2" until then)
+//   reelset: { base: [ ["PIC2","A", …], … ] },   ← step 86's strips (reel 1 began "A","K" at step 83, "PIC3","PIC2" before)
 //   paylines: [[1,1,1,1,1], [0,0,0,0,0], … ],
-//   paytable: { PIC1: { "3":5, "4":12, "5":50 }, … },   ← step 83 (was 8 / 20 / 50)
+//   paytable: { PIC1: { "3":0.1, "4":3, "5":8 }, … },   ← step 86 (5 / 12 / 50 at step 83; 8 / 20 / 50 before)
 //   symbols:  ["PIC1", …, "WILD"],
 //   betLevels: [100000, 200000, 300000, 500000, 750000, 1000000, 2000000, 3000000, 5000000, 10000000],
 //   defaultLevel: 0,            ← step 82, the owner's ladder of 2026-12-13 (was the six-rung 1000 … 2000000, default 2)
@@ -410,7 +419,7 @@ export interface GridSize {
  */
 export type ReelSets = Readonly<Record<string, readonly (readonly string[])[]>>;
 
-/** `paytable[symbol][count]` — the full line win as a multiplier of total bet (§8.5). */
+/** `paytable[symbol][count]` — the full line win as a multiplier of total bet (§8.5); a decimal since step 85. */
 export type PaytableWire = Readonly<Record<string, Readonly<Record<string, number>>>>;
 
 /**
@@ -632,7 +641,7 @@ export interface SlotSpinRequest {
 //
 // ```ts
 // { schemaVersion: 1, gameId: "synth-run", betLevel: 0, totalBet: 100000,
-//   reelStops: [12,21,2,10,4], totalWin: 11000000, events: [ … ],
+//   reelStops: [8,2,13,0,9], totalWin: 5330000, events: [ … ],     ← step 86 (was [12,21,2,10,4], 11000000)
 //   seed: "9f1c…", forced: false }
 // ```
 //
@@ -699,8 +708,9 @@ export interface SlotSpinOutcome {
 // ---------------------------------------------------------------------------
 //
 // ```ts
-// { schemaVersion: 1, roundId: "r_…", reelStops: [12,21,2,10,4], totalWin: 11000000,
-//   balanceAfterBet: 51180000, balance: 62180000, events: [ … ] }
+// { schemaVersion: 1, roundId: "r_…", reelStops: [8,2,13,0,9], totalWin: 5330000,
+//   balanceAfterBet: 51180000, balance: 56510000, events: [ … ] }
+// (step 86: was `reelStops: [12,21,2,10,4], totalWin: 11000000, balance: 62180000`)
 // (step 83: was `reelStops: [5,4,7,6,2], totalWin: 1200000, balance: 52380000`,
 // a pairing no strips ever paid; now realData.test.ts's spin at bet 100,000)
 // ```

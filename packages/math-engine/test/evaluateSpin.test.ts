@@ -443,6 +443,40 @@ test('INTEGER EXACTNESS at the largest real bet — no rounding anywhere', () =>
   for (const e of out.events) assert.ok(Number.isSafeInteger(e.win));
 });
 
+test('STEP 85 · A DECIMAL PAY rounds to the NEAREST whole coin (Q36 b, Q39 b)', () => {
+  // The owner's rule: a pay may be a fraction of the total bet, written as a
+  // decimal, and the win is rounded to the nearest coin. Worked by hand, with
+  // what JavaScript's own multiplication gives (measured) beside it:
+  //   A × 3 → 0.1 × 100,000 = 10,000        (JS: 10,000 exactly)
+  //   A × 4 → 2.3 × 100,000 = 230,000       (JS: 229,999.99999999997 — a floor
+  //                                          or truncation would pay 229,999)
+  //   A × 5 → 1.1 × 750,000 = 825,000       (JS: 825,000.0000000001)
+  // These pays are a TEST paytable, not Synth Run's, and 2.3 > 1.1 is not a
+  // legal row (P7): the engine does not judge a row, the validator does.
+  const paytable = deepFreeze({ ...PAYTABLE, A: { '3': 0.1, '4': 2.3, '5': 1.1 } });
+  const run = (rows: readonly (readonly string[])[], totalBet: number) => {
+    const d = drawn(rows);
+    return evaluateSpin({
+      strips: deepFreeze(d.strips),
+      stops: deepFreeze(d.stops),
+      rows: d.rows,
+      paylines: ONLY_LINE_1,
+      paytable,
+      totalBet,
+      wild: WILD,
+    });
+  };
+  const three = run([['PIC1', 'Q', 'PIC2', 'K', 'PIC3'], ['A', 'A', 'A', 'Q', '10'], ['Q', '10', '9', '9', 'K']], 100_000);
+  assert.equal(three.totalWin, 10_000);
+  assert.equal(three.events[0].mult, 0.1, 'the event still carries the multiplier as written');
+  const four = run([['PIC1', 'Q', 'PIC2', 'K', 'PIC3'], ['A', 'A', 'A', 'A', '10'], ['Q', '10', '9', '9', 'K']], 100_000);
+  assert.equal(2.3 * 100_000, 229_999.99999999997, 'the float error this test exists for');
+  assert.equal(four.totalWin, 230_000);
+  const five = run([['PIC1', 'Q', 'PIC2', 'K', 'PIC3'], ['A', 'A', 'A', 'A', 'A'], ['Q', '10', '9', '9', 'K']], 750_000);
+  assert.equal(five.totalWin, 825_000);
+  for (const out of [three, four, five]) assert.ok(Number.isSafeInteger(out.totalWin));
+});
+
 test('a bad total bet FAILS LOUDLY', () => {
   const g = [
     ['PIC1', 'Q', 'K', '10', '9'],

@@ -190,6 +190,12 @@ or the Lambda (Q14).
   **nobody playing** (Q28 a). **Nothing is committed.**
 - **Gate results:** both **PASS** (above).
 
+**Since SR-2's review (2026-12-15, step 86): SR-3 supersedes its maths.** The figures above (the
+exact 93.426852 %, the pays 5 / 12 / 50 · 2 / 5 / 20 · 1 / 3 / 7, the 30 / 60 / 60 / 40 / 40 strips,
+the hashes `a0531e79…b07a` and `6d1797ee…2bcc`) are SR-2's record and stay as written; they are no
+longer Synth Run's current maths. **SR-3** (below, in Lead Review) retuned it to 695,000 / 742,577 =
+93.592988 %. SR-2 still waits for its own sign-off.
+
 **What needs your word.** Q30 and Q31 (above and in QUESTIONS.md), and the sign-off.
 
 **Sign-off:** by your ruling of step 78, the lead session writes the `Sign-off` line below when you
@@ -202,6 +208,109 @@ say so, and moves SR-2 to Done with it. The project manager does not.
   - [the tuning, mathematician, 2026-12-14](../handoffs/2026-12-14-mathematician-SR-2.md)
   - [the golden and the parity test, backend, 2026-12-14](../handoffs/2026-12-14-backend-SR-2.md)
   - [opened in Lead Review, questions copied, project manager, 2026-12-14](../handoffs/2026-12-14-project-manager-SR-2.md)
+- **Sign-off:** —
+
+### SR-3 · Retune Synth Run: every three of a kind 0.1×, RTP 93 %–94 %
+
+- **Owner:** **mathematician** (the pays and the reels), with the **backend** (the golden and the
+  parity test) and the **lead** (the other packages' tests and the docs). Step 86.
+- **Gate:** — (not one of the four; reviewed by the owner in Lead Review like every ticket)
+- **Source:** the owner's answers of 2026-12-15 (in [`QUESTIONS.md`](QUESTIONS.md)): **Q36 b**, a line
+  may pay a fraction of the total bet: "It can be a zero point 0.1, 0.2 of the bet value too";
+  **Q38**, "for the three symbol it should pay only 0.1", and the four and five pays "whatever you
+  decide, but make it look like that the high symbols should be getting better reward and low symbol
+  should be getting worse"; **Q39 b**, a pay is written as a decimal multiplier of the total bet and a
+  line win is rounded to the nearest whole coin; **Q40 a**, "Yes, change reels"; **Q29 a**, the band
+  stays 93 %–94 %. And his words in step 85's session, asked whether the retune waits for its own
+  session: "Both here, as 85 then 86" (CLAUDE.md rule 1 set aside for that session only;
+  `docs/decisions.md`, 2026-12-15).
+- **Prerequisite: step 85** (the pay unit; not a ticket of its own): a pay may be a decimal multiplier
+  of the total bet, a line win rounded to the nearest whole coin (Q36 b, Q39 b). It was finished and
+  checked before SR-3 changed a number: `pnpm sim` still gave 93.426852 % and both golden hashes stayed
+  the same. Record: [`docs/steps/85-decimal-pays.md`](../steps/85-decimal-pays.md); the simulator's
+  part: [the mathematician's step-85 note](../handoffs/2026-12-15-mathematician-step-85.md).
+- **Delivers:** Synth Run's maths retuned: every three of a kind pays 0.1× the total bet, new four and
+  five pays, new even reels, RTP inside 93 %–94 %, proved by the SR-1 simulator (exact, and Monte Carlo
+  through the real engine), with the golden re-recorded and the parity test passing on the new maths.
+- **Status:** **Lead Review** since 2026-12-15, **opened directly in Lead Review**. It never sat in
+  Backlog, Ready or In Progress: it was decided, done and checked in one step (step 86), the lead
+  session calling the mathematician and then the backend itself, as for SR-2. Both agents' handoff
+  notes are written and both gate results are recorded below. It waits for the owner. **Done** only
+  after the owner's sign-off line below, written by the lead session when he says so (step 78);
+  **Rework** if he sends it back.
+- **Gate result:** while several sessions' work is uncommitted, **the lead session's per-agent
+  snapshot check is the agent's gate result** (the owner's ruling, step 78; QUESTIONS.md PM-3):
+  - 2026-12-15, **mathematician** (the retune): **PASS** —
+    `games/synth-run/math/{paytable,reelStrips,betLevels}.json`, `tools/sim/test/crosscheck.test.ts`,
+    `tools/sim/reports/synth-run-rtp.md`, `docs/handoffs/2026-12-15-mathematician-SR-3.md`.
+  - 2026-12-15, **backend** (the golden and the parity test): **PASS** —
+    `games/synth-run/service/test/{golden.ts,golden.json,parity.test.ts}`,
+    `games/synth-run/service/src/{spin,rng}.ts` comments only, checked by the lead: no code line
+    changed, `docs/handoffs/2026-12-15-backend-SR-3.md`.
+  - The project manager's call (this board update) is the lead session's to record.
+- **Open questions on this ticket** (in [`QUESTIONS.md`](QUESTIONS.md)): **Q41** (the hit frequency),
+  **Q42** (wilds in view on reels 4 and 5, 6 of 11 stops) and **Q43** (`betLevels.json`'s stale
+  ceiling text), the mathematician's, all **Answered** 2026-12-15, all "a"; Q43 a was applied in this
+  step, so the maths hash moved once. **Q44** (the backend: a comment in
+  `games/synth-run/service/src/math.ts` still quotes "50 × 50 = 2,500"), **Open**. It does not block
+  the review: the figures stand whatever the answer.
+
+#### For the owner, in plain words
+
+**What you are reviewing.** Synth Run now pays a tenth of the stake for every three of a kind, wins
+more often and swings less, and still keeps its RTP inside your band. The new figure was proved
+exactly and by Monte Carlo through the real engine. Every run was local, on your machine, never
+production or the Lambda (Q14).
+
+- **RTP, exact:** **695,000 / 742,577 = 93.592988 %** (SR-2's was 100,901 / 108,000 = 93.426852 %),
+  over all **742,577** stop combinations, by two methods that agree as fractions.
+- **Monte Carlo through the real engine** (seed 20261213): **1,000,000 spins PASS** (−1.43 standard
+  errors); the final **10,000,000 spins PASS**: 93.6040 %, 99 % interval 93.4152 %–93.7927 %
+  (−0.15 standard errors). **The check can fail, and was shown failing:** 9 × 3 changed from 0.1 to
+  0.2 in memory fails it by +25.73 standard errors.
+- **Hit frequency:** **33.4854 %**, a win on about one spin in three (SR-2: 18.7685 %, one in 5.3).
+  12.1962 % of spins win less than the stake, 0.9241 % exactly the stake, 20.3652 % more.
+- **Volatility:** **2.3167** (SR-2: 3.1967). **Largest possible win:** **53.3×** the total bet (SR-2:
+  144×).
+- **New pays** (× the total bet, for three / four / five of a kind): PIC1 0.1 / 3 / 8; PIC2, PIC3,
+  PIC4 0.1 / 1.5 / 4; the royals A, K, Q, 10, 9 0.1 / 0.5 / 1. PIC1 × 5 = 8 is the largest pay, so
+  §9.3's ceiling is now 50 × 8 = 400 (was 2,500).
+- **New reels:** 17 / 19 / 19 / 11 / 11 long, even (every paying symbol the same number of copies,
+  PIC1 half as many on reels 1–3). Still no wild on reel 1, and two wilds on each of reels 2–5. Reels
+  1–3 are built from the same four pairs, which sets the one-in-three hit frequency (your Q41 a). The
+  cost you accepted (Q42 a): a wild shows on 6 of the 11 stops of reels 4 and 5, and the short strips
+  repeat quickly.
+- **`betLevels.json`:** one sentence added correcting its old ceiling text (your Q43 a); no bet value
+  changed.
+- **Golden hashes moved on purpose:** spin `a0531e79…b07a` → `bfa6abac…b382`, maths `6d1797ee…2bcc`
+  → `4c1d4ed8…452c`. The spin hash moved for two reasons at once: the new strips and pays, and an
+  event's multiplier now hashed in hundredths (0.1 → 10).
+- **Parity (the backend):** **0 differences** between the real slot service and the simulator over
+  100,000 forced and 100,000 rolled spins, and five hand-worked cases at all 10 bet levels. Shown it
+  can fail: with 9 × 3 changed, it flags 656 of 10,000 spins. No line of the service's code changed
+  (comments only).
+- **The lead's own check** is recorded in
+  [`docs/steps/86-sr-3-decimal-retune.md`](../steps/86-sr-3-decimal-retune.md).
+- **Release:** the Synth Run Lambda must be **redeployed** with the new maths, at a moment with
+  **nobody playing** (Q28 a, Q31 a); then reload any open browser. **Steps 85 and 86 ship together**:
+  the 0.1 pays need step 85's engine and validator. Until then production plays SR-2's maths.
+  **Nothing is committed.**
+- **Gate results:** both **PASS** (above).
+
+**What needs your word.** Q44 (above and in QUESTIONS.md), and the sign-off.
+
+**Sign-off:** by your ruling of step 78, the lead session writes the `Sign-off` line below when you
+say so, and moves SR-3 to Done with it. The project manager does not.
+
+- **Report:** [`tools/sim/reports/synth-run-rtp.md`](../../tools/sim/reports/synth-run-rtp.md)
+- **Step records:** [`docs/steps/86-sr-3-decimal-retune.md`](../steps/86-sr-3-decimal-retune.md)
+  (being written by the lead); the prerequisite,
+  [`docs/steps/85-decimal-pays.md`](../steps/85-decimal-pays.md)
+- **Handoffs:**
+  - [the simulator's decimal pays (step 85, the prerequisite), mathematician, 2026-12-15](../handoffs/2026-12-15-mathematician-step-85.md)
+  - [the retune, mathematician, 2026-12-15](../handoffs/2026-12-15-mathematician-SR-3.md)
+  - [the golden and the parity test, backend, 2026-12-15](../handoffs/2026-12-15-backend-SR-3.md)
+  - [opened in Lead Review, questions copied, project manager, 2026-12-15](../handoffs/2026-12-15-project-manager-SR-3.md)
 - **Sign-off:** —
 
 ## In Progress

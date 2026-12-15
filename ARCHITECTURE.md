@@ -897,6 +897,12 @@ different lengths work without a rewrite — that is where volatility gets tuned
 time. **Step 83 (2026-12-14) used it:** to bring Synth Run's RTP from 639 % to 93.4 % (the
 owner's Q19 b, Q29 a), its strips are now **30, 60, 60, 40 and 40** long, and reels 1, 2 and 3
 each favour different symbols (`tools/sim/reports/synth-run-rtp.md`).
+**Step 86 (2026-12-15, SR-3) changed them again:** with every three of a kind at 0.1 × the bet
+(the owner's Q38, Q40 a) the strips are **17, 19, 19, 11 and 11** long and EVEN (each paying
+symbol the same number of copies on a reel, PIC1 half as many on reels 1–3). Reels 1–3 are built
+from the same four pairs (PIC2 + A, PIC3 + K, PIC4 + Q, 10 + 9), which sets the hit frequency at
+one spin in three (the owner chose it); the short reels 4 and 5 let a run of three often grow to
+four or five (Appendix B).
 
 **Reel 1 contains no `WILD`. Reels 2–5 each contain two.** See §8.3 for why this matters
 more than it looks.
@@ -970,9 +976,18 @@ Multipliers on the **whole total bet**, never amounts, never divided by the numb
 
 | Symbol | 3 of a kind | 4 | 5 |
 |---|---|---|---|
-| `PIC1` | 5 | 12 | 50 |
-| `PIC2` `PIC3` `PIC4` | 2 | 5 | 20 |
-| `A` `K` `Q` `10` `9` | 1 | 3 | 7 |
+| `PIC1` | 0.1 | 3 | 8 |
+| `PIC2` `PIC3` `PIC4` | 0.1 | 1.5 | 4 |
+| `A` `K` `Q` `10` `9` | 0.1 | 0.5 | 1 |
+
+**Step 86 (2026-12-15, SR-3): these are the retuned pays,** the first decimal ones (step 85 made
+decimals legal). The owner: every three of a kind pays 0.1 × the total bet (Q38); the four and
+five pays were the mathematician's, high symbols clearly above low; the reels changed too (Q40 a,
+§8.1). Exact RTP **695,000 / 742,577 = 93.592988 %**, inside 93 %–94 % (Q29); hit frequency
+33.49 %, volatility 2.3167, largest win 53.3 × (`tools/sim/reports/synth-run-rtp.md`). The tiers
+are kept. PIC1 × 5 is now 8, so §9.3's ceiling falls to 400 × the total bet. A win can now be less
+than the stake: 12.20 % of spins show a win below it. **The step-83 table, kept as history:**
+PIC1 5 / 12 / 50, PIC2–PIC4 2 / 5 / 20, the royals 1 / 3 / 7; the paragraph below describes it.
 
 **Step 83 (2026-12-14): these are the tuned pays.** The original table, 8 / 20 / 50, 5 / 12 / 30
 and 2 / 5 / 15, was a placeholder never computed; SR-1 (step 81) measured it at an RTP of
@@ -987,6 +1002,17 @@ its own numbers later is a JSON edit, not a code change.
 
 Every multiplier is a whole number, so **every win is an exact integer and no rounding rule
 is needed anywhere.**
+
+> **REVERSED 2026-12-15 · Step 85 (the owner's Q36 b and Q39 b; the paragraph above stays as
+> history).** A multiplier may be a **decimal fraction of the whole total bet**, written as it
+> reads: `0.1` is a tenth of the total bet. The owner: "It can be a zero point 0.1, 0.2 of the bet
+> value too", and "We have to round it off to the nearest integer value." So a line win is the
+> product **rounded to the nearest whole coin** (§9.2). The rounding exists only to remove
+> JavaScript's float error (2.3 × 100,000 = 229,999.99999999997, measured), never to decide a win:
+> the math folder validator's **C2** checks that every pay × every bet level is already a whole
+> coin, and refuses the folder otherwise. Still multipliers on the **whole** total bet, still never
+> divided by the number of lines. Step 85 changed the unit's rules only; the table above is
+> unchanged by it, and step 86's retune (Q38, Q40 a) writes the first decimal pays.
 
 One file, two readers: the evaluator and (later) the info screen read the same numbers, so
 they cannot disagree.
@@ -1039,6 +1065,19 @@ totalWin = sum of every winning line
 Each winning line pays a multiplier on the **whole** bet. There is no division by 50.
 Bet levels therefore have no divisibility constraint and can be any values.
 
+> **Amended 2026-12-15 · Step 85 (Q36 b, Q39 b; the text above stays as history).**
+>
+> ```
+> lineWin  = round( paytable[symbol][count] × totalBet )   ← to the nearest whole coin
+> totalWin = sum of every winning line                      ← whole coins, as before
+> ```
+>
+> A multiplier may be a decimal (§8.5). Bet levels now HAVE a constraint, checked rather than
+> assumed: every pay × every bet level must be a whole coin before rounding (validator rule C2).
+> With pays in hundredths (0.01×) that means every level divides by 100; today's ladder, 100,000 to
+> 10,000,000, does. Money is still whole coins (§9.1): only a win is rounded, never a stake or a
+> balance.
+
 ### 9.3 The ceiling assertion — live in part 1
 
 Because part 1 has a real maximum bet, this assertion is not deferred:
@@ -1046,9 +1085,12 @@ Because part 1 has a real maximum bet, this assertion is not deferred:
 ```
 maxBet × maxTotalMultiplier  <  9,007,199,254,740,991
 
-maxTotalMultiplier = 50 lines × 50 (PIC1 five of a kind) = 2,500
-→ maxBet must be under  3,602,879,701,896   (≈ 3.6 trillion)
+maxTotalMultiplier = 50 lines × 8 (PIC1 five of a kind) = 400          ← step 86
+→ maxBet must be under  22,517,998,136,852  (≈ 22.5 trillion)
 ```
+
+(Until step 86, PIC1 × 5 was 50: `50 lines × 50 = 2,500`, and the bet had to be under
+3,602,879,701,896. The form never changed; the file's numbers did.)
 
 Computed from `paytable.json` and `betLevels.json` at math-module load, and it **fails the
 service at startup** rather than paying a wrong number later. The day someone adds a bigger
@@ -1056,6 +1098,11 @@ multiplier or a bigger bet level, the game refuses to start.
 
 (The true maximum is far lower — fifty overlapping paylines cannot all land five of a kind
 on fifteen cells — but the theoretical bound is the safe one to assert.)
+
+> **Step 85 (2026-12-15):** unchanged in form. `maxMultiplier` is the largest value in
+> `paytable.json`, which may now be a decimal; the validator's C1 bounds the ROUNDED worst win.
+> The 2,500 above holds while PIC1 × 5 stays 50; step 86's retune may change it, and the assertion
+> recomputes it from the file at load, as it always has. **Step 86 did: 400** (the block above).
 
 ### 9.4 The wallet in part 1
 
@@ -1133,7 +1180,8 @@ Proposed starting values, all trivially editable:
 > exist anywhere): an explicit exception to step 78's rule that a ladder only grows. From now on
 > that rule holds again: a live level's value never changes, and new levels are only appended.
 > Viking Raid takes the same ladder at VR-2 (its GDD's D2 a). §9.3's ceiling is unchanged in form:
-> 10,000,000 × 2,500 = 25,000,000,000, far under the bound. Source of truth:
+> 10,000,000 × 2,500 = 25,000,000,000, far under the bound (step 86: 10,000,000 × 400 =
+> 4,000,000,000). Source of truth:
 > `games/synth-run/math/betLevels.json`. Record: `docs/steps/82-bet-ladder.md`.
 
 ### 9.5 Display — full separators, everywhere
@@ -1747,6 +1795,12 @@ one exists.
 > `PIC1 PIC1 WILD` (5 × each); and line 49, `PIC1 PIC1 WILD PIC1 PIC1` (50 ×). At the canonical stops
 > `[5,4,7,6,2]` the three middle-row cells now read `PIC2 10 A`: still three different symbols.
 >
+> **Step 86 (2026-12-15, SR-3):** the strips and pays changed again (§8.1, §8.5). `realData.test.ts`
+> now asserts stops `[8,2,13,0,9]`, the game's largest possible win: **5,330,000** at 100,000
+> (53.3 × the bet) on 18 lines: fourteen `PIC4` five-of-a-kinds (4 × each), lines 11 and 47
+> `Q WILD WILD WILD` (0.5 × each) and three runs of three at 0.1 × (lines 1, 33, 38). The three
+> straight lines alone pay 410,000. At `[5,4,7,6,2]` the middle-row cells read `PIC3 10 A`.
+>
 > **`line` is 1-BASED**, matching [Appendix A](#appendix-a--the-50-paylines) and the owner's
 > reference sheet. Step 10 ruled it and nothing has contradicted it: `evaluateSpin` emits
 > `line: i + 1` while iterating the payline array, and that is the **only** place in the
@@ -2157,10 +2211,10 @@ Top bar           1180 × 66 at (0, 0)        both screens, shared model + contr
 Bottom bar        1180 × 78 at (0, 722)      game only
 
 Symbols           PIC1–4 · A K Q 10 9 · WILD (substitute only, never pays)
-Strips            30 / 60 / 60 / 40 / 40 (step 83).  NO WILD IN REEL 1.  Reels 2–5 hold two each.
+Strips            17 / 19 / 19 / 11 / 11 (step 86; 30/60/60/40/40 at step 83).  NO WILD IN REEL 1.  Reels 2–5 hold two each.
 Paylines          50 fixed · row 0 = top · line 1 = MIDDLE row · scored left to right
 Line reading      reel 1's symbol decides the line; exactly one combination per line
-Line win          paytable[symbol][count] × TOTAL bet    (never bet ÷ 50)
+Line win          round(paytable[symbol][count] × TOTAL bet)    (never bet ÷ 50; a pay may be 0.1, step 85)
 Money             whole coins, plain integers · maxBet must stay under 3.6 trillion
 Wallet (part 1)   real debit/credit on the server session · resets to default each session
 
@@ -2819,7 +2873,7 @@ from it. The platform forwards it in the config's existing spread, as it forward
 | case | what must happen |
 |---|---|
 | **an old Lambda** (no `scatterCells`, no `freeGamesAwarded`) behind the new platform | read as no scatters and 0 awarded: every spin is a plain paid spin, no row is ever created. Synth Run's live Lambda is this case until it is redeployed, and may stay so |
-| **a new Synth Run Lambda** | always awards 0 and sends no `freeGames` in its definition: behaviour unchanged. **The golden hashes must stay the same** (spin `a0531e79…b07a`, maths `6d1797ee…2bcc` since step 83's RTP tuning; `f12a8c24…d1d2` and `849001ae…4e05` from step 82's new bet ladder; `1f1cf5f8…b984` and `d15b7f71…476f` before that): adding absent-or-zero fields to the outcome must not change the roll |
+| **a new Synth Run Lambda** | always awards 0 and sends no `freeGames` in its definition: behaviour unchanged. **The golden hashes must stay the same** (spin `bfa6abac…b382`, maths `4c1d4ed8…452c` since step 86's retune, SR-3; `a0531e79…b07a` and `6d1797ee…2bcc` from step 83's RTP tuning; `f12a8c24…d1d2` and `849001ae…4e05` from step 82's new bet ladder; `1f1cf5f8…b984` and `d15b7f71…476f` before that): adding absent-or-zero fields to the outcome must not change the roll |
 | **the old platform** in front of a new Lambda | never sends `free`, so every spin is a base-game spin; it ignores the new outcome fields. Viking Raid is not in its catalog, so no player can reach the case where that is wrong |
 | **an old client** against the new platform | ignores `free`, `freeGames`, the new events and `freeGames` in the config; Synth Run plays exactly as today. Viking Raid is not in the catalog until the new client is live (§19.8), so an old client never shows its tile |
 | **a new client** against the old platform (the release order broken) | reads absent `free` / `freeGames` as `false` / `null`; `slot.state` is answered **404** by an old platform: the client treats a 404 on `slot.state` as "no free games" rather than lifting the cover, and logs §5.4's one warning ("the platform is older than this client") |
@@ -2967,6 +3021,44 @@ The rendered sheet is `dragon-run-paylines.png`; the data is `paylines.json`.
 
 ## Appendix B — the reel strips
 
+One reelset, `base`. **Step 86 (2026-12-15, SR-3): the strips below are the retuned ones**, written
+by the mathematician with every three of a kind at 0.1 × the bet (exact RTP 695,000 / 742,577 =
+93.592988 %; `tools/sim/reports/synth-run-rtp.md`). They are 17, 19, 19, 11 and 11 long and even:
+each paying symbol has the same number of copies on a reel, PIC1 half as many on reels 1–3. Reels
+1–3 are built from the same four pairs (PIC2 + A, PIC3 + K, PIC4 + Q, 10 + 9), laid X Y X Y, which
+gives the one-in-three hit frequency the owner chose (spreading the copies apart would give 61 %
+at the same RTP). On reels 4 and 5 a `WILD` is in view on 6 of 11 stops; the owner accepted it. No
+symbol repeats in an adjacent position, including across the wrap. `reelStrips.json` is the
+authority; this copy is for reading.
+
+```
+reel 1  PIC2 A PIC2 A PIC3 K PIC3 K PIC4 Q PIC4 Q 10 9 10 9 PIC1
+
+reel 2  PIC4 Q PIC4 Q WILD 10 9 10 9 PIC1 PIC2 A PIC2 A WILD PIC3 K PIC3 K
+
+reel 3  PIC3 K PIC3 K WILD PIC2 A PIC2 A PIC1 10 9 10 9 WILD PIC4 Q PIC4 Q
+
+reel 4  WILD PIC1 PIC4 Q PIC3 K WILD PIC2 A 10 9
+
+reel 5  WILD PIC2 9 PIC1 A Q WILD PIC3 10 PIC4 K
+```
+
+| | reel 1 | reel 2 | reel 3 | reel 4 | reel 5 |
+|---|---|---|---|---|---|
+| `WILD` | 0 | 2 | 2 | 2 | 2 |
+| `PIC1` | 1 | 1 | 1 | 1 | 1 |
+| `PIC2` | 2 | 2 | 2 | 1 | 1 |
+| `PIC3` | 2 | 2 | 2 | 1 | 1 |
+| `PIC4` | 2 | 2 | 2 | 1 | 1 |
+| `A` | 2 | 2 | 2 | 1 | 1 |
+| `K` | 2 | 2 | 2 | 1 | 1 |
+| `Q` | 2 | 2 | 2 | 1 | 1 |
+| `10` | 2 | 2 | 2 | 1 | 1 |
+| `9` | 2 | 2 | 2 | 1 | 1 |
+| **total** | **17** | **19** | **19** | **11** | **11** |
+
+**Until step 86** the strips were step 83's (kept below as history, with their own text):
+
 One reelset, `base`. **Step 83 (2026-12-14): the strips below are the tuned ones**, written by
 the mathematician to bring Synth Run's RTP into 93 %–94 % (exact 100,901 / 108,000 = 93.426852 %;
 `tools/sim/reports/synth-run-rtp.md`). They are 30, 60, 60, 40 and 40 long; reel 1 favours A, K
@@ -3041,7 +3133,7 @@ reel 5  PIC2 9 K PIC1 PIC3 Q A PIC4 PIC3 Q 10 WILD A 10 PIC1 A 9 PIC4 K Q
 
 These were placeholders in the sense that no RTP was targeted — but they were real data, and
 "edit a strip, restart the service, the game changes" was true of them from step 11 onward.
-Step 83 replaced them with the tuned strips above.
+Step 83 replaced them with the tuned strips above, and step 86 replaced those.
 
 **The validator must fail if `WILD` ever appears in strip 1.** That constraint is what
 guarantees one reading per payline (§8.3), so it is load-bearing and belongs in a test
