@@ -38,6 +38,7 @@ import { defaultPlayerName, updateName } from './player/name.js';
 import { retirePlayer } from './player/retire.js';
 import { proxySlotConfig } from './slot/configProxy.js';
 import { queryRound } from './slot/roundQuery.js';
+import { queryGameState } from './slot/stateQuery.js'; // step 89
 import { settleSpin } from './slot/spinProxy.js';
 import type { Storage, Transport } from './storage/index.js';
 import { queryBalance } from './wallet/balanceQuery.js';
@@ -187,6 +188,20 @@ export async function answerSpin(
   } catch (error) {
     log.error('[platform] /slot/:gameId/spin failed:', describeError(error)); // step 49: scrubbed (debt 129)
     return { status: 500, body: { error: 'could not settle that spin' } };
+  }
+}
+
+/**
+ * STEP 89 (§19.2): `GET /slot/:gameId/state` · frame `slot.state`. A plain read
+ * of the player's row in that game; never calls the slot service. The decisions
+ * are in `slot/stateQuery.ts`.
+ */
+export async function answerSlotState(storage: Storage, gameId: string, sessionId: string | null): Promise<Answer> {
+  try {
+    return await queryGameState({ gameId, sessionId }, storage);
+  } catch (error) {
+    log.error('[platform] /slot/:gameId/state failed:', describeError(error));
+    return { status: 500, body: { error: "could not read the player's state in that game" } };
   }
 }
 

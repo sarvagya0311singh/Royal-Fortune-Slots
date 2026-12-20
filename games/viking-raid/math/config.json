@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+
+  "note": "The maths parameters that belong to no other file in this folder: the grid, and deliberately nothing else, exactly as Synth Run's config.json. The grid is the shape every other file is cut to: a payline has `reels` entries and a spin reads `rows` consecutive symbols from each strip (ARCHITECTURE §8.2). The free-games rule is NOT here: it has its own file, freeGames.json, because it is Viking Raid's own feature (GDD §2.1 row 14) and Synth Run's config must never grow a free-games field it does not have.",
+
+  "provenance": "RULE, not a placeholder: 5 × 3 is the owner's (GDD D1 a, gate 1, 2026-12-12: '5 × 3, 50 lines'), the same grid as Synth Run. Written at VR-2 (step 88, 2026-12-20) by the mathematician.",
+
+  "grid": { "reels": 5, "rows": 3 }
+}

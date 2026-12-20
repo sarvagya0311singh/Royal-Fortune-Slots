@@ -11,6 +11,10 @@
 //  - `holdCover`: L2 — wait until the cover has been on screen for the minimum,
 //    counted from its first painted frame; never shorter, even when nothing had
 //    to load. `ui/LoadingCover.ts` uses it for every cover.
+//  - `slotEntryArrived` (step 90): what a SLOT's cover waits for before
+//    anything of the game is built: the renderer chunk, the game's pack, its
+//    config AND the player's state in it (`slot.state`, ARCHITECTURE §19.2,
+//    §19.6). The state is a required part, so a caller cannot forget it.
 // Later: unchanged; a new kind of lobby entry is a new caller, not a new order.
 //
 // WHY THE KERNEL, AND WHY A FILE OF ITS OWN: the order IS the rule the owner
@@ -36,6 +40,31 @@ export async function holdCover(painted: Promise<void>, shownAt: () => number, c
   await painted;
   const left = shownAt() + timing.coverMinimumMs - clock.now();
   if (left > 0) await clock.wait(left);
+}
+
+/** STEP 90: the four things a slot's entry needs, each still on its way. */
+export interface SlotEntryParts<M, P, C, S> {
+  /** The renderer chunk (`import('./GameScene')`). */
+  readonly module: Promise<M>;
+  /** The game's asset pack (its manifest). */
+  readonly pack: Promise<P>;
+  /** The slot config (§12.1), from `join`. */
+  readonly config: Promise<C>;
+  /** The player's state in this game and the next round's money facts (`slot.state`, §19.2). */
+  readonly state: Promise<S>;
+}
+
+/**
+ * STEP 90 (§19.6: "the slot cover waits for the art, the config and
+ * `slot.state`"): resolves only when ALL FOUR have arrived, so nothing after it
+ * (the pictures' load, the scene, the GPU, L2's hold, the reveal) can begin
+ * before the state is known. Rejects on the first failure, as `Promise.all`
+ * did. L1–L8 are unchanged: the four were already asked side by side, and the
+ * state is simply the fourth (`GameScreen.#boot`).
+ */
+export async function slotEntryArrived<M, P, C, S>(parts: SlotEntryParts<M, P, C, S>): Promise<{ module: M; pack: P; config: C; state: S }> {
+  const [module, pack, config, state] = await Promise.all([parts.module, parts.pack, parts.config, parts.state]);
+  return { module, pack, config, state };
 }
 
 /** The steps of a lobby cover, in the words of the owner's ruling. */

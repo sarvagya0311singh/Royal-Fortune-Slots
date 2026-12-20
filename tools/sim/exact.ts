@@ -2,8 +2,11 @@
 // computed from the maths files alone, with this file's own scoring code.
 //
 // Today: Synth Run's exact figures, which path (B)'s Monte Carlo through the real engine must agree
-// with. Later: Viking Raid's base-game line wins (VR-2) — its scatter and free games will need more
-// than this, and that is VR-2's work, not this file's.
+// with; and since VR-2 (step 88) Viking Raid's: its base-game line wins as for Synth Run (a scatter
+// leads no paying line and ends every run), plus section (A3) below, the scatter's exact count, the
+// free games' expected length and win, the RTP with free games included, the exact law of a
+// feature's length and the whole game's exact volatility. Later: any game whose free games follow
+// the same simple rule (the same reels, no multiplier); anything richer needs more than this.
 //
 // IT DOES NOT IMPORT packages/math-engine. That is the point of it: if (A) used the engine's
 // evaluator, (A) agreeing with (B) would be the engine agreeing with itself. Everything below is a
@@ -46,7 +49,7 @@
 //        at once instead of one by one.
 
 import { HUNDREDTHS, payInHundredths } from './maths.ts';
-import type { GameMaths } from './maths.ts';
+import type { FreeGamesRule, GameMaths } from './maths.ts';
 
 /** §8.3: a run pays from three of a kind. */
 export const MIN_RUN = 3;
@@ -70,6 +73,10 @@ interface Compiled {
   readonly pay: Int32Array;
   /** The largest single-line pay, in hundredths, for sizing the histogram. */
   readonly maxLinePay: number;
+  /** VR-2: the scatter's index, or −1 when the game has none (Synth Run). */
+  readonly scatter: number;
+  /** VR-2: visSc[r][stop] = 1 when reel r stopped at `stop` shows the scatter in its window, else 0. */
+  readonly visSc: readonly Int32Array[];
 }
 
 function compile(m: GameMaths): Compiled {
@@ -129,10 +136,36 @@ function compile(m: GameMaths): Compiled {
     });
   });
 
+  // VR-2: the scatter. It is never the wild and has no paytable row, so a line it leads pays 0 (its
+  // pay row stays all zeros below) and a run of a paying symbol ends at it (it is neither that
+  // symbol nor the wild). Its window rule: never two in one reel's window, wrap-around included
+  // (GDD D9), which makes "the number of reels showing a scatter" the scatter count.
+  const scatter = m.scatter === undefined ? -1 : idOf(m.scatter);
+  if (scatter === wild) throw new Error('sim: the scatter cannot be the wild (GDD D11).');
+  const visSc: Int32Array[] = [];
+  for (let r = 0; r < reels; r++) {
+    const v = new Int32Array(n[r]);
+    if (scatter >= 0) {
+      for (let stop = 0; stop < n[r]; stop++) {
+        let k = 0;
+        for (let row = 0; row < rows; row++) if (vis[r][stop * rows + row] === scatter) k++;
+        if (k > 1) {
+          throw new Error(
+            `sim: reel ${String(r + 1)} stopped at ${String(stop)} shows ${String(k)} scatters; GDD D9 allows at ` +
+              'most one per reel, so two copies on a strip must be at least `rows` positions apart, wrap-around included.',
+          );
+        }
+        v[stop] = k;
+      }
+    }
+    visSc.push(v);
+  }
+
   for (const s of Object.keys(m.paytable)) idOf(s);
   const pay = new Int32Array(ids.length * (reels + 1));
   let maxLinePay = 0;
   for (const leader of new Set(strips[0])) {
+    if (leader === scatter) continue; // VR-2: a scatter-led line pays nothing; its row stays 0.
     const row = m.paytable[ids[leader]];
     for (let k = MIN_RUN; k <= reels; k++) {
       const value = row?.[String(k)];
@@ -149,7 +182,7 @@ function compile(m: GameMaths): Compiled {
     }
   }
 
-  return { reels, rows, lines, ids, wild, n, strips, vis, rowOf, pay, maxLinePay };
+  return { reels, rows, lines, ids, wild, n, strips, vis, rowOf, pay, maxLinePay, scatter, visSc };
 }
 
 // --- (A1) the line formula --------------------------------------------------
@@ -196,6 +229,7 @@ export function lineFormula(m: GameMaths): LineFormula {
   const terms: LineTerm[] = [];
   let perLine = 0n;
   for (const S of [...new Set(c.strips[0])].sort((a, b) => a - b)) {
+    if (S === c.scatter) continue; // VR-2: a scatter-led line pays nothing, so it has no term.
     for (let k = MIN_RUN; k <= R; k++) {
       let combos = count(0, S);
       for (let r = 1; r < k; r++) combos *= count(r, S) + count(r, c.wild);
@@ -234,14 +268,26 @@ export interface Distribution {
    */
   readonly maxStops: readonly number[];
   readonly ms: number;
+  /**
+   * VR-2, only for a game with free games: histTrig[x] counts the stop combinations whose line win
+   * is x hundredths AND which show `minScatters` or more scatters (a trigger). Its total is the
+   * number of triggering combinations; with `hist` it gives the JOINT distribution of (line win,
+   * trigger) that the exact volatility of the whole game needs (`fullGame`). Absent for Synth Run.
+   */
+  readonly histTrig?: Float64Array;
 }
 
 /** (A2): every stop combination, scored and counted. See the header. */
 export function enumerate(m: GameMaths): Distribution {
   const started = performance.now();
   const c = compile(m);
-  const { reels: R, rows, lines: L, wild, pay, rowOf } = c;
+  const { reels: R, rows, lines: L, wild, pay, rowOf, scatter, visSc } = c;
   const hist = new Float64Array(L * c.maxLinePay + 1);
+  // VR-2: with free games, the triggering combinations are counted too (histTrig). `trig` is the
+  // scatter count that triggers; −1 means no tracking (Synth Run), and then every line below runs
+  // exactly as before VR-2 (no scatter is ever seen, visSc is all zeros, histTrig stays undefined).
+  const trig = m.freeGames !== undefined && scatter >= 0 ? m.freeGames.minScatters : -1;
+  const histTrig = trig >= 0 ? new Float64Array(hist.length) : undefined;
   const lineSym = new Int32Array(L);
   const alive = Array.from({ length: R }, () => new Int32Array(L));
   const aliveLen = new Int32Array(R);
@@ -249,6 +295,27 @@ export function enumerate(m: GameMaths): Distribution {
   const tail = new Float64Array(R + 1);
   tail[R] = 1;
   for (let r = R - 1; r >= 0; r--) tail[r] = tail[r + 1] * c.n[r];
+  // VR-2: tailAtLeast[d][j]: of those combinations of reels d..R−1, how many show j or more
+  // scatters (j ≤ 0: all of them). When every line has stopped at reel d − 1 with `sc` scatters
+  // already seen, the remaining reels still decide the trigger: tailAtLeast[d][trig − sc] of them do.
+  const tailAtLeast: Float64Array[] = [];
+  if (trig >= 0) {
+    const exactly: Float64Array[] = Array.from({ length: R + 1 }, () => new Float64Array(R + 2));
+    exactly[R][0] = 1;
+    for (let d = R - 1; d >= 0; d--) {
+      let v = 0;
+      for (let stop = 0; stop < c.n[d]; stop++) v += visSc[d][stop];
+      for (let k = 0; k <= R - d; k++) {
+        exactly[d][k] = exactly[d + 1][k] * (c.n[d] - v) + (k > 0 ? exactly[d + 1][k - 1] * v : 0);
+      }
+    }
+    for (let d = 0; d <= R; d++) {
+      const t = new Float64Array(R + 2);
+      for (let j = R; j >= 0; j--) t[j] = exactly[d][j] + (j < R ? t[j + 1] : 0);
+      tailAtLeast.push(t);
+    }
+  }
+  const atLeast = (d: number, j: number): number => tailAtLeast[d][j <= 0 ? 0 : j > R ? R + 1 : j];
 
   // The stops being placed, and the first combination met with the largest win. When every line
   // has stopped, the remaining reels' stops do not matter; they are recorded as 0.
@@ -263,15 +330,18 @@ export function enumerate(m: GameMaths): Distribution {
   };
 
   // Place reel d. alive[d − 1] lists the lines still matching on reels 0..d−1; each one that does
-  // not match on reel d stops with a run of d and pays pay[S][d].
-  const place = (d: number, settled: number): void => {
+  // not match on reel d stops with a run of d and pays pay[S][d]. `sc` (VR-2) is the number of
+  // scatters seen on reels 0..d−1; it stays 0 for a game with no scatter.
+  const place = (d: number, settled: number, sc: number): void => {
     const prev = alive[d - 1];
     const prevLen = aliveLen[d - 1];
     const cur = alive[d];
     const v = c.vis[d];
+    const vs = visSc[d];
     for (let stop = 0; stop < c.n[d]; stop++) {
       stops[d] = stop;
       const base = stop * rows;
+      const sc2 = sc + vs[stop];
       let len = 0;
       let total = settled;
       for (let i = 0; i < prevLen; i++) {
@@ -283,13 +353,15 @@ export function enumerate(m: GameMaths): Distribution {
       if (d === R - 1) {
         for (let i = 0; i < len; i++) total += pay[lineSym[cur[i]] * (R + 1) + R];
         hist[total] += 1;
+        if (histTrig !== undefined && sc2 >= trig) histTrig[total] += 1;
         note(total, d);
       } else if (len === 0) {
         hist[total] += tail[d + 1];
+        if (histTrig !== undefined) histTrig[total] += atLeast(d + 1, trig - sc2);
         note(total, d);
       } else {
         aliveLen[d] = len;
-        place(d + 1, total);
+        place(d + 1, total, sc2);
       }
     }
   };
@@ -297,17 +369,362 @@ export function enumerate(m: GameMaths): Distribution {
   const v0 = c.vis[0];
   for (let stop = 0; stop < c.n[0]; stop++) {
     stops[0] = stop;
+    // VR-2: a line led by the scatter pays nothing whatever follows it, so it is never alive (with
+    // no scatter, as for Synth Run, every line is alive, exactly as before).
+    let len0 = 0;
     for (let l = 0; l < L; l++) {
       lineSym[l] = v0[stop * rows + rowOf[l * R]];
-      alive[0][l] = l;
+      if (lineSym[l] !== scatter) alive[0][len0++] = l;
     }
-    aliveLen[0] = L;
+    aliveLen[0] = len0;
+    const sc0 = visSc[0][stop];
     if (R === 1) hist[0] += 1; // a one-reel run is 1 long and never pays
-    else place(1, 0);
+    else if (len0 === 0) {
+      hist[0] += tail[1];
+      if (histTrig !== undefined) histTrig[0] += atLeast(1, trig - sc0);
+    } else place(1, 0, sc0);
   }
 
   const denominator = c.n.reduce((p, x) => p * BigInt(x), 1n);
-  return { denominator, hist, maxStops: bestStops, ms: performance.now() - started };
+  return {
+    denominator,
+    hist,
+    maxStops: bestStops,
+    ms: performance.now() - started,
+    ...(histTrig === undefined ? {} : { histTrig }),
+  };
+}
+
+// --- (A3) the scatter and the free games (VR-2, step 88) ---------------------
+//
+// THE MODEL (Viking Raid's GDD D8-D16, and nothing beyond it). A free game is a spin of the SAME
+// reels at the trigger's bet, with no multiplier and no bet taken, so its line win L has exactly
+// the base spin's distribution. A spin "triggers" when `minScatters` or more reels show the scatter
+// (at most one per reel, GDD D9); call that chance p. A base trigger awards b = baseAward games; a
+// trigger during free games adds f = freeAward more, with no cap (the owner's Q5).
+//
+//   p, exactly:   reel r shows the scatter on `rows × copies_r` of its n_r stops (copies at least
+//                 `rows` apart, so no window holds two and no stop is counted twice); the reels are
+//                 independent (§8.2), so the number of reels showing one is a sum of independent
+//                 yes/no counts, and P(≥ minScatters) is counted exactly over all Π n_r combinations.
+//   E[N]:         each free game played adds f more with chance p, so E[N] = b + f p E[N] (Wald's
+//                 identity: whether game i is played depends only on games 1..i−1), so
+//                 E[N] = b / (1 − f p), FINITE ONLY IF f p < 1. Otherwise free games never end on
+//                 average, and the formula refuses to give a number.
+//   feature win:  E[Σ L_i] = E[N] × E[L] (Wald again: true even though a spin's scatters and its
+//                 line win are not independent, because N is a stopping time).
+//   RTP:          E[L] + p × E[N] × E[L]. The trigger spin's own line win is its base win, inside
+//                 E[L]; the feature is independent of the spin that triggered it.
+//
+// THE FEATURE'S LENGTH, exactly. Each free game "has" f children with chance p and none otherwise:
+// a branching process whose b roots are the first b games. Its total size N has the law (Dwass,
+// 1969, the hitting-time theorem):  P(N = n) = (b / n) × P(f × Binomial(n, p) = n − b), so N is
+// b + f k for k = 0, 1, 2, … retriggers, with  P(N = b + f k) = b / (b + f k) × C(b + f k, k) ×
+// p^k × (1 − p)^(b + (f − 1) k).  This gives the median, the percentiles and the rare worst case
+// without a simulation; the Monte Carlo's observed lengths must agree with it.
+//
+// THE WHOLE GAME'S VOLATILITY, exactly. One free game and everything it spawns is a "tree" with
+// total win T = L + R × (T_1 + … + T_f), R the trigger indicator. Taking expectations, with
+// μ = E[L], m2 = E[L²], c = E[L R]:
+//   E[T] = μ / (1 − f p),   E[T²] (1 − f p) = m2 + 2 f c E[T] + f (f − 1) p E[T]²
+//   the feature F is b independent trees: E[F] = b E[T], E[F²] = b E[T²] + b (b − 1) E[T]²
+//   a base spin with its feature, W = L + R F:  E[W] = μ + p E[F],  E[W²] = m2 + 2 c E[F] + p E[F²]
+// m2 and c need the JOINT distribution of (line win, trigger) on one spin: (A2)'s `histTrig`.
+
+/** An exact fraction, num / den with den > 0, in lowest terms. */
+export interface Fraction {
+  readonly num: bigint;
+  readonly den: bigint;
+}
+
+function gcdBig(a: bigint, b: bigint): bigint {
+  let x = a < 0n ? -a : a;
+  let y = b < 0n ? -b : b;
+  while (y !== 0n) [x, y] = [y, x % y];
+  return x;
+}
+
+/** num / den in lowest terms, the sign on the numerator. */
+export function frac(num: bigint, den: bigint = 1n): Fraction {
+  if (den === 0n) throw new Error('sim: a fraction with denominator 0.');
+  const s = den < 0n ? -1n : 1n;
+  const g = gcdBig(num, den) || 1n;
+  return { num: (s * num) / g, den: (s * den) / g };
+}
+const fAdd = (a: Fraction, b: Fraction): Fraction => frac(a.num * b.den + b.num * a.den, a.den * b.den);
+const fSub = (a: Fraction, b: Fraction): Fraction => frac(a.num * b.den - b.num * a.den, a.den * b.den);
+const fMul = (a: Fraction, b: Fraction): Fraction => frac(a.num * b.num, a.den * b.den);
+const fDiv = (a: Fraction, b: Fraction): Fraction => frac(a.num * b.den, a.den * b.num);
+/** A fraction as a float, for printing: the whole part plus 18 decimals, so a huge num and den never overflow. */
+export const fNum = (a: Fraction): number =>
+  Number(a.num / a.den) + Number(((a.num % a.den) * 10n ** 18n) / a.den) / 1e18;
+
+/** The scatter counted exactly, from the strips alone. */
+export interface ScatterFormula {
+  readonly scatter: string;
+  /** Π n_r: every stop combination. */
+  readonly combinations: bigint;
+  /** Per reel: copies on the strip, its length, and the stops whose window shows a copy (rows × copies). */
+  readonly perReel: readonly { readonly copies: number; readonly length: number; readonly visibleStops: number }[];
+  /** exactly[k]: the stop combinations on which exactly k reels show the scatter, k = 0..reels. */
+  readonly exactly: readonly bigint[];
+}
+
+/**
+ * The scatter's exact count distribution. A second reading of the strips, independent of `compile`:
+ * it checks the spacing by distance between copies (compile checks it window by window).
+ */
+export function scatterFormula(m: GameMaths): ScatterFormula {
+  if (m.scatter === undefined) throw new Error('sim: this game has no scatter.');
+  const scatter = m.scatter;
+  const perReel = m.strips.map((strip, r) => {
+    const at = strip.flatMap((s, i) => (s === scatter ? [i] : []));
+    const n = strip.length;
+    for (let i = 0; i < at.length; i++) {
+      for (let j = i + 1; j < at.length; j++) {
+        const d = Math.min(at[j] - at[i], n - (at[j] - at[i]));
+        if (d < m.rows) {
+          throw new Error(
+            `sim: reel ${String(r + 1)} has scatters at positions ${String(at[i])} and ${String(at[j])}, ` +
+              `${String(d)} apart (wrap-around included); a ${String(m.rows)}-row window could show both (GDD D9).`,
+          );
+        }
+      }
+    }
+    if (m.rows * at.length > n) throw new Error(`sim: reel ${String(r + 1)} holds too many scatters to keep them apart.`);
+    return { copies: at.length, length: n, visibleStops: m.rows * at.length };
+  });
+  // The count of reels showing a scatter, by multiplying out Π_r ((n_r − v_r) + v_r x) in BigInt.
+  let poly: bigint[] = [1n];
+  for (const { length, visibleStops } of perReel) {
+    const next = new Array<bigint>(poly.length + 1).fill(0n);
+    poly.forEach((c, k) => {
+      next[k] += c * BigInt(length - visibleStops);
+      next[k + 1] += c * BigInt(visibleStops);
+    });
+    poly = next;
+  }
+  const combinations = perReel.reduce((p, r) => p * BigInt(r.length), 1n);
+  return { scatter, combinations, perReel, exactly: poly };
+}
+
+/** (A3): the free games' exact figures, all in × the total bet (fractions). */
+export interface FreeGamesFormula {
+  readonly rule: FreeGamesRule;
+  /** E[L]: one spin's line win (base and free alike), the line formula's RTP. */
+  readonly line: Fraction;
+  /** p: one spin's chance of minScatters or more (a trigger in the base game, a retrigger in free games). */
+  readonly trigger: Fraction;
+  /** The combinations that trigger, of `combinations`. */
+  readonly triggering: bigint;
+  readonly combinations: bigint;
+  /** f × p: the expected number of games one free game adds. Below 1, or E[N] is infinite. */
+  readonly growth: Fraction;
+  /** E[N] = b / (1 − f p): the expected number of free games per trigger. */
+  readonly expectedGames: Fraction;
+  /** E[N] × E[L]: the feature's expected win. */
+  readonly featureWin: Fraction;
+  /** p × E[N] × E[L]: the feature's part of the RTP. */
+  readonly featureRtp: Fraction;
+  /** E[L] + p E[N] E[L]: the RTP, free games included. */
+  readonly rtp: Fraction;
+}
+
+/** (A3). See the section header. Refuses (throws) when f p ≥ 1, since E[N] is then infinite. */
+export function freeGamesFormula(m: GameMaths, line: LineFormula = lineFormula(m), sc: ScatterFormula = scatterFormula(m)): FreeGamesFormula {
+  const rule = m.freeGames;
+  if (rule === undefined) throw new Error('sim: this game has no free games.');
+  if (line.combinations !== sc.combinations) throw new Error('sim: the line formula and the scatter formula count different machines.');
+  const triggering = sc.exactly.slice(rule.minScatters).reduce((s, c) => s + c, 0n);
+  const L = frac(line.rtpNumerator, line.denominator);
+  const p = frac(triggering, sc.combinations);
+  const growth = fMul(frac(BigInt(rule.freeAward)), p);
+  if (growth.num >= growth.den) {
+    throw new Error(
+      `sim: f × p = ${String(rule.freeAward)} × ${fractionOf(p)} ≥ 1: each free game adds one or more free games ` +
+        'on average, so the expected number per trigger is INFINITE. The scatter must be rarer (or the award smaller).',
+    );
+  }
+  const expectedGames = fDiv(frac(BigInt(rule.baseAward)), fSub(frac(1n), growth));
+  const featureWin = fMul(expectedGames, L);
+  const featureRtp = fMul(p, featureWin);
+  return {
+    rule,
+    line: L,
+    trigger: p,
+    triggering,
+    combinations: sc.combinations,
+    growth,
+    expectedGames,
+    featureWin,
+    featureRtp,
+    rtp: fAdd(L, featureRtp),
+  };
+}
+
+const fractionOf = (a: Fraction): string => `${a.num.toString()} / ${a.den.toString()}`;
+
+/** The exact law of the number of free games in one feature (see the section header). */
+export interface FeatureLengths {
+  /** lengths[k] = b + f k, the feature length after k retriggers. */
+  readonly lengths: readonly number[];
+  /** probs[k] = P(N = lengths[k]); listed until the remaining tail is below 1e-18. */
+  readonly probs: readonly number[];
+  /** Σ lengths × probs: must agree with b / (1 − f p). */
+  readonly mean: number;
+  /** Σ probs: must be 1 to within the dropped tail. */
+  readonly total: number;
+  /** The smallest length ℓ with P(N ≤ ℓ) ≥ q. */
+  quantile(q: number): number;
+  /** P(N ≥ ℓ). */
+  atLeast(l: number): number;
+}
+
+/** P(N = b + f k) for k = 0, 1, …, from Dwass's formula, in logarithms (factorials overflow). */
+export function featureLengths(rule: FreeGamesRule, p: number): FeatureLengths {
+  const b = rule.baseAward;
+  const f = rule.freeAward;
+  const lengths: number[] = [];
+  const probs: number[] = [];
+  if (f === 0 || p === 0) {
+    lengths.push(b);
+    probs.push(1);
+  } else {
+    if (f * p >= 1) throw new Error('sim: f × p ≥ 1, so the feature length has no finite mean.');
+    const lnFact = [0];
+    const lf = (n: number): number => {
+      while (lnFact.length <= n) lnFact.push(lnFact[lnFact.length - 1] + Math.log(lnFact.length));
+      return lnFact[n];
+    };
+    const lp = Math.log(p);
+    const lq = Math.log1p(-p);
+    let remaining = 1;
+    for (let k = 0; k < 100_000; k++) {
+      const n = b + f * k;
+      const ln = Math.log(b) - Math.log(n) + lf(n) - lf(k) - lf(n - k) + k * lp + (n - k) * lq;
+      const pr = Math.exp(ln);
+      lengths.push(n);
+      probs.push(pr);
+      remaining -= pr;
+      if (k > 0 && pr < 1e-18 && remaining < 1e-15) break;
+    }
+  }
+  const mean = lengths.reduce((s, l, i) => s + l * probs[i], 0);
+  const total = probs.reduce((s, x) => s + x, 0);
+  return {
+    lengths,
+    probs,
+    mean,
+    total,
+    quantile(q: number): number {
+      let cum = 0;
+      for (let i = 0; i < probs.length; i++) {
+        cum += probs[i];
+        if (cum >= q - 1e-15) return lengths[i];
+      }
+      return lengths[lengths.length - 1];
+    },
+    atLeast(l: number): number {
+      let below = 0;
+      for (let i = 0; i < probs.length; i++) if (lengths[i] < l) below += probs[i];
+      return Math.max(0, 1 - below);
+    },
+  };
+}
+
+/** The whole game, a base spin together with any feature it triggers, exactly (see the header). */
+export interface FullGame {
+  /** E[W]: the RTP, free games included. Must equal `freeGamesFormula(…).rtp` exactly. */
+  readonly rtp: Fraction;
+  /** The base spins' line wins alone, E[L], and the free games' part, p E[F]. */
+  readonly baseRtp: Fraction;
+  readonly featureRtp: Fraction;
+  /** Var(W), in (× the total bet)². */
+  readonly variance: Fraction;
+  /** √Var(W): the volatility of the whole game. */
+  readonly sd: number;
+  /** The base spin alone: its line-win standard deviation (no feature). */
+  readonly baseSd: number;
+  /** P(L > 0): a base spin wins on a line. */
+  readonly lineHit: Fraction;
+  /** P(W > 0): a base spin pays anything, its feature included (z^b from a fixed point; a float). */
+  readonly hitWithFeature: number;
+  /** p, from the enumeration: must equal the scatter formula's. */
+  readonly trigger: Fraction;
+  /** E[L R]: the line win of a triggering spin, averaged over all spins (× the total bet). */
+  readonly lineWinWhenTriggered: Fraction;
+}
+
+/** The whole game's exact moments from (A2)'s joint distribution. */
+export function fullGame(d: Distribution, rule: FreeGamesRule): FullGame {
+  const hT = d.histTrig;
+  if (hT === undefined) throw new Error('sim: the enumeration did not count triggers (no free games?).');
+  let n = 0n;
+  let s1 = 0n;
+  let s2 = 0n;
+  let nT = 0n;
+  let cT = 0n;
+  let hits = 0n;
+  for (let x = 0; x < d.hist.length; x++) {
+    const k = d.hist[x];
+    const t = hT[x];
+    if (!Number.isSafeInteger(k) || !Number.isSafeInteger(t)) throw new Error('sim: a histogram count is not exact.');
+    const kb = BigInt(k);
+    const xb = BigInt(x);
+    n += kb;
+    s1 += xb * kb;
+    s2 += xb * xb * kb;
+    nT += BigInt(t);
+    cT += xb * BigInt(t);
+    if (x > 0) hits += kb;
+  }
+  const U = BigInt(HUNDREDTHS);
+  const mu = frac(s1, n * U);
+  const m2 = frac(s2, n * U * U);
+  const c = frac(cT, n * U);
+  const p = frac(nT, n);
+  const f = frac(BigInt(rule.freeAward));
+  const b = frac(BigInt(rule.baseAward));
+  const one = frac(1n);
+  const q = fSub(one, fMul(f, p));
+  if (q.num <= 0n) throw new Error('sim: f × p ≥ 1, so the free games have no finite mean.');
+  const muT = fDiv(mu, q);
+  const eT2 = fDiv(
+    fAdd(fAdd(m2, fMul(frac(2n * BigInt(rule.freeAward)), fMul(c, muT))), fMul(frac(BigInt(rule.freeAward) * BigInt(rule.freeAward - 1)), fMul(p, fMul(muT, muT)))),
+    q,
+  );
+  const eF = fMul(b, muT);
+  const eF2 = fAdd(fMul(b, eT2), fMul(frac(BigInt(rule.baseAward) * BigInt(rule.baseAward - 1)), fMul(muT, muT)));
+  const eW = fAdd(mu, fMul(p, eF));
+  const eW2 = fAdd(fAdd(m2, fMul(frac(2n), fMul(c, eF))), fMul(p, eF2));
+  const variance = fSub(eW2, fMul(eW, eW));
+  // P(F = 0) = z^b, z = P(one tree wins nothing) = the least root in [0, 1] of z = a + e z^f, where
+  // a = P(L = 0, no trigger) and e = P(L = 0, trigger). Iterating from 0 climbs to it monotonically.
+  const a = (d.hist[0] - hT[0]) / Number(n);
+  const e = hT[0] / Number(n);
+  let z = 0;
+  for (let i = 0; i < 10_000; i++) {
+    const next = a + e * z ** rule.freeAward;
+    if (Math.abs(next - z) < 1e-17) {
+      z = next;
+      break;
+    }
+    z = next;
+  }
+  const lineHit = frac(hits, n);
+  const baseVar = fSub(m2, fMul(mu, mu));
+  return {
+    rtp: eW,
+    baseRtp: mu,
+    featureRtp: fMul(p, eF),
+    variance,
+    sd: Math.sqrt(fNum(variance)),
+    baseSd: Math.sqrt(fNum(baseVar)),
+    lineHit,
+    hitWithFeature: fNum(lineHit) + e * (1 - z ** rule.baseAward),
+    trigger: p,
+    lineWinWhenTriggered: c,
+  };
 }
 
 // --- one spin, scored independently -----------------------------------------

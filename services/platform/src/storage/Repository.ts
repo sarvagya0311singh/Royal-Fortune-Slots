@@ -36,7 +36,7 @@
 // need to survive a restart because it is not state — it is the program. It
 // lives in `src/catalog/`.
 
-import type { SpinResult } from '@rfs/contracts';
+import type { NextRound, SpinResult } from '@rfs/contracts';
 
 import type { Standing } from '../levels.js';
 
@@ -351,6 +351,72 @@ export interface RoundSettlement {
    * reads `progress` and whether a level was crossed.
    */
   readonly result: (money: SettledMoney, standing: { readonly before: Standing; readonly after: Standing }) => SpinResult;
+  /**
+   * STEP 89 (§19.3) — THE GAME'S STATE, CHECKED TWICE AND MOVED IN THE SAME ACT.
+   * Storage learns no feature; these are the generic facts the spin proxy hands
+   * it. Absent on every caller that predates step 89, which then behaves exactly
+   * as before (a paid round, no row read, none written).
+   */
+  readonly gameState?: GameStateSettlement;
+}
+
+/**
+ * STEP 89 (§19.3 steps 2, 5.2, 5.4, 5.5 and 5.7). What a settlement needs to
+ * know about the player's row in this game.
+ */
+export interface GameStateSettlement {
+  /** The game the round is in: the row's second key. */
+  readonly gameId: string;
+  /**
+   * THE VERSION THE DECISION READ (§19.3 step 2), without a lock, before the
+   * slot service was called: the row's `lastRoundId`, or `null` when there was
+   * no row. Re-read UNDER THE LOCK at settlement; if it differs, another round in
+   * this game settled in between and this one was computed from a state that is
+   * no longer true: nothing is written, `refused: 'stateChanged'` (the 409).
+   */
+  readonly expectedVersion: string | null;
+  /**
+   * FREE: the decision found `next_round = 'free'`. No debit is taken (the win
+   * is still credited), the round row records `free = true` and its locked bet,
+   * and no debit entry is written. `totalBet` on the settlement is the LOCKED
+   * bet, already checked against the row by the proxy (§19.3 step 4).
+   */
+  readonly free: boolean;
+  /** The bet level the round row records: the LOCKED level on a free round, the client's otherwise. */
+  readonly betLevel: number;
+  /**
+   * WHAT THE SERVICE DECLARED (§19.3 step 5.7): its new state (`null` = none)
+   * and the next round's money facts. `declared` is true when the outcome
+   * carried a non-null state or a free `next`: the row is then upserted. When
+   * false, an existing row is reset to `state` NULL and `next_round` paid, and a
+   * missing row stays missing (Synth Run: never a row).
+   */
+  readonly declared: boolean;
+  readonly state: unknown;
+  readonly next: NextRound;
+}
+
+/** STEP 89: one player's row in one game (§19.1), as storage hands it back. */
+export interface GameStateRow {
+  readonly playerId: string;
+  readonly gameId: string;
+  /** The opaque state, exactly as the service wrote it; `null` = none. */
+  readonly state: unknown;
+  readonly nextRound: NextRound;
+  /** The round that last wrote this row: its version. */
+  readonly lastRoundId: string;
+  readonly createdAt: number;
+  readonly updatedAt: number;
+}
+
+/**
+ * STEP 89 (§19.2). A plain read, NO LOCK: `slot.state` answers from it, and the
+ * spin's decision reads the version from it before calling the slot service. The
+ * row is WRITTEN only by `rounds.settle`, inside the round's own transaction, so
+ * this repository has no write method: there is no other way for a state to move.
+ */
+export interface GameStateRepository {
+  find(playerId: string, gameId: string): Promise<GameStateRow | undefined>;
 }
 
 /**
@@ -372,7 +438,14 @@ export type RoundSettleOutcome =
    */
   | { readonly settled: false; readonly refused: 'retired' }
   | { readonly settled: false; readonly refused: 'locked'; readonly level: number }
-  | { readonly settled: false; readonly refused: 'funds'; readonly balance: Coins };
+  | { readonly settled: false; readonly refused: 'funds'; readonly balance: Coins }
+  /**
+   * STEP 89 (§19.3 step 5.2, the owner's Q10 and Q3). The player's row in this
+   * game is no longer the version the spin's decision read: another round in
+   * this game (another tab) settled in between. Checked under the row lock,
+   * after the player row and before any money. Nothing written; the 409.
+   */
+  | { readonly settled: false; readonly refused: 'stateChanged' };
 
 /**
  * The answer to `reserve`: whether THIS call created the round, and the record
@@ -546,6 +619,8 @@ export interface Storage {
   readonly wallets: WalletRepository;
   /** Added at step 14. Step 04 named it here before it existed. */
   readonly rounds: RoundRepository;
+  /** STEP 89 (§19.1–§19.2): each player's state in each game, read only; `rounds.settle` writes it. */
+  readonly gameStates: GameStateRepository;
   /**
    * STEP 62 (debt 122): the last thing a graceful shutdown does, after every
    * socket is closed and every session released. Postgres stops its lease

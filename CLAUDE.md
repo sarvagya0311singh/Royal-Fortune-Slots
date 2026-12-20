@@ -121,9 +121,12 @@ find a conflict that is *not* in the errata, stop and raise it — do not pick a
 
 ---
 
-**Current step: Phase 2 — step 86: SR-3, Synth Run retuned, every three of a kind 0.1×, RTP 93.592988 %
-(step 85, decimal pays rounded to the nearest coin, ran first in the same session by the owner's word;
-steps 84–86 are live since 2026-12-15, `docs/releases/2026-12-15.md`, whose record is uncommitted;
-this line is updated at the end of every step, QUESTIONS.md Q5).
-The game is live at https://royal-fortune-slot.up.railway.app/ (the old client-production-d98bf824 address answers 404 since before 2026-12-14). The next item is decided
-by the owner.**
+**Current step: Phase 2 — run 87–90, by the owner's word (four steps in one session, in order): step 87
+housekeeping DONE; step 88 DONE: VR-2, Viking Raid's maths, exact RTP 93.729893 % with free games, in Lead Review
+for GATE 2 (the owner decides); step 89 DONE: PL-1's server side, ARCHITECTURE §19's game-state storage
+(migration 009, `slot.state`, free rounds enforced by the platform); step 90 DONE: the slot cover waits for
+`slot.state` (an old platform's 404 = no state). Run 87–90 is COMPLETE; Q45–Q57 answered 2026-12-20 (Q45 c: free games
+about one spin in 90, so VR-2 goes to Rework for a retune before gate 2). The next item is decided by the owner.
+Steps 84–86 are live since 2026-12-15 (`docs/releases/2026-12-15.md`, committed and pushed as `fcb7689`);
+this line is updated at the end of every step, QUESTIONS.md Q5.
+The game is live at https://royal-fortune-slot.up.railway.app/ (the old client-production-d98bf824 address answers 404 since before 2026-12-14). Nothing in run 87–90 is deployed.**

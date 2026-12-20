@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+
+  "note": "The bet ladder. Whole coins, plain integers, no decimals and no BigInt (ARCHITECTURE §9.1). These are TOTAL bets, not per-line bets: a value here is the whole stake for one spin across all fifty lines, which is what `lineWin = paytable[symbol][count] × totalBet` multiplies. A free game takes no bet and is played at the TRIGGERING spin's total bet, one of these values (GDD D13).",
+
+  "whyDefaultLevelLivesHere": "As in Synth Run's file: `defaultLevel` is an INDEX into `betLevels`, so the two live in one file and 'the default must be a valid index' is a single-file invariant.",
+
+  "provenance": "THE SAME LADDER AS SYNTH RUN, by the owner's decision (GDD D2 a, gate 1, 2026-12-12: 'Synth Run's bet ladder: its levels, its default level and the player level that unlocks each bet'), with the values the owner set for every slot on 2026-12-13 (step 82; Synth Run's betLevels.json: 'Viking Raid takes this SAME ladder, with its default and its gates (its GDD's D2 a), when its own maths is written at VR-2'). Copied value for value at VR-2 (step 88, 2026-12-20): 100,000 · 200,000 · 300,000 · 500,000 · 750,000 · 1,000,000 · 2,000,000 · 3,000,000 · 5,000,000 · 10,000,000, default index 0 (100,000). A COPY and not a shared file for the reason paylines.json gives: each game's folder describes the whole game alone. THE LADDER ONLY GROWS (the owner's Q4, A77-4): a live level's value never changes and new levels are only appended, so a pending feature's locked bet stays valid forever; a free game in progress is played at its trigger's value, which can never disappear from this list. §9.3's CEILING for this paytable: the largest pay is HELMET × 5 = 10 (paytable.json), so one spin's largest theoretical win is 50 lines × 10 = 500 × the total bet, at the top bet 10,000,000 × 500 = 5,000,000,000 coins, far under Number.MAX_SAFE_INTEGER (9,007,199,254,740,991); the top bet may not exceed 18,014,398,509,481 (9,007,199,254,740,991 ÷ 500, rounded down). The ceiling bounds ONE spin; every free game is one spin, so it bounds every free game too. A whole feature has no fixed maximum, by the owner's rule (Q5: no ceiling on free games, ever). EVERY PAY × EVERY RUNG IS A WHOLE COIN before rounding (the validator's C2): every pay in paytable.json is a whole number of hundredths of the total bet, and every rung divides by 100,000.",
+
+  "betLevels": [100000, 200000, 300000, 500000, 750000, 1000000, 2000000, 3000000, 5000000, 10000000],
+  "defaultLevel": 0,
+
+  "whyTheGateLivesHere": "As in Synth Run's file (step 30, ruling 3): `minPlayerLevels` is the PLAYER level each bet level opens at, one per entry of `betLevels`, beside the values it gates. The level TABLE is the platform's (services/platform/config/levels.json), because a player has one level across every slot.",
+
+  "gateProvenance": "THE SAME GATES AS SYNTH RUN (GDD D2 a; the owner's gates of 2026-12-13, step 82): 100,000 · 200,000 · 300,000 open at player level 1; 500,000 at 2; 750,000 at 3; 1,000,000 at 4; 2,000,000 at 5; 3,000,000 at 6; 5,000,000 at 8; 10,000,000 at 10. The entry at `defaultLevel` (index 0) is 1, so a new player can use the default bet (the validator's B6). BL-1 reworks gates for every slot later, after Viking Raid is complete (the owner's Q27); nothing of that is designed here.",
+
+  "minPlayerLevels": [1, 1, 1, 2, 3, 4, 5, 6, 8, 10]
+}

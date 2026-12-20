@@ -214,3 +214,18 @@ export const CRASH_AFTER_SETTLE = process.env.PLATFORM_CRASH_AFTER_SETTLE === '1
 
 /** The exact string the banner and any message name. One spelling, one place. */
 export const CRASH_ENV = 'PLATFORM_CRASH_AFTER_SETTLE=1';
+
+/**
+ * STEP 89 — THE LARGEST GAME STATE THE PLATFORM STORES, in bytes of its JSON
+ * text (UTF-8). The owner's Q2 (2026-12-13): "yes", a fixed byte limit in the
+ * platform's config, "the value chosen at the build step". Chosen here: 16,384
+ * (16 KiB). Why that figure: the only state designed so far, Viking Raid's
+ * (the backend's VR-2 review), is fixed-size, about 150 bytes, whatever the
+ * feature's length: this leaves a hundredfold margin for a future game, while a
+ * runaway service (a state that grows every spin) is refused long before a row
+ * costs anything. A slot service whose new state is larger is treated as one that
+ * answered wrongly: the round is released, nothing is debited, 502 (§19.3 step
+ * 4). A constant, not an environment variable: it is a property of the data the
+ * platform agrees to keep, not of a deployment.
+ */
+export const GAME_STATE_MAX_BYTES = 16_384;

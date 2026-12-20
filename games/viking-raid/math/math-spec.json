@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+
+  "note": "Viking Raid's RTP CONTRACT (ARCHITECTURE §15.2: 'math-spec.json becomes the RTP/simulation contract; the six data files stay as they are'; 'The gate activates only for games whose math-spec.json declares target_rtp'). NEW at VR-2 (step 88). It holds three things: the TARGET the owner set, the METHOD that proves a figure against it, and the RESULTS of the last proof. It is not read by the slot service or the client (nothing in it changes a spin); it is read by people, and later by the lead's RTP gate. Synth Run has no math-spec.json: P6 ('measure, never tune') kept it out of phase 2's target machinery; whether it should get one is the lead's (the VR-2 handoff note).",
+
+  "whyTheResultsAreHere": "So that the number the gate compares is written next to the target it is compared with, with the exact fraction, the spins, the seed and the interval, and a change to any maths file that moves the RTP shows up as a stale result here. The full printout is tools/sim/reports/viking-raid-rtp.md; this file keeps the figures a check needs.",
+
+  "provenance": "TARGET: the owner's (docs/decisions.md P5, 2026-12-11: 'RTP target 93 % – 94 %'; GDD §12; Q29 a, the same band for both games), free games INCLUDED (GDD §12, step-77 Q5). METHOD: the owner's Q20 (2026-12-14) as the lead reads it: 'the exact figure is the RTP of record; the Monte Carlo is the independent check', Monte Carlo runs of 1,000,000 then 10,000,000 spins, LOCAL and in-process only, never production or the AWS Lambda (Q14), no 100,000,000-spin run. RESULTS: measured at VR-2 (step 88, 2026-12-20) by the mathematician with `pnpm sim games/viking-raid/math` (tools/sim), node v22.17.1, win32-x64. The field names are a PROPOSAL for the lead's validator and RTP gate (the VR-2 handoff note).",
+
+  "target_rtp": {
+    "min": 0.93,
+    "max": 0.94,
+    "includes": "every base spin's line wins and every free game it triggers, at any bet level (RTP does not depend on the bet, §8.5)"
+  },
+
+  "method": {
+    "recordOf": "exact",
+    "exact": "tools/sim path (A): (A1) the line formula and (A2) the full enumeration of all 28,161,315 stop combinations give the base spin's line RTP, equal as fractions; (A3) the scatter's exact count (independent reels, at most one visible per reel), p = P(3 or more), E[free games per trigger] = 8 / (1 - 5p), RTP = E[L] + p × E[N] × E[L]; (A2) counting triggers spin by spin must give the same p and the same RTP as an exact fraction. Its own scoring code, not the engine.",
+    "check": "tools/sim path (B): a seeded Monte Carlo (xoshiro128**) of base spins, every feature they trigger played out, every spin scored by the REAL engine (packages/math-engine `evaluateSpin`), the scatter's zero paytable row given to the engine in memory only (the VR-2 handoff note's finding).",
+    "interval": "99 %: the sample mean ± 2.5758 × the standard error (sample standard deviation of a base spin's whole win, its feature included, ÷ √N); the normal approximation, which the central limit theorem justifies at millions of spins",
+    "pass": "the exact RTP lies inside the Monte Carlo's 99 % interval",
+    "canFail": "shown on 10,000,000 spins with two in-memory changes: AXE × 4 from 1.5 to 2 (exact 96.207467 %, outside the real run's interval by +33.56 standard errors; the changed run agrees, +0.72) and the retrigger award from 5 to 20 (exact 94.623694 %, +12.65; the changed run agrees, +1.02)"
+  },
+
+  "results": {
+    "measured": "2026-12-20",
+    "exact": {
+      "stopCombinations": 28161315,
+      "rtp": "565,623,134,488 / 603,460,773,045",
+      "rtpPercent": 93.729893,
+      "baseLineRtp": "705,608 / 804,609",
+      "baseLineRtpPercent": 87.695763,
+      "freeGamesRtpPercent": 6.03413,
+      "shareOfRtp": { "baseGames": "93.56 %", "freeGames": "6.44 %" },
+      "trigger": "25,803 / 3,129,035",
+      "triggerPercent": 0.824631,
+      "triggerOneIn": 121.3,
+      "retriggerPerFreeGame": "the same p (the same reels)",
+      "expectedFreeGamesPerTrigger": "1,251,614 / 150,001",
+      "expectedFreeGamesPerTriggerDecimal": 8.344038,
+      "featureExpectedWinTimesBet": 7.317368,
+      "featureLength": { "median": 8, "percentile99": 13, "percentile99_9": 18, "percentile99_99": 23, "oneFeatureInAMillionAtLeast": 33, "oneFeatureInABillionAtLeast": 48, "method": "Dwass's formula, P(N = 8 + 5k) = 8 / (8 + 5k) × C(8 + 5k, k) × p^k × (1 - p)^(8 + 4k)" },
+      "lineHitFrequency": "160 / 507",
+      "lineHitFrequencyPercent": 31.5582,
+      "hitFrequencyWithFeaturePercent": 32.2293,
+      "volatility": 2.3953,
+      "baseLineVolatility": 2.2396,
+      "largestOneSpinWinTimesBet": 53.8,
+      "ceilingOneSpinTimesBet": 500
+    },
+    "monteCarlo": [
+      { "spins": 1000000, "seed": "20261213", "rtpPercent": 93.7815, "standardErrorPercent": 0.2399, "interval99Percent": [93.1634, 94.3995], "exactMinusMeanInStandardErrors": -0.22, "verdict": "PASS" },
+      { "spins": 10000000, "seed": "20261213", "rtpPercent": 93.6652, "standardErrorPercent": 0.0758, "interval99Percent": [93.4701, 93.8604], "exactMinusMeanInStandardErrors": 0.85, "verdict": "PASS", "freeGamesPlayed": 687628, "triggers": 82396, "triggerOneIn": 121.4, "meanFreeGamesPerTrigger": 8.3454, "longestFeature": 28, "featureMeanWinTimesBet": 7.3445, "lineHitFrequencyPercent": 31.5302, "hitFrequencyWithFeaturePercent": 32.2025, "volatility": 2.3956, "largestWinTimesBet": 69.9 }
+    ]
+  }
+}

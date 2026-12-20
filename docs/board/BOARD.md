@@ -13,7 +13,21 @@ which the **lead session** writes when the owner says so (the owner's ruling, st
 **The four gates (T6):** 1 GDD sign-off · 2 maths freeze · 3 playable build · 4 release.
 
 **Ticket ids:** `VR-<n>` Viking Raid · `SR-<n>` Synth Run · `BL-<n>` the bet ladder, every slot
-(added 2026-12-13, step 82, for the lead's BL-1).
+(added 2026-12-13, step 82, for the lead's BL-1) · `PL-<n>` the platform: work that serves every
+game and names none (added 2026-12-20, step 87, for the lead's PL-1, the game-state storage).
+
+**The owner's plan order (2026-12-20, for run 87–90 and after; passed on by the lead session).** The
+letters are the owner's. Where a letter has no ticket yet, it is only planned: its owner and its scope
+are not set here, and nothing is designed on this board.
+
+1. **Now, side by side:** **A** = **VR-2**, Viking Raid's maths (the mathematician, with the backend
+   reviewing feasibility), and **B** = **PL-1**, the game-state storage (the lead, steps 89–90). Both
+   were In Progress. **2026-12-20, step 88:** VR-2 is in **Lead Review** for gate 2; PL-1 is still In
+   Progress.
+2. **Then D:** Viking Raid's art prompts. *Planned, no ticket yet.*
+3. **Then C:** the frontend agent and the game-client hook. *Planned, no ticket yet.*
+4. **Then E and F:** **E** = **BL-1**, the bet-ladder rework (in Backlog); **F** = the phase-1 extras.
+   *F is planned, no ticket yet.*
 
 ---
 
@@ -22,6 +36,251 @@ which the **lead session** writes when the owner says so (the owner's ruling, st
 *(none)*
 
 ## Lead Review
+
+### VR-2 · Viking Raid's maths
+
+- **Owner:** mathematician. **Reviewer:** the **backend**, for feasibility only: does the maths fit
+  the slot service the backend will build later? A review, no service code (the owner's plan,
+  2026-12-20).
+- **Gate:** 2 — maths freeze
+- **Delivers:** Viking Raid's maths at RTP 93 %–94 % (P5).
+- **Status:** **Lead Review** since 2026-12-20 (step 88), waiting for the owner's **gate-2** decision.
+  It was In Progress from 2026-12-20 (moved from Backlog by the project manager in step 87, the
+  owner's plan item **A**) and was commissioned in step 88 of the owner's run 87–90 by the lead
+  session. In step 88 the lead session called the mathematician (the maths) and then the backend (the
+  feasibility review). Both notes are written and both gate results are recorded below. **Done** only
+  after the owner's sign-off line below, written by the lead session when he says so (step 78);
+  **Rework** if he sends it back.
+- **Gate result:** the lead session's per-agent snapshot check (`ownersOf`, step 78), recorded on the
+  lead session's word:
+  - 2026-12-20, step 87, **project-manager** (VR-2 to In Progress, PL-1 opened, the plan order):
+    **PASS** — `docs/board/BOARD.md`, `docs/handoffs/2026-12-20-project-manager-VR-2.md`, both
+    project-manager's. (Recorded by the lead session.)
+  - 2026-12-20, step 88, **mathematician** (Viking Raid's maths, the simulator's free games): **PASS**,
+    16 paths, all its own: `games/viking-raid/math/{betLevels,config,freeGames,math-spec,paylines,paytable,reelStrips,symbols}.json`,
+    `tools/sim/{exact,index,maths,montecarlo}.ts`, `tools/sim/test/{freegames,viking-raid}.test.ts`,
+    `tools/sim/reports/viking-raid-rtp.md`, `docs/handoffs/2026-12-20-mathematician-VR-2.md`. Usage
+    347,442 tokens, 121 tool uses, 1,910 s.
+  - 2026-12-20, step 88, **backend** (feasibility review, no code): **PASS**, 1 path:
+    `docs/handoffs/2026-12-20-backend-VR-2.md`. Usage 171,653 tokens, 45 tool uses, 375 s.
+  - 2026-12-20, step 88, **project-manager** (this move to Lead Review, Q45–Q57 copied): **PASS**, 3
+    paths, all its own: `docs/board/BOARD.md`, `docs/board/QUESTIONS.md`,
+    `docs/handoffs/2026-12-20-project-manager-VR-2-gate-2.md`. Usage 120,161 tokens, 23 tool uses,
+    207 s. (Recorded by the lead session.)
+- **The lead's own work in step 88** (outside both agents' calls; its step record is
+  [`docs/steps/88-vr-2-viking-raid-maths.md`](../steps/88-vr-2-viking-raid-maths.md), being written
+  by the lead):
+  - `tools/math-validate`: `pnpm math:validate` with no argument now checks every `games/*/math`
+    folder;
+  - new rules for a folder with a scatter, free games or `math-spec.json` (S6, S7, FG1–FG7, MS1), and
+    B7 (the decided ladder) for every game;
+  - Synth Run: 36 rules pass (its 35, plus B7). Viking Raid: 46 pass;
+  - every new rule was shown failing on a broken copy.
+- **The lead's independent check** (a script outside the repository, reading only the JSON files):
+  the same four fractions as the mathematician's: base line RTP 705,608 / 804,609; P(3 or more
+  scatters) 25,803 / 3,129,035; E[free games] 1,251,614 / 150,001; RTP 565,623,134,488 /
+  603,460,773,045 = 93.729893 %. The lead's own Monte Carlo (10,000,000 base spins, seed 424242):
+  **93.7443 %**, 99 % interval **[93.5492 %, 93.9394 %]**, **PASS** at −0.19 standard errors; one
+  trigger in 120.7 base spins; longest feature 28. Synth Run untouched: `pnpm golden` same / same
+  (spin `bfa6abac…b382`, maths `4c1d4ed8…452c`); `pnpm sim` 93.592988 %.
+- **Open questions on this ticket** (in [`QUESTIONS.md`](QUESTIONS.md), all **Open**):
+  - the mathematician's: **Q45** (how often free games trigger), **Q46** (which figure is the "rare
+    worst-case" feature length), **Q47** (three of a kind tiered, or 0.1 for every symbol), **Q48**
+    (the strips are Synth Run's layout, doubled), **Q49** (how the evaluator scores a scatter-led
+    line), **Q50** (Viking Raid's golden maths hash and `math-spec.json`);
+  - the backend's: **Q51** (where the free-spins entry lives on the wire; **bears on PL-1 too**),
+    **Q52** (the stored state after the last free game, before COLLECT), **Q53** (a request that
+    disagrees with its state), **Q54** (the level gate on a free round, and BL-1), **Q55** (approve
+    the state's shape), **Q56** (Viking Raid's maths changed while free games are pending);
+  - the lead's: **Q57** (who corrects the stale golden hashes in two role files).
+  The backend says Q49 (the scatter-led line) and its Q51–Q53 must be settled before the slot
+  service is built: they block the **build**, not the gate-2 figures.
+
+#### For the owner, in plain words
+
+**What you are reviewing.** Viking Raid's maths, to be frozen at gate 2: its reel strips, its pays,
+how often the scatter brings free games, and how long a feature lasts. The mathematician designed it
+and proved its RTP two ways. The backend checked that the slot service it will build later can carry
+it exactly. Every run was local, on your machine, never production or the Lambda (Q14). Every figure
+below is quoted from the mathematician's note, its report
+([`tools/sim/reports/viking-raid-rtp.md`](../../tools/sim/reports/viking-raid-rtp.md), "Gate 2 in
+plain words"), `games/viking-raid/math/math-spec.json`, the backend's note, and the lead session.
+
+- **RTP, (A) exact, the figure of record: 565,623,134,488 / 603,460,773,045 = 93.729893 %**, free
+  games included. It was worked out from the maths files over all **28,161,315** ways the reels can
+  stop. It is inside your band, 93 %–94 % (P5). In plain words, on average a player keeps back 6.27 %
+  of every coin staked. Base-game line wins give 705,608 / 804,609 = 87.695763 % and free games
+  6.034130 %, so **6.44 %** of the RTP comes from free games.
+- **RTP, (B) Monte Carlo through the real engine:** **10,000,000** base spins (seed 20261213), every
+  free game played out (687,628 of them), every spin scored by the engine the slot service uses:
+  **93.6652 %**, 99 % interval **93.4701 %–93.8604 %**. The exact figure lies inside it: **PASS**
+  (+0.85 standard errors). The first run, 1,000,000 spins, also passed: 93.7815 %, 99 % interval
+  93.1634 %–94.3995 % (−0.22). The lead's own 10,000,000-spin run (seed 424242) also passed: 93.7443 %,
+  99 % interval 93.5492 %–93.9394 % (−0.19).
+- **The check can fail, and was shown failing**, at 10,000,000 spins: AXE × 4 changed from 1.5 to 2
+  in memory fails by +33.56 standard errors, and the retrigger award changed from 5 to 20 fails by
+  +12.65. In both cases the re-run on the changed copy agrees with it.
+- **How often a spin wins:** a base spin wins on a line **31.5582 %** of the time (160 / 507, about
+  one spin in 3.2, close to Synth Run's one in three). Counting its free games too, a base spin pays
+  anything **32.2293 %** of the time. Low-symbol lines always pay less than the bet. The volatility is
+  **2.3953** (Synth Run 2.3167). The largest win of one spin is **53.8×** the bet, under a ceiling of
+  500×.
+- **How often free games trigger:** **one base spin in 121.3** shows 3 or more scatters (25,803 /
+  3,129,035 = 0.824631 %). Measured: one in 121.4 (82,396 triggers in 10,000,000 base spins). The
+  lead's run: one in 120.7. The awards are yours: 8 free games, 5 more per retrigger.
+- **How long a feature lasts:**
+  - **average: 8.344038 free games** (1,251,614 / 150,001), worth **7.32 × the bet** on average;
+  - median 8; 99 % of features 13 or fewer; 99.9 % 18 or fewer;
+  - **the rare worst case:** one feature in a million lasts **33** free games or more, one in a
+    billion **48** or more;
+  - the longest in the mathematician's 10,000,000 base spins (82,396 features) was **28**; the
+    longest in the lead's 10,000,000 was also 28;
+  - **no cap, ever** (your Q5): a longer feature is possible, only rarer still.
+- **The pays** (× the total bet, for three / four / five of a kind):
+
+  | symbol | 3 | 4 | 5 |
+  |---|---|---|---|
+  | HELMET (the horned helmet, top tier) | 0.5 | 3 | 10 |
+  | AXE | 0.2 | 1.5 | 4 |
+  | LONGSHIP | 0.2 | 1.5 | 4 |
+  | RAVEN | 0.2 | 1.5 | 4 |
+  | A | 0.1 | 0.4 | 0.9 |
+  | K | 0.1 | 0.4 | 0.9 |
+  | Q | 0.1 | 0.4 | 0.9 |
+  | 10 | 0.1 | 0.4 | 0.9 |
+  | 9 | 0.1 | 0.4 | 0.9 |
+  | WILD (Thor's hammer) | — | — | — (stands in for any paying symbol, never on reel 1) |
+  | SCATTER (the red shield with crossed war horns) | — | — | — (3 or more anywhere trigger free games) |
+
+- **The reels:** 35 / 39 / 39 / 23 / 23 long. This is Synth Run's step-86 layout doubled, with one
+  scatter on each reel and no wild on reel 1.
+- **The backend's verdict: YES.** A Viking Raid slot service can carry this maths exactly, on Synth
+  Run's pattern, with every number read from the files. **One blocker before any code is written:**
+  the real engine throws on a line led by the scatter (about once in every 42 spins). This is Q49, and
+  the mathematician and the backend both recommend (a). It blocks the build, not the maths: the
+  simulator works around it in memory, and no win changes.
+- **Synth Run is untouched:** `pnpm golden` same / same; `pnpm sim` still 93.592988 %.
+- **Gate results:** both **PASS** (above).
+
+**What needs your word.**
+1. **Approve gate 2** (the maths freeze), or send VR-2 to Rework with your notes.
+2. **The open questions Q45–Q57** (above and in QUESTIONS.md). Q49 and Q51–Q53 block the slot
+   service's build. Q51 also bears on PL-1.
+
+**Sign-off:** by your ruling of step 78, the lead session writes the `Sign-off` line below when you
+say so, and moves VR-2 to Done with it. The project manager does not.
+
+#### The ticket's history
+
+- **Blocked by:** nothing now. Each blocker, as it stood, and how it was met:
+  1. ~~**SR-1 Done** (the simulator that proves it). SR-1 is in **Lead Review** since 2026-12-13~~:
+     **met**, SR-1 was signed off on 2026-12-20 and is in Done;
+  2. ~~**the free-games-state design, step 77.** The owner has ruled the state lives on the server,
+     in Postgres (passed on by the lead, 2026-12-12); step 77 designs how~~: **met**, the design is
+     ARCHITECTURE §19 as revised in step 78 (step 77's is kept there as §19.S, superseded): the
+     game's state is opaque to the platform, which enforces only money, whether the next round is paid
+     or free and, when free, the locked bet. Its build is **PL-1** (below), the lead's, in parallel;
+  3. ~~VR-1 signed off at gate 1~~: **met**, VR-1 was signed off on 2026-12-12 and is in Done.
+- **What is already decided for it** (links only, nothing new): ARCHITECTURE §19.9 row 5 names VR-2's
+  part; the owner's answers **A77-4** (a game's bet ladder only grows), **A77-5** (no ceiling on free
+  games; the expected and the rare worst-case feature length are reported at gate 2) and **Q20** (how
+  the RTP is shown: Monte Carlo runs of 1,000,000, then 10,000,000 at the final stage, locally); all
+  in [`QUESTIONS.md`](QUESTIONS.md). The GDD: [`docs/gdd/viking-raid/GDD.md`](../gdd/viking-raid/GDD.md).
+- **The bet ladder (2026-12-13, step 82):** Viking Raid starts on the 2026-12-13 ladder, the same as
+  Synth Run's (GDD D2 a): ten total bets 100,000 … 10,000,000, default 100,000 (index 0), gates
+  `[1, 1, 1, 2, 3, 4, 5, 6, 8, 10]`. Its `betLevels.json` does not exist yet; VR-2 writes it. The
+  owner's later rework of the ladder is **BL-1** (below). **2026-12-20, step 88:** the mathematician
+  wrote `games/viking-raid/math/betLevels.json`, Synth Run's ladder, default and gates (its note).
+- **Gate result:** all of them are listed under the ticket's status, above.
+- **Report:** [`tools/sim/reports/viking-raid-rtp.md`](../../tools/sim/reports/viking-raid-rtp.md);
+  the RTP contract: [`games/viking-raid/math/math-spec.json`](../../games/viking-raid/math/math-spec.json)
+- **Step record:** [`docs/steps/88-vr-2-viking-raid-maths.md`](../steps/88-vr-2-viking-raid-maths.md)
+  (being written by the lead)
+- **Handoffs:**
+  - [set to In Progress, PL-1 opened, the plan recorded, project manager, 2026-12-20](../handoffs/2026-12-20-project-manager-VR-2.md)
+  - [the maths, the simulator's free games, the RTP, mathematician, 2026-12-20](../handoffs/2026-12-20-mathematician-VR-2.md)
+  - [the feasibility review, backend, 2026-12-20](../handoffs/2026-12-20-backend-VR-2.md)
+  - [moved to Lead Review for gate 2, questions copied, project manager, 2026-12-20](../handoffs/2026-12-20-project-manager-VR-2-gate-2.md)
+- **Sign-off:** —
+
+## In Progress
+
+### PL-1 · The game-state storage (ARCHITECTURE §19)
+
+- **Owner:** **lead** (opened 2026-12-20, step 87, on the lead session's instruction; the owner's plan
+  item **B**)
+- **Gate:** — (not one of the four; reviewed by the owner in Lead Review like every ticket)
+- **Delivers:** the build of ARCHITECTURE §19 as revised in step 78, in two lead steps of this run:
+  - **step 89, the server side:** migration `009_game_state.sql`, the contract, the platform's
+    `slot.state`, and the spin's paid / free enforcement;
+  - **step 90, the client side:** the slot cover waits for `slot.state`.
+- **Status:** **In Progress** since 2026-12-20; the lead builds it in steps 89–90 of run 87–90, side by
+  side with VR-2.
+- **Not named in this ticket:** the rest of §19.9 (the other kernel hooks, the validator's "a bet
+  ladder only grows", the release of §19.8). Where those go is for the owner and the lead; C in the
+  plan above is planned, without a ticket.
+- **Answered questions that bear on it** (in [`QUESTIONS.md`](QUESTIONS.md)): A77-1 … A77-10, **Q2**
+  (a size limit on a game's state: "yes"), **Q3** (one version-check rule for every round: "a yes one
+  rule") and **Q4** with its 2026-12-13 addition (`slot.state` only on entering a slot from the lobby;
+  every spin reply carries a free-spins entry, `{}` when none). `docs/decisions.md` (2026-12-13)
+  records Q4 as superseding §19.4–§19.6's `null` for "no state" and the game's own events, "to be
+  applied in a later lead step". ARCHITECTURE §19 still reads as before (checked 2026-12-20). The lead
+  applies it; this board does not.
+- **Open question that bears on it** (added 2026-12-20, step 88; in [`QUESTIONS.md`](QUESTIONS.md),
+  **Open**): **Q51**, the backend's question from VR-2's review: where the free-spins entry lives on
+  the wire (Q4's addition against §19.4). It is VR-2's question too, and the board does not answer it.
+- **Step records:** `docs/steps/89-…` and `docs/steps/90-…` (to be written by the lead)
+- **Gate result:** — (the lead's own steps; recorded with them). The call that opened this ticket:
+  2026-12-20, step 87, **project-manager**: **PASS** (the same check as on VR-2 above; recorded by the
+  lead session).
+- **Handoffs:**
+  - [opened, project manager, 2026-12-20](../handoffs/2026-12-20-project-manager-VR-2.md)
+- **Sign-off:** —
+
+## Ready
+
+*(none)*
+
+## Backlog
+
+### VR-3 · Viking Raid's screens on placeholder art
+
+- **Owner:** frontend
+- **Gate:** 3 — playable build
+- **Delivers:** Viking Raid playable in the browser on placeholder art.
+- **Needs:** VR-2 signed off at gate 2; the frontend's role file (P3 pair c, not written yet).
+- **Handoffs:** *(none yet)*
+- **Sign-off:** —
+
+### BL-1 · Rebalance the bet ladder against player level AND balance
+
+- **Owner:** **lead**: the owner's own future work (opened 2026-12-13, step 82, the lead's call)
+- **Gate:** none yet
+- **Slots:** Synth Run **and** Viking Raid, both.
+- **Delivers:** the owner's rework of the bet ladder. A higher-level player with a modest balance
+  should not be pushed to bets he cannot sustain. To consider: the level gates, the player's
+  balance, and other factors. What the rework is, the owner decides. Nothing is designed here.
+- **Starts from:** the 2026-12-13 ladder (step 82: a one-time reset, the owner's decision, "for
+  now"): ten total bets 100,000 · 200,000 · 300,000 · 500,000 · 750,000 · 1,000,000 · 2,000,000 ·
+  3,000,000 · 5,000,000 · 10,000,000, default 100,000 (index 0), gates
+  `[1, 1, 1, 2, 3, 4, 5, 6, 8, 10]`. It lives in `games/synth-run/math/betLevels.json`; Viking Raid
+  takes the same ladder at VR-2 (GDD D2 a).
+- **Status:** Backlog: the owner has not scheduled it, and it has no gate yet.
+  **2026-12-20:** the owner's plan order (top of this board) places it as **E**, after A, B, D and C,
+  beside F. It stays in Backlog until its turn; it still has no gate.
+- **Open questions** (in [`QUESTIONS.md`](QUESTIONS.md), all **Open**): **Q26** (the lead: levels now
+  come about five times faster; what to do with the level table until then?), **Q27** (the
+  mathematician: does BL-1 change only the gates and append levels, or the values too?). Related,
+  not this ticket's: **Q28** (the mathematician: rounds in flight at step 82's Lambda redeploy).
+- **Step record:** [`docs/steps/82-bet-ladder.md`](../steps/82-bet-ladder.md) (being written by the
+  lead)
+- **Handoffs:**
+  - [the new ladder in `betLevels.json`, mathematician, 2026-12-13 (step 82)](../handoffs/2026-12-13-mathematician-step-82.md)
+  - [the golden hashes re-recorded, backend, 2026-12-13 (step 82)](../handoffs/2026-12-13-backend-step-82.md)
+  - [BL-1 opened, questions copied, project manager, 2026-12-13](../handoffs/2026-12-13-project-manager-BL-1.md)
+- **Sign-off:** —
+
+## Done
 
 ### SR-1 · The RTP simulator, checked against Synth Run's real engine
 
@@ -35,6 +294,8 @@ which the **lead session** writes when the owner says so (the owner's ruling, st
   with no project-manager commission note in between. Both agents' handoff notes are written and both
   gate results are recorded below. It waits for the owner. **Done** only after the owner's sign-off
   line below, written by the lead session when he says so (step 78); **Rework** if he sends it back.
+- **Done:** 2026-12-20, moved from Lead Review by the lead session with the sign-off line below
+  (the owner's ruling, step 78). The Lead Review text above and below is kept as the ticket's record.
 - **Gate result:** while several sessions' work is uncommitted, **the lead session's per-agent
   snapshot check is the agent's gate result** (the owner's ruling, step 78; QUESTIONS.md PM-3):
   - 2026-12-13, **mathematician** (the simulator): **PASS** — 12 files: `tools/sim/{exact,index,maths,montecarlo,prng,stats}.ts`,
@@ -122,7 +383,7 @@ say so, and moves SR-1 to Done with it. The project manager does not.
   - [the simulator and the RTP, mathematician, 2026-12-13](../handoffs/2026-12-13-mathematician-SR-1.md)
   - [the parity test, backend, 2026-12-13](../handoffs/2026-12-13-backend-SR-1.md)
   - [moved to Lead Review, questions copied, project manager, 2026-12-13](../handoffs/2026-12-13-project-manager-SR-1.md)
-- **Sign-off:** —
+- **Sign-off:** Signed off by the owner, 2026-12-20; docs/steps/87-housekeeping.md (the owner's instruction for run 87–90); the work: docs/steps/81-sr-1-rtp-simulator.md
 
 ### SR-2 · Tune Synth Run's RTP to 93 %–94 %
 
@@ -143,6 +404,8 @@ say so, and moves SR-1 to Done with it. The project manager does not.
   to Lead Review. Both agents' handoff notes are written and both gate results are recorded below. It
   waits for the owner. **Done** only after the owner's sign-off line below, written by the lead session
   when he says so (step 78); **Rework** if he sends it back.
+- **Done:** 2026-12-20, moved from Lead Review by the lead session with the sign-off line below
+  (the owner's ruling, step 78). The Lead Review text above and below is kept as the ticket's record.
 - **Gate result:** while several sessions' work is uncommitted, **the lead session's per-agent
   snapshot check is the agent's gate result** (the owner's ruling, step 78; QUESTIONS.md PM-3):
   - 2026-12-14, **mathematician** (the tuning): **PASS** — only its own paths changed:
@@ -208,7 +471,7 @@ say so, and moves SR-2 to Done with it. The project manager does not.
   - [the tuning, mathematician, 2026-12-14](../handoffs/2026-12-14-mathematician-SR-2.md)
   - [the golden and the parity test, backend, 2026-12-14](../handoffs/2026-12-14-backend-SR-2.md)
   - [opened in Lead Review, questions copied, project manager, 2026-12-14](../handoffs/2026-12-14-project-manager-SR-2.md)
-- **Sign-off:** —
+- **Sign-off:** Signed off by the owner, 2026-12-20; docs/steps/87-housekeeping.md (the owner's instruction for run 87–90); the work: docs/steps/83-synth-run-rtp-tuning.md
 
 ### SR-3 · Retune Synth Run: every three of a kind 0.1×, RTP 93 %–94 %
 
@@ -238,6 +501,8 @@ say so, and moves SR-2 to Done with it. The project manager does not.
   notes are written and both gate results are recorded below. It waits for the owner. **Done** only
   after the owner's sign-off line below, written by the lead session when he says so (step 78);
   **Rework** if he sends it back.
+- **Done:** 2026-12-20, moved from Lead Review by the lead session with the sign-off line below
+  (the owner's ruling, step 78). The Lead Review text above and below is kept as the ticket's record.
 - **Gate result:** while several sessions' work is uncommitted, **the lead session's per-agent
   snapshot check is the agent's gate result** (the owner's ruling, step 78; QUESTIONS.md PM-3):
   - 2026-12-15, **mathematician** (the retune): **PASS** —
@@ -311,71 +576,7 @@ say so, and moves SR-3 to Done with it. The project manager does not.
   - [the retune, mathematician, 2026-12-15](../handoffs/2026-12-15-mathematician-SR-3.md)
   - [the golden and the parity test, backend, 2026-12-15](../handoffs/2026-12-15-backend-SR-3.md)
   - [opened in Lead Review, questions copied, project manager, 2026-12-15](../handoffs/2026-12-15-project-manager-SR-3.md)
-- **Sign-off:** —
-
-## In Progress
-
-*(none)*
-
-## Ready
-
-*(none)*
-
-## Backlog
-
-### VR-2 · Viking Raid's maths
-
-- **Owner:** mathematician
-- **Gate:** 2 — maths freeze
-- **Delivers:** Viking Raid's maths at RTP 93 %–94 % (P5).
-- **Blocked by:**
-  1. **SR-1 Done** (the simulator that proves it). SR-1 is in **Lead Review** since 2026-12-13;
-  2. **the free-games-state design, step 77.** The owner has ruled the state lives on the server,
-     in Postgres (passed on by the lead, 2026-12-12); step 77 designs how;
-  3. ~~VR-1 signed off at gate 1~~: **met**, VR-1 was signed off on 2026-12-12 and is in Done.
-- **The bet ladder (2026-12-13, step 82):** Viking Raid starts on the 2026-12-13 ladder, the same as
-  Synth Run's (GDD D2 a): ten total bets 100,000 … 10,000,000, default 100,000 (index 0), gates
-  `[1, 1, 1, 2, 3, 4, 5, 6, 8, 10]`. Its `betLevels.json` does not exist yet; VR-2 writes it. The
-  owner's later rework of the ladder is **BL-1** (below).
-- **Handoffs:** *(none yet)*
-- **Sign-off:** —
-
-### VR-3 · Viking Raid's screens on placeholder art
-
-- **Owner:** frontend
-- **Gate:** 3 — playable build
-- **Delivers:** Viking Raid playable in the browser on placeholder art.
-- **Needs:** VR-2 signed off at gate 2; the frontend's role file (P3 pair c, not written yet).
-- **Handoffs:** *(none yet)*
-- **Sign-off:** —
-
-### BL-1 · Rebalance the bet ladder against player level AND balance
-
-- **Owner:** **lead**: the owner's own future work (opened 2026-12-13, step 82, the lead's call)
-- **Gate:** none yet
-- **Slots:** Synth Run **and** Viking Raid, both.
-- **Delivers:** the owner's rework of the bet ladder. A higher-level player with a modest balance
-  should not be pushed to bets he cannot sustain. To consider: the level gates, the player's
-  balance, and other factors. What the rework is, the owner decides. Nothing is designed here.
-- **Starts from:** the 2026-12-13 ladder (step 82: a one-time reset, the owner's decision, "for
-  now"): ten total bets 100,000 · 200,000 · 300,000 · 500,000 · 750,000 · 1,000,000 · 2,000,000 ·
-  3,000,000 · 5,000,000 · 10,000,000, default 100,000 (index 0), gates
-  `[1, 1, 1, 2, 3, 4, 5, 6, 8, 10]`. It lives in `games/synth-run/math/betLevels.json`; Viking Raid
-  takes the same ladder at VR-2 (GDD D2 a).
-- **Status:** Backlog: the owner has not scheduled it, and it has no gate yet.
-- **Open questions** (in [`QUESTIONS.md`](QUESTIONS.md), all **Open**): **Q26** (the lead: levels now
-  come about five times faster; what to do with the level table until then?), **Q27** (the
-  mathematician: does BL-1 change only the gates and append levels, or the values too?). Related,
-  not this ticket's: **Q28** (the mathematician: rounds in flight at step 82's Lambda redeploy).
-- **Step record:** [`docs/steps/82-bet-ladder.md`](../steps/82-bet-ladder.md) (being written by the
-  lead)
-- **Handoffs:**
-  - [the new ladder in `betLevels.json`, mathematician, 2026-12-13 (step 82)](../handoffs/2026-12-13-mathematician-step-82.md)
-  - [the golden hashes re-recorded, backend, 2026-12-13 (step 82)](../handoffs/2026-12-13-backend-step-82.md)
-  - [BL-1 opened, questions copied, project manager, 2026-12-13](../handoffs/2026-12-13-project-manager-BL-1.md)
-- **Sign-off:** —
-
-## Done
+- **Sign-off:** Signed off by the owner, 2026-12-20; docs/steps/87-housekeeping.md (the owner's instruction for run 87–90); the work: docs/steps/86-sr-3-decimal-retune.md and its prerequisite docs/steps/85-decimal-pays.md
 
 ### VR-1 · Viking Raid's Game Design Document
 

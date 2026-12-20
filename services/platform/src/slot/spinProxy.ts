@@ -105,17 +105,18 @@
 // decides.
 import type {
   LevelUpEvent,
+  NextRound,
   SlotSpinOutcome,
   SlotSpinRequest,
   SpinRequest,
   SpinResult,
 } from '@rfs/contracts';
-import { SCHEMA_VERSION } from '@rfs/contracts';
+import { NEXT_ROUND_PAID, SCHEMA_VERSION } from '@rfs/contracts';
 
 import { slotServiceOrigin } from '../catalog/slotServices.js';
 import { slotRequestInit } from './sigv4.js';
 import { slotAnsweredWrongly, slotRefused, slotTimedOut, slotUnreachable } from './upstreamFailure.js';
-import { CRASH_AFTER_SETTLE, CRASH_ENV, isUpstreamTimeout, UPSTREAM_TIMEOUT_MS } from '../config.js';
+import { CRASH_AFTER_SETTLE, CRASH_ENV, GAME_STATE_MAX_BYTES, isUpstreamTimeout, UPSTREAM_TIMEOUT_MS } from '../config.js';
 import { award, progressFor, xpFor } from '../levels.js';
 import type { Storage } from '../storage/index.js';
 import { accountDeleted, sessionRefusal } from '../player/sessionRefusal.js'; // step 49
@@ -407,9 +408,25 @@ async function runSpin(
     );
   }
 
+  // STEP 89 · §19.3 step 2 — DECIDE, WITHOUT A LOCK. The player's row in this
+  // game, if any: its version (`lastRoundId`, or none) is what the settlement
+  // re-checks under the locks (the owner's Q10: no lock is held across the AWS
+  // call). A row whose next round is FREE makes this round FREE at the LOCKED
+  // bet, and the client's `betLevel` is ignored (the owner's A77-3: the bet
+  // controls are locked anyway, "that is only a safety net"). Otherwise PAID at
+  // the client's level. Synth Run never has a row: every round paid, as before.
+  const stateRow = await storage.gameStates.find(session.playerId, request.gameId);
+  const locked = stateRow?.nextRound.kind === 'free' ? stateRow.nextRound : null;
+  const free = locked !== null;
+  const betLevel = locked !== null ? locked.betLevel : parsed.betLevel;
+
   log.round(
     () =>
-      `[${id}] OPEN ${roundId} · ${request.gameId} · level ${String(parsed.betLevel)}` +
+      `[${id}] OPEN ${roundId} · ${request.gameId} · level ${String(betLevel)}` +
+      (locked !== null
+        ? ` · FREE at the locked bet ${locked.totalBet.toLocaleString('en-US')}` +
+          (parsed.betLevel === locked.betLevel ? '' : ` (the client sent level ${String(parsed.betLevel)}, ignored)`)
+        : '') +
       (parsed.forcedOffsets === null ? '' : ` · FORCED [${parsed.forcedOffsets.join(',')}]`) +
       ' · asking the slot service',
   );
@@ -423,10 +440,14 @@ async function runSpin(
   try {
     // -- THE ROLL AND THE SCORE, on the far side of §5.2 -------------------
     const upstream = `${origin}/slot/${request.gameId}/spin`;
+    // STEP 89 (§19.4): `free` and `state` are sent ONLY when they have a value,
+    // so a Synth Run request is byte for byte what it was before.
     const ask: SlotSpinRequest = {
       schemaVersion: SCHEMA_VERSION,
-      betLevel: parsed.betLevel,
+      betLevel,
       ...(parsed.forcedOffsets === null ? {} : { forcedOffsets: parsed.forcedOffsets }),
+      ...(free ? { free: true } : {}),
+      ...(stateRow === undefined || stateRow.state === null ? {} : { state: stateRow.state }),
     };
 
     let response: Response;
@@ -517,7 +538,7 @@ async function runSpin(
       return { status: 502, body: slotAnsweredWrongly(request.gameId, 'spin') };
     }
 
-    const complaint = checkOutcome(outcome, request.gameId, upstream);
+    const complaint = checkOutcome(outcome, request.gameId, upstream) ?? checkDeclaration(outcome, locked, request.gameId, upstream);
     if (complaint !== null) {
       await releaseRound("the slot service's outcome failed the platform's checks");
       return complaint;
@@ -555,13 +576,30 @@ async function runSpin(
     // as the money, so no crash can pay a round and not award its XP, or the
     // reverse. A `levelUp` is appended AFTER the slot service's `lineWin`s: the
     // maths' events stay in payline order, and the platform's comes last.
-    const xpGained = xpFor(outcome.totalBet);
+    //
+    // STEP 89 (§19.3 steps 5.4–5.8) — A FREE ROUND takes no debit and earns no
+    // XP (XP is coins staked, and a free round stakes none: D17); the service's
+    // new state and its declaration about the NEXT round move in this same act.
+    // `declared` (a state, or a free next round) upserts the player's row; with
+    // neither, an existing row is reset and a missing one stays missing.
+    const xpGained = free ? 0 : xpFor(outcome.totalBet);
+    const newState: unknown = outcome.state ?? null;
+    const next: NextRound = outcome.next ?? NEXT_ROUND_PAID;
     const outcomeOfSettle = await storage.rounds.settle(session.playerId, parsed.clientRoundId, {
       totalBet: outcome.totalBet,
       totalWin: outcome.totalWin,
       seed: outcome.seed,
       minPlayerLevel: outcome.minPlayerLevel,
-      advance: (before) => award(before, xpGained),
+      advance: (before) => (free ? before : award(before, xpGained)),
+      gameState: {
+        gameId: request.gameId,
+        expectedVersion: stateRow?.lastRoundId ?? null,
+        free,
+        betLevel,
+        declared: newState !== null || next.kind === 'free',
+        state: newState,
+        next,
+      },
       result: ({ balanceAfterBet, balance }, { before, after }): SpinResult => {
         const levelUp: readonly LevelUpEvent[] =
           after.level > before.level ? [{ type: 'levelUp', from: before.level, to: after.level }] : [];
@@ -575,6 +613,10 @@ async function runSpin(
           events: [...outcome.events, ...levelUp],
           xpGained,
           progress: progressFor(after),
+          // STEP 89 (§19.4): always sent by this platform; a reader treats absence as false / null / paid.
+          free,
+          state: newState,
+          nextRound: next,
         };
       },
     });
@@ -586,6 +628,23 @@ async function runSpin(
       await releaseRound('the player was retired (DELETE ACCOUNT) while this spin was in flight');
       // STEP 49: with the contract's reason, so the client shows THIS ACCOUNT WAS DELETED.
       return { status: 401, body: accountDeleted() };
+    }
+
+    // STEP 89 (§19.3 step 5.2, §19.5; the owner's Q3 and Q10): ANOTHER ROUND IN
+    // THIS GAME SETTLED BETWEEN THIS SPIN'S DECISION AND ITS SETTLEMENT (another
+    // tab). This round was computed from a state that is no longer true, so it
+    // must not settle: nothing was written, the round is released, and the
+    // client asks `slot.state` for what is true now.
+    if (!outcomeOfSettle.settled && outcomeOfSettle.refused === 'stateChanged') {
+      await releaseRound(`the player's state in ${request.gameId} changed while this spin was in flight (another round settled first)`);
+      return bad(
+        409,
+        `the player's state in '${request.gameId}' changed while this spin was in flight`,
+        'STEP 89 (ARCHITECTURE §19.3): another round in this game settled between this spin being decided and ' +
+          'being settled (a second tab), so this one was computed from a state that is no longer true. Nothing ' +
+          `was rolled into a ledger and nothing was debited; the round was released. Ask GET /slot/${request.gameId}/state ` +
+          '(frame slot.state) for the state now, then spin again with a NEW clientRoundId.',
+      );
     }
 
     if (!outcomeOfSettle.settled && outcomeOfSettle.refused === 'locked') {
@@ -621,7 +680,11 @@ async function runSpin(
     const { balanceAfterBet, balance, progress } = result;
     // AFTER the commit, so these two lines describe money that moved — not
     // pending money a kill could still undo (debt 77's premise, removed by Q3).
-    log.wallet(() => `[${id}] debit ${outcome.totalBet.toLocaleString('en-US')} · ${(balanceAfterBet + outcome.totalBet).toLocaleString('en-US')} → ${balanceAfterBet.toLocaleString('en-US')}`);
+    if (free) {
+      log.wallet(() => `[${id}] FREE round · no debit · the locked bet ${outcome.totalBet.toLocaleString('en-US')} was not taken · balance ${balanceAfterBet.toLocaleString('en-US')}`);
+    } else {
+      log.wallet(() => `[${id}] debit ${outcome.totalBet.toLocaleString('en-US')} · ${(balanceAfterBet + outcome.totalBet).toLocaleString('en-US')} → ${balanceAfterBet.toLocaleString('en-US')}`);
+    }
     if (outcome.totalWin > 0) {
       log.wallet(() => `[${id}] credit ${outcome.totalWin.toLocaleString('en-US')} · ${balanceAfterBet.toLocaleString('en-US')} → ${balance.toLocaleString('en-US')}`);
     }
@@ -642,6 +705,7 @@ async function runSpin(
     log.round(
       () =>
         `[${id}] ${roundId} SETTLED · ${request.gameId} · ` +
+        (free ? 'FREE · ' : '') +
         `bet ${String(outcome.totalBet)} · win ${String(outcome.totalWin)} · ` +
         `stops ${JSON.stringify(outcome.reelStops)} · ` +
         (outcome.seed === null
@@ -649,7 +713,10 @@ async function runSpin(
           : `seed ${outcome.seed}`) +
         // STEP 30: the XP, on the round's own line — committed with it.
         ` · xp +${String(xpGained)} → level ${String(progress.level)} ` +
-        (progress.xpToNext === null ? '(MAX, xp 0)' : `(${String(progress.xp)} / ${String(progress.xpToNext)})`),
+        (progress.xpToNext === null ? '(MAX, xp 0)' : `(${String(progress.xp)} / ${String(progress.xpToNext)})`) +
+        // STEP 89: the declaration, never the state's contents (the platform does not read them).
+        (next.kind === 'free' ? ` · next round FREE at ${next.totalBet.toLocaleString('en-US')}` : '') +
+        (newState === null ? '' : ' · state stored'),
     );
     for (const event of result.events) {
       if (event.type === 'levelUp') {
@@ -765,6 +832,51 @@ function checkOutcome(
     // whole-coins rule is what makes every balance exact, and the wallet is the
     // last place that would notice it had been broken.
     return wrong('answered with numbers a wallet cannot take (§9.1: whole positive coins as plain integers; this platform refuses a payload, it does not repair one)');
+  }
+  return null;
+}
+
+/**
+ * STEP 89 (§19.3 step 4) — THE DECLARATION, CHECKED LIKE THE MONEY. The platform
+ * believes a slot service's `next` only about what it can check (a level that is
+ * a whole index, a bet in whole coins above 0); a FREE round must have been
+ * played at exactly the locked bet (under the owner's A77-4, "a game's bet ladder
+ * only grows", this can never fail: a safety net, C77-24); and a new state may be
+ * no larger than `GAME_STATE_MAX_BYTES` (the owner's Q2). Any failure is a slot
+ * service that answered wrongly: the round is released, nothing debited, 502.
+ * Never named: what the state means, or any feature.
+ */
+function checkDeclaration(
+  outcome: SlotSpinOutcome,
+  locked: Extract<NextRound, { kind: 'free' }> | null,
+  gameId: string,
+  upstream: string,
+): SpinProxyResult | null {
+  const wrong = (why: string): SpinProxyResult => {
+    log.error(`[platform] slot service ${upstream}: ${why} · the round was released; nothing was debited`);
+    return { status: 502, body: slotAnsweredWrongly(gameId, 'spin') };
+  };
+  const next: unknown = outcome.next;
+  if (next !== undefined) {
+    const n = next as { kind?: unknown; betLevel?: unknown; totalBet?: unknown };
+    const wellFormed =
+      typeof next === 'object' && next !== null && !Array.isArray(next) &&
+      (n.kind === 'paid' ||
+        (n.kind === 'free' &&
+          typeof n.betLevel === 'number' && Number.isSafeInteger(n.betLevel) && n.betLevel >= 0 &&
+          typeof n.totalBet === 'number' && Number.isSafeInteger(n.totalBet) && n.totalBet > 0));
+    if (!wellFormed) {
+      return wrong(`declared a next round the platform cannot check (${JSON.stringify(next)}): §19.3 accepts { kind: 'paid' } or { kind: 'free', betLevel: a whole index, totalBet: whole coins above 0 }`);
+    }
+  }
+  if (locked !== null && outcome.totalBet !== locked.totalBet) {
+    return wrong(`played a FREE round at ${String(outcome.totalBet)} coins, not at the locked bet ${String(locked.totalBet)} (§19.3 step 4)`);
+  }
+  if (outcome.state !== undefined && outcome.state !== null) {
+    const bytes = Buffer.byteLength(JSON.stringify(outcome.state), 'utf8');
+    if (bytes > GAME_STATE_MAX_BYTES) {
+      return wrong(`returned a state of ${bytes.toLocaleString('en-US')} bytes, over the platform's limit of ${GAME_STATE_MAX_BYTES.toLocaleString('en-US')} (GAME_STATE_MAX_BYTES, the owner's Q2)`);
+    }
   }
   return null;
 }

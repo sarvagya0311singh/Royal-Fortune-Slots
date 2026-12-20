@@ -2268,6 +2268,21 @@ Assets            loaded by manifest id, never by path; nothing is ever drawn in
 > **§19.S, SUPERSEDED**, so the reason for every change can be read. Every step-77 choice
 > (C77-1 to C77-24) is re-checked in `docs/steps/78-answers-and-questions.md`. **Still design only:**
 > nothing here is built.
+>
+> **2026-12-20 · Step 89 · THE SERVER SIDE IS BUILT** (board ticket PL-1): §19.1 (migration
+> `009_game_state.sql`, exactly as specified, and `rounds.free`), §19.2 (`slot.state` on HTTP and the
+> socket), §19.3 (the decision, the checks, the re-check under the locks, the free round with no
+> debit and no XP, the row moved in the same transaction), §19.4's contract fields and §19.5's
+> recovery. Two readings, recorded in `docs/steps/89-game-state-server.md` and `docs/decisions.md`:
+> **`SpinResult`'s `free`, `state` and `nextRound` are OPTIONAL in the type** (the owner's "all
+> additions optional" for run 87–90; a round settled before step 89 replays without them), though the
+> platform always sends them; and **a game's state is at most 16,384 bytes** (`GAME_STATE_MAX_BYTES`,
+> the owner's Q2). **2026-12-20 · Step 90:** §19.6's first generic bullet is built: the slot cover waits
+> for the art, the config AND `slot.state`, an older platform's 404 reads as "no state, next round paid"
+> (logged once per page), and the kernel KEEPS the state and declaration (`#entryState`) without acting
+> on them. The kernel's reading of `nextRound` (locked bet controls, no prediction on a free round) and
+> hooks H1–H7 are later steps. Still to revise here: §19.4–§19.6 for the owner's Q4
+> and "Q4 FURTHER" (QUESTIONS.md Q51), and §19.3 step 5.3 if Q54 removes the level gate on free rounds.
 
 **The problem.** A game may need state that outlives a spin. Viking Raid's free games need the games
 left, the bet they are locked to, and the feature's running total. Nothing on the server remembered

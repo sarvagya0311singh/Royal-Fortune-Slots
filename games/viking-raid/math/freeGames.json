@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+
+  "note": "Viking Raid's FREE GAMES, as data. NEW at VR-2 (step 88): Synth Run has no such file and never will (GDD §2.1 row 14: 'Synth Run has NO free games and never will'). A game's folder that holds this file has free games; one that does not, has none. That is how the slot service and the client can tell, from data, without an `if` naming a game (CLAUDE.md).",
+
+  "theRule": "`minScatters` or more `scatter` symbols visible anywhere in the 15 cells of a BASE spin (at most one per reel, GDD D9) award `baseAward` free games. The same number or more DURING free games award `freeAward` more. Four or five scatters give the same as three (D12). THERE IS NO CAP on retriggers and NO CEILING on free games, ever (D16 a; the owner's Q5): no field here limits them, and none may be added. Free games spin the BASE reelset (D14: one reel set), at the TRIGGERING spin's total bet (D13), with NO multiplier (D15) and no bet taken; each free game's line wins are scored exactly as a base spin's (§8.3), and the trigger spin's own line wins are paid as a base spin's (D18). No field says any of that, on purpose: each is the absence of a feature (a second reelset, a multiplier, a cap), and a field such as `multiplier: 1` would invite someone to change it.",
+
+  "whyTheScatterIsNamedTwice": "symbols.json marks the scatter (`\"scatter\": true`) because it is a property of the SYMBOL (it pays nothing, it ends every run); this file names it because it is the symbol the FEATURE counts. The two must agree: the simulator refuses a folder where they do not (tools/sim/maths.ts), and the VR-2 handoff note proposes the same check for the validator.",
+
+  "balance": "The scatter's frequency on the strips (reelStrips.json) is what keeps free games balanced, not a cap (Q5). One spin, base or free, shows 3 or more scatters with chance p = 1 in 121.3 (exact: reelStrips.json's provenance). Each free game then adds 5 more with chance p, so the expected number of free games per trigger is 8 ÷ (1 − 5p) = 8.3441, finite because 5p = 0.0412 is far below 1. The full figures, the feature's length percentiles and the rare worst case are in math-spec.json and tools/sim/reports/viking-raid-rtp.md.",
+
+  "provenance": "THE OWNER'S NUMBERS: 8 free games for 3 or more scatters in the base game (his brief, kept at gate 1, GDD D12); 5 more for 3 or more during free games (CHANGED by him at gate 1 from his brief's 8: GDD Q4); 4 or 5 the same as 3 (D12 a); no cap (D16 a, Q5). Written as this file at VR-2 (step 88, 2026-12-20) by the mathematician; the field names are a PROPOSAL for the lead's validator and the backend (the VR-2 handoff note).",
+
+  "scatter": "SCATTER",
+  "minScatters": 3,
+  "baseAward": 8,
+  "freeAward": 5
+}

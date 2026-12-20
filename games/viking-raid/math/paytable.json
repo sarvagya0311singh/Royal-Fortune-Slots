@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+
+  "note": "lineWin = paytable[symbol][count] × totalBet (ARCHITECTURE §8.5), rounded to the nearest whole coin (§8.5 as amended at step 85, the owner's Q39 b). The value is the FULL line win as a multiplier of the TOTAL BET, and may be a decimal (0.1 = a tenth of the total bet, the owner's Q36 b). The same shape and meaning as Synth Run's paytable.json.",
+
+  "whyEveryEntryIsWritten": "All 27 entries appear even though whole rows repeat (the three middle pictures share a row, the five wooden ranks share a row), so the evaluator reads paytable[symbol][count] and never learns that values are shared, and giving one symbol its own numbers later is a JSON edit.",
+
+  "whyWildAndScatterAreAbsent": "WILD (Thor's hammer) has no row because it does not pay on its own (§8.3, GDD D4). SCATTER has no row because it pays nothing at all (GDD D10): it only triggers free games (freeGames.json). Both are `pays: false` in symbols.json, and the validator's P4 refuses a row for a non-paying symbol. A line LED by the scatter therefore pays nothing; the real engine needs a zero row to score such a line without throwing, which is a finding for the backend and the lead in the VR-2 handoff note, NOT a row added here.",
+
+  "provenance": "DESIGNED AT VR-2 (step 88, 2026-12-20) BY THE MATHEMATICIAN, AND MEASURED: the RTP of record is EXACT (tools/sim, path A3) and a 10,000,000-spin Monte Carlo through the real engine agrees (math-spec.json; tools/sim/reports/viking-raid-rtp.md). THE THREE TIERS ARE THE OWNER'S (GDD D5 a: 'the horned helmet on top; the axe, the longship and the raven in the middle; the wood symbols low'), so the middle three share one row and the five ranks share one row, as Synth Run's pictures and royals do; THE MAGNITUDES ARE MINE, inside his rules: every row rises strictly, the tiers show at EVERY count (HELMET 0.5 / 3 / 10 is 2.5, 2 and 2.5 times a middle picture's 0.2 / 1.5 / 4, which is 2, 3.75 and 4.4 times a rank's 0.1 / 0.4 / 0.9), every pay is a whole number of hundredths of the total bet (step 85; the validator's C2), and, following the owner's words for Synth Run (Q32: 'high symbol should be giving 3 or 4 times, and low symbol [...] below the bet'), a rank's line never pays the stake (its five of a kind is 0.9×) and a middle picture's five of a kind is 4×, the HELMET's 10× the one larger pay. HOW THE VALUES WERE FOUND, in order, each figure computed with the simulator's exact formula on the final strips (reelStrips.json): Synth Run's step-86 pays mapped across (HELMET 0.1 / 3 / 8, the middle 0.1 / 1.5 / 4, the ranks 0.1 / 0.5 / 1) gave 88.262800 % with free games, below the band, and showed no tier at three of a kind; HELMET 0.5 / 3 / 10, the middle 0.2 / 1.5 / 4 and the ranks 0.1 / 0.5 / 1 gave 97.081900 %, above it; the ranks' four and five of a kind lowered to 0.4 and 0.9 (both below the stake) gave 93.729893 %, inside. RESULT, exact over all 28,161,315 stop combinations: the base game's line wins return 705,608 / 804,609 = 87.695763 %; with the free games (freeGames.json) the RTP is 565,623,134,488 / 603,460,773,045 = 93.729893 %, inside the owner's 93 %-94 % (P5). WHERE THE 87.70 LINE POINTS COME FROM: the HELMET 11.01, the three middle pictures 51.16, the five ranks 25.52; by length, three of a kind 22.05, four 34.05, five 31.60. THE CEILING (§9.3): the largest pay is HELMET × 5 = 10, so one spin's largest theoretical win is 50 lines × 10 = 500 × the total bet (betLevels.json); the largest win the strips can actually produce on one spin is 53.8× (4 of the 28,161,315 combinations). A free game is one spin, so the same bound holds for each; a whole feature has no fixed maximum (the owner's Q5).",
+
+  "paytable": {
+    "HELMET":   { "3": 0.5, "4": 3,   "5": 10 },
+    "AXE":      { "3": 0.2, "4": 1.5, "5": 4 },
+    "LONGSHIP": { "3": 0.2, "4": 1.5, "5": 4 },
+    "RAVEN":    { "3": 0.2, "4": 1.5, "5": 4 },
+    "A":        { "3": 0.1, "4": 0.4, "5": 0.9 },
+    "K":        { "3": 0.1, "4": 0.4, "5": 0.9 },
+    "Q":        { "3": 0.1, "4": 0.4, "5": 0.9 },
+    "10":       { "3": 0.1, "4": 0.4, "5": 0.9 },
+    "9":        { "3": 0.1, "4": 0.4, "5": 0.9 }
+  }
+}

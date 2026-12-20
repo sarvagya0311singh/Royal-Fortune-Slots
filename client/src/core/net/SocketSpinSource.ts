@@ -17,13 +17,14 @@
 // duplication is real and named (step 25's debt list): the checks belong AT the
 // seam rather than inside each transport, and moving them means editing
 // `HttpSpinSource.ts`, one of step 23's files, which this step does not touch.
-import type { RoundStateResponse, SlotConfig, SpinRequest, SpinResult } from '@rfs/contracts';
+import type { RoundStateResponse, SlotConfig, SlotStateResponse, SpinRequest, SpinResult } from '@rfs/contracts';
 import { SCHEMA_VERSION } from '@rfs/contracts';
 
 import { assertSchemaVersion } from '../http';
 import { log, rid } from '../log';
 import { describeNoReply } from '../netSummary';
 import type { SpinSource } from '../SpinSource';
+import { readSlotState } from '../slotState';
 import type { Socket } from './Socket';
 
 // Page-load counters, the HTTP source's four. **NOT what `window.slotStats()`
@@ -83,6 +84,12 @@ export class SocketSpinSource implements SpinSource {
     }
     this.#gameId = gameId;
     return body;
+  }
+
+  /** STEP 90 (§19.2): the player's state in a game, as one `slot.state` frame. See `SpinSource.state`. */
+  async state(gameId: string): Promise<SlotStateResponse> {
+    await this.#session();
+    return readSlotState(gameId, () => this.#socket.request('slot.state', { gameId }));
   }
 
   /**

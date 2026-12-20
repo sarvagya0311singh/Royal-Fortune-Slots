@@ -47,6 +47,7 @@ import {
   answerRound,
   answerSessionOpen,
   answerSlotConfig,
+  answerSlotState, // step 89
   answerSpin,
 } from './answers.js';
 import { ALLOWED_ORIGINS, IDLE_TIMEOUT_MS, PING_INTERVAL_MS, PING_MISSES_ALLOWED } from './config.js';
@@ -65,7 +66,7 @@ const log = createLogger('platform');
 const MAX_FRAME_BYTES = 64 * 1024;
 
 /** The six types, for the "no such type" answer — the socket's version of the 404's route list. */
-const TYPES: readonly SocketRequestType[] = ['session.open', 'games', 'slot.config', 'slot.spin', 'round', 'balance', 'player.name', 'player.delete'];
+const TYPES: readonly SocketRequestType[] = ['session.open', 'games', 'slot.config', 'slot.state', 'slot.spin', 'round', 'balance', 'player.name', 'player.delete'];
 
 /**
  * STEP 47: every live connection in THIS process with a session bound, by
@@ -504,6 +505,12 @@ class Connection {
         const gameId = payload.gameId;
         if (typeof gameId !== 'string' || gameId === '') return refuse(400, 'slot.config needs a gameId', 'The HTTP route reads it from the path: GET /slot/:gameId/config. The frame carries it as payload.gameId.');
         return answerSlotConfig(storage, gameId, this.session);
+      }
+      // STEP 89 (§19.2): the player's state in a game; the same answer as GET /slot/:gameId/state.
+      case 'slot.state': {
+        const gameId = payload.gameId;
+        if (typeof gameId !== 'string' || gameId === '') return refuse(400, 'slot.state needs a gameId', 'The HTTP route reads it from the path: GET /slot/:gameId/state. The frame carries it as payload.gameId.');
+        return answerSlotState(storage, gameId, this.session);
       }
       case 'slot.spin': {
         const gameId = payload.gameId;

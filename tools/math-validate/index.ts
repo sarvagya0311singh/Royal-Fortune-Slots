@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// tools/math-validate — the checker for `games/synth-run/math/`.
+// tools/math-validate — the checker for a game's math folder (`games/<id>/math/`; every game with no argument, step 88).
 //
 // WHAT IT IS. A program that reads the six JSON files in a game's math folder
 // and refuses the ones that break a rule. It is run by `pnpm math:validate`.
@@ -60,7 +60,8 @@
 // if anything failed, 0 otherwise.
 // ---------------------------------------------------------------------------
 
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -78,7 +79,35 @@ const REPO = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
  * than one that crashes, so it is worth the sentence: `resolve` returns the
  * argument unchanged when it is already absolute.
  */
-const MATH_DIR = resolve(REPO, process.argv[2] ?? 'games/synth-run/math');
+/*
+ * STEP 88 · WITH NO ARGUMENT, EVERY GAME. `pnpm math:validate` used to check
+ * only `games/synth-run/math`; a second game (Viking Raid, VR-2) would then have
+ * been checked only by whoever remembered to type its path. Now no argument
+ * means "every `games/<id>/math` folder", each validated by this same program
+ * in its own child process (the rules below are top-level code with module
+ * state, written for one folder; a child per folder keeps them that way), and
+ * the exit code is 1 if any folder fails. With a path it behaves exactly as
+ * before: the slot service's start gate and `pnpm deploy` always pass one.
+ */
+if (process.argv[2] === undefined) {
+  const gamesDir = join(REPO, 'games');
+  const folders = readdirSync(gamesDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(join(gamesDir, d.name, 'math')))
+    .map((d) => join('games', d.name, 'math'))
+    .sort();
+  let worst = 0;
+  for (const folder of folders) {
+    const child = spawnSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), folder], {
+      cwd: REPO,
+      stdio: 'inherit',
+    });
+    worst = Math.max(worst, child.status ?? 1);
+  }
+  console.log(`math-validate · ${folders.length} game folder(s): ${folders.join(', ')} · ${worst === 0 ? 'all pass' : 'FAILED (above)'}`);
+  process.exit(worst);
+}
+
+const MATH_DIR = resolve(REPO, process.argv[2]);
 
 const SCHEMA_VERSION = 1;
 
@@ -214,6 +243,8 @@ interface Symbol_ {
   id: string;
   pays: boolean;
   substitutes: boolean;
+  /** STEP 88 (VR-2): optional; absent = false. Synth Run's file has none. Checked by S6–S7. */
+  scatter?: unknown;
 }
 
 const symbols: Symbol_[] = [];
@@ -831,6 +862,239 @@ if (betLevels.length > 0 && pays.length > 0) {
       `JavaScript's float error; a product that is really a fraction of a coin would be paid by the ` +
       `rounding instead of by the maths. Change the pay (a multiple of 0.01 always lands on a whole ` +
       `coin while every bet level divides by 100) or the bet level.`,
+  );
+}
+
+// --- STEP 88 · THE SCATTER, FREE GAMES, THE LADDER, THE RTP TARGET ----------
+//
+// Added for Viking Raid (VR-2, gate 2), from the schema the mathematician
+// proposed in docs/handoffs/2026-12-20-mathematician-VR-2.md. Every rule below
+// except B7 applies ONLY to a folder that has a scatter, a `freeGames.json` or a
+// `math-spec.json`; Synth Run has none of the three, so its 35 rules and their
+// results are exactly what they were. Like everything above, these rules READ
+// POSITIONS AND COUNT; they score nothing (the file's first rule). FG7's
+// probability is counting copies on a strip, not evaluating a spin.
+
+/** Reads an OPTIONAL file: absent → `undefined`, no failure; present but malformed → a failure and `null`. */
+function readOptionalJson(name: string): unknown | null | undefined {
+  const path = join(MATH_DIR, name);
+  if (!existsSync(path)) return undefined;
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')) as unknown;
+  } catch (e) {
+    failures.push({ rule: 'F3 · an optional file, when present, parses', where: name, message: `\`${relative(REPO, path)}\` is not valid JSON: ${(e as Error).message}` });
+    return null;
+  }
+}
+
+const freeGamesFile = readOptionalJson('freeGames.json');
+const mathSpecFile = readOptionalJson('math-spec.json');
+
+// S6 · S7 — the scatter, marked in data.
+const badMarks = symbols.filter((s) => s.scatter !== undefined && typeof s.scatter !== 'boolean');
+const scatters = symbols.filter((s) => s.scatter === true);
+if (badMarks.length > 0 || scatters.length > 0) {
+  check(
+    'S6 · at most one symbol is the scatter, marked with a boolean',
+    'symbols.json',
+    badMarks.length === 0 && scatters.length <= 1,
+    () =>
+      `${scatters.length} symbol(s) carry \`"scatter": true\` (${scatters.map((s) => s.id).join(', ') || 'none'})` +
+      `${badMarks.length > 0 ? ` and ${badMarks.map((s) => s.id).join(', ')} carr${badMarks.length > 1 ? 'y' : 'ies'} a \`scatter\` that is not a boolean` : ''}. ` +
+      `Viking Raid's GDD (D3) has ONE scatter, the red shield; \`scatter\` is a boolean so the ` +
+      `simulator, the service and this validator find it from data, never from a name in code. ` +
+      `Absent means false.`,
+  );
+}
+const scatter = scatters.length === 1 ? scatters[0] : undefined;
+if (scatter !== undefined) {
+  check(
+    'S7 · the scatter never pays and the wild never stands in for it',
+    'symbols.json',
+    scatter.pays === false && scatter.substitutes === false,
+    () =>
+      `\`${scatter.id}\` is the scatter but is marked \`"pays": ${String(scatter.pays)}\`, \`"substitutes": ${String(scatter.substitutes)}\`. ` +
+      `GDD D10: the scatter pays nothing (it only triggers free games, so P4 then refuses a ` +
+      `paytable row for it). GDD D11: the wild never replaces the scatter, and §8.3's wild ` +
+      `substitutes for PAYING symbols only, so a scatter must be neither a paying symbol nor the ` +
+      `substitute. A scatter that paid on lines would be read two ways, as a line and as a trigger.`,
+  );
+}
+
+// FG — the free-games file (VR-2). Present ⇔ the game has a scatter.
+/** The owner's numbers (GDD Q3, Q4, D12; brief "8 free games"; gate 1: "5 MORE, not 8"). */
+const DECIDED_FREE_GAMES = { minScatters: 3, baseAward: 8, freeAward: 5 } as const;
+/** The only non-text fields the file may hold. Any other number or object is refused (FG6): no field may cap free games (Q5). */
+const FREE_GAMES_FIELDS = new Set(['schemaVersion', 'scatter', 'minScatters', 'baseAward', 'freeAward']);
+
+if (freeGamesFile !== undefined || scatter !== undefined) {
+  const fg = isObj(freeGamesFile) ? freeGamesFile : null;
+  check(
+    'FG1 · freeGames.json declares the scatter and three whole-number counts',
+    'freeGames.json',
+    fg !== null &&
+      fg.schemaVersion === SCHEMA_VERSION &&
+      typeof fg.scatter === 'string' &&
+      isInt(fg.minScatters) && (fg.minScatters as number) >= 1 &&
+      isInt(fg.baseAward) && (fg.baseAward as number) >= 1 &&
+      isInt(fg.freeAward) && (fg.freeAward as number) >= 0,
+    () =>
+      fg === null
+        ? `${scatter !== undefined ? `symbols.json marks \`${scatter.id}\` as the scatter, but ` : ''}\`freeGames.json\` is ${freeGamesFile === undefined ? 'missing' : 'not a JSON object'}. ` +
+          `A scatter exists only to trigger free games (GDD D10); without the file nothing says how many, ` +
+          `so the service could not play them and the simulator could not price them.`
+        : `\`freeGames.json\` needs \`"schemaVersion": 1\`, \`scatter\` (a symbol id), and the whole numbers ` +
+          `\`minScatters\` (≥ 1), \`baseAward\` (≥ 1) and \`freeAward\` (≥ 0); found ` +
+          `${JSON.stringify({ schemaVersion: fg.schemaVersion, scatter: fg.scatter, minScatters: fg.minScatters, baseAward: fg.baseAward, freeAward: fg.freeAward })}. ` +
+          `A free game is a whole spin: half an award is not a number of spins.`,
+  );
+  if (fg !== null) {
+    check(
+      'FG2 · freeGames.json names the symbol marked as the scatter',
+      'freeGames.json × symbols.json',
+      scatter !== undefined && fg.scatter === scatter.id,
+      () =>
+        `\`freeGames.json\` names \`${String(fg.scatter)}\` but symbols.json marks ` +
+        `${scatter === undefined ? 'no symbol' : `\`${scatter.id}\``} with \`"scatter": true\`. The two must agree: ` +
+        `symbols.json says what the symbol IS (so the line rules can treat it), freeGames.json what it ` +
+        `DOES. A disagreement is a trigger counted on one symbol and lines broken on another.`,
+    );
+    check(
+      'FG3 · the free-games counts are the owner\'s: 3 scatters, 8 games, 5 more',
+      'freeGames.json',
+      fg.minScatters === DECIDED_FREE_GAMES.minScatters &&
+        fg.baseAward === DECIDED_FREE_GAMES.baseAward &&
+        fg.freeAward === DECIDED_FREE_GAMES.freeAward,
+      () =>
+        `Found minScatters ${String(fg.minScatters)}, baseAward ${String(fg.baseAward)}, freeAward ${String(fg.freeAward)}; ` +
+        `decided: 3, 8, 5. The owner's brief: "When three scatter symbols land, the player gets 8 free ` +
+        `games"; at gate 1 (2026-12-12): "3 or more scatters DURING free games give 5 MORE free games, ` +
+        `not 8", and "4 or 5 scatters give the same as 3" (GDD Q3, Q4, D12). These are not tuning ` +
+        `knobs: the mathematician balances with the scatter's frequency (Q5), never with the awards. ` +
+        `Changing one is the owner's decision; then change this rule with it.`,
+    );
+    const extra = Object.entries(fg).filter(([k, v]) => typeof v !== 'string' && !FREE_GAMES_FIELDS.has(k)).map(([k]) => k);
+    check(
+      'FG6 · freeGames.json holds no other setting, so nothing can cap free games',
+      'freeGames.json',
+      extra.length === 0,
+      () =>
+        `\`freeGames.json\` holds ${extra.map((k) => `\`${k}\``).join(', ')}, which is not one of ` +
+        `${[...FREE_GAMES_FIELDS].join(', ')} (text fields are notes and are allowed). The owner, Q5: "NO ` +
+        `SAFETY CEILING on free games, ever." A setting this validator does not know could be a cap ` +
+        `(a maximum, a limit on retriggers) that the service would obey and nothing else would check.`,
+    );
+  }
+
+  // FG4 · FG5 · FG7 — the scatter on the strips.
+  if (scatter !== undefined && rows > 0) {
+    for (const [setName, strips] of reelsets) {
+      strips.forEach((strip, r) => {
+        if (!Array.isArray(strip)) return;
+        const n = strip.length;
+        const at = strip.map((s, i) => [i, s] as const).filter(([, s]) => s === scatter.id).map(([i]) => i);
+        const close: string[] = [];
+        for (let a = 0; a < at.length; a++) {
+          for (let b = a + 1; b < at.length; b++) {
+            const gap = Math.min((at[b] - at[a]) % n, (at[a] - at[b] + n) % n);
+            if (gap < rows) close.push(`${at[a]} and ${at[b]} (${gap} apart)`);
+          }
+        }
+        check(
+          `FG4 · ${scatter.id} never appears twice in any ${rows}-row window of a strip, wrap-around included`,
+          `reelStrips.json · ${setName} · reel ${r + 1}`,
+          close.length === 0,
+          () =>
+            `Reel ${r + 1} of "${setName}" holds \`${scatter.id}\` at positions ${close.join('; ')} of ${n}. ` +
+            `A window shows ${rows} consecutive positions (§8.2, with wrap-around), so two scatters closer ` +
+            `than ${rows} can both be in view. GDD D9 (owner, gate 1): "at most one scatter per reel", so ` +
+            `that "three scatters" always means three reels, which is also what the simulator's exact ` +
+            `formula assumes (a reel shows the scatter with probability ${rows} × copies ÷ length).`,
+        );
+      });
+      const reelsWith = strips.filter((s) => Array.isArray(s) && s.includes(scatter.id)).length;
+      const need = isObj(freeGamesFile) && isInt(freeGamesFile.minScatters) ? (freeGamesFile.minScatters as number) : DECIDED_FREE_GAMES.minScatters;
+      check(
+        `FG5 · ${scatter.id} is on enough reels to trigger free games`,
+        `reelStrips.json · ${setName}`,
+        reelsWith >= need,
+        () =>
+          `\`${scatter.id}\` is on ${reelsWith} reel(s) of "${setName}"; ${need} scatters are needed for free games, ` +
+          `and at most one shows per reel (D9), so free games could never trigger.`,
+      );
+      if (isObj(freeGamesFile) && isInt(freeGamesFile.freeAward) && isInt(freeGamesFile.minScatters)) {
+        // P(a reel shows the scatter) = rows × copies ÷ length (exact under FG4); P(min or more) by
+        // the Poisson-binomial sum, in floating point: this guards a factor of ~25 from the edge
+        // today (5p = 0.041), not a last digit; the simulator gives the exact fraction.
+        const q = strips.map((s) => (Array.isArray(s) && s.length > 0 ? (rows * s.filter((x) => x === scatter.id).length) / s.length : 0));
+        let dist = [1];
+        for (const qr of q) {
+          const next = new Array<number>(dist.length + 1).fill(0);
+          dist.forEach((pk, k) => {
+            next[k] += pk * (1 - qr);
+            next[k + 1] += pk * qr;
+          });
+          dist = next;
+        }
+        const p = dist.slice(freeGamesFile.minScatters as number).reduce((a, b) => a + b, 0);
+        const award = freeGamesFile.freeAward as number;
+        check(
+          'FG7 · the expected number of free games per trigger is finite',
+          `freeGames.json × reelStrips.json · ${setName}`,
+          award * p < 1,
+          () =>
+            `freeAward ${award} × P(${String(freeGamesFile.minScatters)} or more scatters on a spin) ${p.toFixed(6)} = ` +
+            `${(award * p).toFixed(4)}, which is not below 1. With no cap (Q5), a feature of free games then ` +
+            `has an INFINITE expected length (E = baseAward ÷ (1 − freeAward × p)): every feature would ` +
+            `on average never end. Make the scatter rarer (fewer copies, longer strips).`,
+        );
+      }
+    }
+  }
+}
+
+// B7 — the decided ladder (step 82, the owner's 2026-12-13 reset; GDD D2 a: Viking Raid takes the
+// same). Applies to EVERY game: Synth Run's ladder is the decided one, so it passes unchanged.
+// BL-1 (the owner's later rework) will change this constant on purpose; until then a different
+// ladder in any game is a mistake, not a design.
+const DECIDED_LADDER = {
+  betLevels: [100_000, 200_000, 300_000, 500_000, 750_000, 1_000_000, 2_000_000, 3_000_000, 5_000_000, 10_000_000],
+  defaultLevel: 0,
+  minPlayerLevels: [1, 1, 1, 2, 3, 4, 5, 6, 8, 10],
+} as const;
+if (isObj(betsFile)) {
+  const same =
+    JSON.stringify(betsFile.betLevels) === JSON.stringify(DECIDED_LADDER.betLevels) &&
+    betsFile.defaultLevel === DECIDED_LADDER.defaultLevel &&
+    JSON.stringify(betsFile.minPlayerLevels) === JSON.stringify(DECIDED_LADDER.minPlayerLevels);
+  check(
+    'B7 · the bet ladder is the decided one (step 82), the same for every slot',
+    'betLevels.json',
+    same,
+    () =>
+      `Found betLevels ${JSON.stringify(betsFile.betLevels)}, defaultLevel ${JSON.stringify(betsFile.defaultLevel)}, ` +
+      `minPlayerLevels ${JSON.stringify(betsFile.minPlayerLevels)}. Decided (the owner, 2026-12-13, step 82, ` +
+      `"for every slot"; Viking Raid's GDD D2 a, "Synth Run's bet ladder"): ${JSON.stringify(DECIDED_LADDER)}. ` +
+      `The rework is BL-1, the owner's; until it is decided, a different ladder is a mistake. And from ` +
+      `now on a live level's value never changes (Q4): a pending free game holds its bet forever.`,
+  );
+}
+
+// MS1 — math-spec.json's RTP target (§15.2's RTP contract), when a game has one.
+if (mathSpecFile !== undefined) {
+  const t = isObj(mathSpecFile) && isObj(mathSpecFile.target_rtp) ? mathSpecFile.target_rtp : null;
+  check(
+    'MS1 · math-spec.json declares an RTP target band between 0 and 1',
+    'math-spec.json',
+    isObj(mathSpecFile) &&
+      mathSpecFile.schemaVersion === SCHEMA_VERSION &&
+      t !== null &&
+      typeof t.min === 'number' && typeof t.max === 'number' &&
+      t.min > 0 && t.min <= t.max && t.max < 1,
+    () =>
+      `\`math-spec.json\` needs \`"schemaVersion": 1\` and \`"target_rtp": { "min": <number>, "max": <number> }\` ` +
+      `with 0 < min ≤ max < 1 (found ${JSON.stringify(t)}). It is the RTP contract §15.2 checks a game's ` +
+      `measured RTP against; the owner's band is 93 %–94 % (P5), written 0.93 and 0.94.`,
   );
 }
 

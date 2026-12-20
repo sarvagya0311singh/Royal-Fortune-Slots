@@ -90,7 +90,7 @@
 // (14 rolls them, 16 animates the change). Scale-to-fit and the
 // letterbox ARE done as of step 07 and are NOT here either: they are one transform on `#stage-root`, installed once
 // per page by main.ts, and this screen is simply inside it (§6.0).
-import type { PlayerProgress, SpinResult } from '@rfs/contracts';
+import type { PlayerProgress, SlotStateResponse, SpinResult } from '@rfs/contracts';
 import { loadGamePack, gamePackUrl } from '../core/assets';
 import { idsWithPrefix, listFor, preloader } from '../core/preload';
 import { createLoadingCover } from '../ui/LoadingCover';
@@ -145,6 +145,8 @@ import type { SendResult, SpinListener, SpinTransition } from '../core/fsm/SpinF
 import { SPIN_EVENTS, SPIN_STATES, TRANSITION_COUNT, transitions } from '../core/fsm/transitions';
 import type { SpinEvent, SpinState } from '../core/fsm/transitions';
 import { timing } from '../core/timing';
+import { slotEntryArrived } from '../core/coverSequence'; // step 90
+import { entryStateAfter } from '../core/slotState'; // step 90
 // TYPE ONLY for `SpinFace` — `GameScene.ts` names Pixi. The two step-18 modules
 // below are VALUE imports and Pixi-free by construction: `Autoplay.ts` imports
 // only `SpinFsm`, and `SpinButtonIntents.ts` imports Pixi as TYPES only (a
@@ -185,6 +187,14 @@ declare global {
      * survives" is measured with.
      */
     slot: SlotModel | null;
+    /**
+     * STEP 90 · DEBUG HANDLE — the player's state in the mounted game and the next
+     * round's money facts, as the server last said (`slot.state` on entry, then
+     * each spin result); null when no game screen is up. Synth Run's is always
+     * `{ state: null, nextRound: { kind: 'paid' } }`. Read-only: nothing in the
+     * kernel acts on it yet (the game's client code will, VR-3).
+     */
+    slotState: (() => SlotStateResponse | null) | null;
     /**
      * TEMPORARY DEBUG HANDLE — the reels, or null when no game screen is up.
      *
@@ -466,6 +476,7 @@ window.slotStats = () => ({
 // for a missing asset pack. Found by the ten-lap harness, which read it before
 // the first entry.
 window.slot = null;
+window.slotState = null;
 window.reels = null;
 window.spin = null;
 window.motion = null;
@@ -629,6 +640,15 @@ export class GameScreen implements Screen {
    * still shows it for 0.8 s (L2).
    */
   #cover: LoadingCover | null = null;
+
+  /**
+   * STEP 90 (§19.2, §19.6): the player's state in this game and the next round's
+   * money facts, as the server last told them: from `slot.state` on entry, then
+   * from each spin result. KEPT, NOT READ: the state is the game's own (A77-1),
+   * for its client code later (VR-3, hook H1). Null when not mounted. Synth Run's
+   * is always "no state, next round paid".
+   */
+  #entryState: SlotStateResponse | null = null;
 
   /**
    * The machine's maths, once it lands. Null while loading, and after a failure.
@@ -1004,7 +1024,7 @@ export class GameScreen implements Screen {
    * the boot's total time the MAXIMUM of three waits instead of their sum.
    */
   async #boot(host: HTMLDivElement): Promise<void> {
-    if (import.meta.env.DEV) log.scene(() => `entering ${this.#gameId}: asking for the asset pack, the slot config and the renderer chunk`);
+    if (import.meta.env.DEV) log.scene(() => `entering ${this.#gameId}: asking for the asset pack, the slot config, the player's state (slot.state) and the renderer chunk`);
     const cover = this.#cover;
     try {
       // STEP 69: the pack's manifest first, so the pictures start downloading
@@ -1019,13 +1039,18 @@ export class GameScreen implements Screen {
         },
         () => {},
       );
-      const [module, pack, config] = await Promise.all([
+      // STEP 90 (§19.2, §19.6): THE FOURTH THING THE COVER WAITS FOR, the player's
+      // state in this game (`slot.state`), asked side by side with the other three
+      // so it adds no wait of its own unless it is the slowest. Synth Run's answer
+      // is always "no state, next round paid"; an older platform's 404 reads the
+      // same (C77-21). Kept in `#entryState` for the game's own client code (VR-3).
+      const { module, pack, config, state } = await slotEntryArrived({
         // THE CHUNK BOUNDARY, and the only edge from the client's static graph
         // to the renderer. A static import here would put 481 KB of Pixi back
         // into the lobby's bundle — step 03 measured exactly that, and the
         // import graph is the bundle.
-        import('./GameScene'),
-        packLoad,
+        module: import('./GameScene'),
+        pack: packLoad,
         // §6.6's "one response": the reelset, the paytable, the paylines, the
         // bet ladder AND the balance, assembled by the platform (§5's B → P → S)
         // and fetched fresh on every entry. Nothing caches it — see
@@ -1035,9 +1060,12 @@ export class GameScreen implements Screen {
         // `this.#session.then((s) => fetchSlotConfig(this.#gameId, s.sessionId))`;
         // the session is now the SOURCE's business, because a session is a
         // property of the connection and at step 25 there is no id to pass.
-        this.#spins.join(this.#gameId),
-      ]);
+        config: this.#spins.join(this.#gameId),
+        state: this.#spins.state(this.#gameId),
+      });
       if (this.#host !== host) return;
+      this.#entryState = state;
+      window.slotState = () => this.#entryState;
 
       // STEP 69 (L1, L6, L7): NOTHING OF THE GAME SCREEN IS BUILT UNTIL EVERY
       // PICTURE IT USES IS DOWNLOADED AND DECODED. The cover's bar follows the
@@ -1079,7 +1107,7 @@ export class GameScreen implements Screen {
       // further down.
       const slot = new SlotModel(config, `${this.#gameId} · GET /slot/${this.#gameId}/config`);
       this.#slot = slot;
-      if (import.meta.env.DEV) log.scene(() => `${this.#gameId}: all three arrived · asset pack loaded · config held by SlotModel · building the scene`);
+      if (import.meta.env.DEV) log.scene(() => `${this.#gameId}: all four arrived · asset pack loaded · config held by SlotModel · state ${this.#entryState?.state === null ? 'none' : 'kept'}, next round ${this.#entryState?.nextRound.kind ?? '?'} · building the scene`);
       window.slot = slot;
 
       // §7.5, AND THE SECOND OVERWRITING MESSAGE IN THE PROJECT. The first was
@@ -2088,6 +2116,8 @@ export class GameScreen implements Screen {
             return;
           }
           this.#clearWatchdog();
+          // STEP 90: the server's word on the state after this round, kept (D64-2: absent = none, paid).
+          this.#entryState = entryStateAfter(this.#gameId, result);
 
           // RECORDED BEFORE THE REELS LAND, deliberately: the headline test
           // logs `result.reelStops` here and reads the grid off the display
@@ -2442,6 +2472,7 @@ export class GameScreen implements Screen {
         // because the spin already happened."
         const play = (): void => {
           this.#lastResult = answer.result;
+          this.#entryState = entryStateAfter(this.#gameId, answer.result); // step 90
           fsm.send('RESULT_FOUND');
         };
         if (!round.dropped) {
@@ -2966,6 +2997,8 @@ export class GameScreen implements Screen {
     this.#slot?.destroy();
     this.#slot = null;
     window.slot = null;
+    window.slotState = null;
+    this.#entryState = null;
     window.reels = null;
     window.spin = null;
     window.motion = null;

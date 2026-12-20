@@ -69,6 +69,7 @@ import {
   answerRound,
   answerSessionOpen,
   answerSlotConfig,
+  answerSlotState, // step 89
   answerSpin,
 } from './answers.js';
 import { CATALOG } from './catalog/games.js';
@@ -312,6 +313,18 @@ const server = createServer((request, response) => {
     return;
   }
 
+  // THE PLAYER'S STATE IN A GAME — `GET /slot/:gameId/state` (step 89, §19.2).
+  // The config route's shape and header, for the same reasons; answered by the
+  // same function as the socket's `slot.state` frame.
+  const slotState = /^\/slot\/([^/]+)\/state$/.exec(path);
+  if (request.method === 'GET' && slotState !== null) {
+    const gameId = slotState[1];
+    void answerSlotState(storage, gameId, sessionOf(request)).then((answer) => {
+      sendJson(response, answer.status, answer.body);
+    });
+    return;
+  }
+
   // THE ROUND-STATE QUERY — `GET /round?clientRoundId=` (step 14).
   //
   // NO `:gameId` SEGMENT, deliberately, unlike its two neighbours. A round is
@@ -468,6 +481,7 @@ const server = createServer((request, response) => {
       'POST /session/open',
       'GET /games',
       'GET /slot/:gameId/config',
+      'GET /slot/:gameId/state',
       'POST /slot/:gameId/spin',
       'GET /round?clientRoundId=',
       'GET /balance',

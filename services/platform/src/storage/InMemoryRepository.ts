@@ -20,6 +20,8 @@
 // the interface type. Step 04 checks that with a grep rather than trusting it.
 import type {
   Coins,
+  GameStateRepository,
+  GameStateRow,
   NewRound,
   Player,
   PlayerRepository,
@@ -56,6 +58,56 @@ type Balances = Map<string, Coins>;
  * one, `players.standing` reads it, `rounds.settle` moves it beside the money.
  */
 type Standings = Map<string, Standing>;
+
+/**
+ * STEP 89 (§19.1): each player's row in each game, keyed player + NUL + game.
+ * Written only by `rounds.settle`; read by `gameStates.find`. The same shape and
+ * the same checks as Postgres's `game_state` (step 28's rule): `checkGameStateRow`
+ * is this Map's copy of the table's CHECK constraints.
+ */
+type GameStates = Map<string, GameStateRow>;
+
+function gameStateKey(playerId: string, gameId: string): string {
+  return `${playerId}\u0000${gameId}`;
+}
+
+/**
+ * The in-memory copy of migration 009's CHECKs (`game_id <> ''`,
+ * `game_state_lock`, the two ranges, `game_state_times`). A row that breaks one
+ * THROWS, as the database's INSERT would: the spin proxy checks every declared
+ * `next` before settling (§19.3 step 4), so reaching this is a programmer error.
+ */
+export function checkGameStateRow(row: GameStateRow): void {
+  const n = row.nextRound;
+  const fault =
+    row.gameId === ''
+      ? "game_id <> ''"
+      : n.kind === 'free'
+        ? !Number.isSafeInteger(n.betLevel) || n.betLevel < 0
+          ? 'locked_bet_level >= 0'
+          : !Number.isSafeInteger(n.totalBet) || n.totalBet <= 0
+            ? 'locked_total_bet > 0'
+            : null
+        : n.kind !== 'paid'
+          ? "next_round IN ('paid', 'free')"
+          : null;
+  const times = row.createdAt <= row.updatedAt ? null : 'game_state_times';
+  if (fault !== null || times !== null) {
+    throw new Error(`game_state: the row for player '${shortKey(row.playerId)}' in '${row.gameId}' breaks the check ${fault ?? times ?? ''}.`);
+  }
+}
+
+class InMemoryGameStateRepository implements GameStateRepository {
+  readonly #rows: GameStates;
+
+  constructor(rows: GameStates) {
+    this.#rows = rows;
+  }
+
+  find(playerId: string, gameId: string): Promise<GameStateRow | undefined> {
+    return Promise.resolve(this.#rows.get(gameStateKey(playerId, gameId)));
+  }
+}
 
 /** STEP 47: retired player id → when (epoch ms). Shared by players (writes) and rounds (reads). */
 type Retired = Map<string, number>;
@@ -237,11 +289,14 @@ class InMemoryRoundRepository implements RoundRepository {
   readonly #balances: Balances;
   readonly #standings: Standings;
   readonly #retired: Retired;
+  /** STEP 89: the rows of §19.1, written here and nowhere else. */
+  readonly #gameStates: GameStates;
 
-  constructor(balances: Balances, standings: Standings, retired: Retired) {
+  constructor(balances: Balances, standings: Standings, retired: Retired, gameStates: GameStates) {
     this.#balances = balances;
     this.#standings = standings;
     this.#retired = retired;
+    this.#gameStates = gameStates;
   }
 
   /** STEP 47: is any round of this player OPEN (reserved, not yet settled or released)? */
@@ -330,23 +385,61 @@ class InMemoryRoundRepository implements RoundRepository {
     // whatever the wallet holds.
     // STEP 47: a retired account takes no money — checked first, as in Postgres.
     if (this.#retired.has(playerId)) return Promise.resolve({ settled: false, refused: 'retired' });
+    // STEP 89 (§19.3 step 5.2): THE RE-CHECK, in Postgres's lock order (player,
+    // then game_state, then the wallet): the row must still be the version the
+    // decision read. Synth Run never has a row and always expects none.
+    const gs = settlement.gameState;
+    const rowKey = gs === undefined ? '' : gameStateKey(playerId, gs.gameId);
+    const row = gs === undefined ? undefined : this.#gameStates.get(rowKey);
+    if (gs !== undefined && (row?.lastRoundId ?? null) !== gs.expectedVersion) {
+      return Promise.resolve({ settled: false, refused: 'stateChanged' });
+    }
     if (before.level < settlement.minPlayerLevel) {
       return Promise.resolve({ settled: false, refused: 'locked', level: before.level });
     }
-    if (held < settlement.totalBet) {
+    // STEP 89 (§19.3 step 5.4): a FREE round takes no debit, so it can never be
+    // refused for funds; its win is credited as any other.
+    const free = gs?.free === true;
+    const debit = free ? 0 : settlement.totalBet;
+    if (held < debit) {
       return Promise.resolve({ settled: false, refused: 'funds', balance: held });
     }
-    const balanceAfterBet = held - settlement.totalBet;
+    const balanceAfterBet = held - debit;
     const balance = balanceAfterBet + settlement.totalWin;
     // STEP 30: the XP, in the same synchronous turn as the money (ruling 2).
     const after = settlement.advance(before);
     const result = settlement.result({ balanceAfterBet, balance }, { before, after });
+    const settledAt = Date.now();
+    // STEP 89 (§19.3 step 5.7): the row, checked like the table's CHECKs BEFORE
+    // anything moves, so a bad row leaves the wallet untouched as a rolled-back
+    // transaction would.
+    let nextRow: GameStateRow | 'clear' | undefined;
+    if (gs !== undefined && gs.declared) {
+      nextRow = {
+        playerId,
+        gameId: gs.gameId,
+        state: gs.state ?? null,
+        nextRound: gs.next,
+        lastRoundId: existing.roundId,
+        createdAt: row?.createdAt ?? settledAt,
+        updatedAt: settledAt,
+      };
+      checkGameStateRow(nextRow);
+    } else if (gs !== undefined && row !== undefined) {
+      nextRow = 'clear';
+    }
     this.#balances.set(playerId, balance);
     this.#standings.set(playerId, after);
+    if (nextRow === 'clear' && row !== undefined) {
+      this.#gameStates.set(rowKey, { ...row, state: null, nextRound: { kind: 'paid' }, lastRoundId: existing.roundId, updatedAt: settledAt });
+    } else if (nextRow !== undefined && nextRow !== 'clear') {
+      this.#gameStates.set(rowKey, nextRow);
+    }
     const settled: RoundRecord = {
       ...existing,
+      betLevel: gs?.betLevel ?? existing.betLevel,
       state: 'SETTLED',
-      settledAt: Date.now(),
+      settledAt,
       totalBet: settlement.totalBet,
       seed: settlement.seed,
       result,
@@ -409,7 +502,8 @@ export function createInMemoryStorage(): Storage {
   const balances: Balances = new Map();
   const standings: Standings = new Map();
   const retired: Retired = new Map();
-  const rounds = new InMemoryRoundRepository(balances, standings, retired);
+  const gameStates: GameStates = new Map();
+  const rounds = new InMemoryRoundRepository(balances, standings, retired, gameStates);
   const sessions = new InMemorySessionRepository(
     (id) => {
       rounds.forgetFencesOf(id);
@@ -427,6 +521,7 @@ export function createInMemoryStorage(): Storage {
     sessions,
     wallets: new InMemoryWalletRepository(balances),
     rounds,
+    gameStates: new InMemoryGameStateRepository(gameStates),
     // STEP 62: nothing to close — the Maps go with the process.
     close: () => Promise.resolve(),
   };

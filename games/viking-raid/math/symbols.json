@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+
+  "note": "The authority on what a symbol IS, for Viking Raid. Eleven symbols: nine pay on a line, one substitutes (the wild) and one triggers free games (the scatter). Every other file in this folder names symbols by the ids declared here. Symbol identity is a string id and NEVER an array index (design brief §2), exactly as in Synth Run's symbols.json, whose shape this file keeps.",
+
+  "whatEachIdShows": "The ids are the mathematician's (GDD Q2: 'The symbol ids belong to the mathematician at gate 2'); the pictures are the GDD's. HELMET = the horned helmet (the top tier, D5). AXE, LONGSHIP, RAVEN = the axe, the longship and the raven (the middle tier, D5). A, K, Q, 10, 9 = the five ranks carved in wood (the low tier, D6). WILD = Thor's hammer, Mjölnir (D4): the id is the same as Synth Run's wild, so every reader that already knows 'the symbol whose substitutes is true' needs nothing new. SCATTER = the red shield with two war horns crossed (D3, D40).",
+
+  "whyThreeBooleans": "`pays` and `substitutes` are Synth Run's two booleans, unchanged in meaning (ARCHITECTURE §8.3): WILD stands in for every PAYING symbol and never pays on its own. `scatter` is NEW at VR-2 (step 88): it marks, as data, the one symbol that counts anywhere in the 15 visible cells, at most one per reel, and triggers free games (GDD D8-D12). It is written on every symbol, true on exactly one, so a reader can check it as it checks `substitutes`. The scatter is marked `pays: false` because it pays nothing, on a line or anywhere (D10), and `substitutes: false` because it never stands in for anything; the wild never stands in for it either (D11). Synth Run's symbols.json has no `scatter` field and is not changed: the proposed rule for the validator (VR-2 handoff note) reads an absent `scatter` as false.",
+
+  "whatTheScatterMeansForLines": "The scatter is not a paying symbol, so (ARCHITECTURE §8.3, GDD Q3) a line it leads on reel 1 pays nothing, a run of a paying symbol ENDS at it (it is neither that symbol nor the wild), and the wild never extends it. This needs no special case in the scoring rule as written; it needs the engine not to throw on a scatter-led line, which is a FINDING in the VR-2 handoff note for the backend and the lead.",
+
+  "provenance": "RULE, not a placeholder: the eleven symbols and their three tiers are the owner's (GDD D3, D4, D5, D6, D40, signed off at gate 1, 2026-12-12). The ids were chosen at VR-2 (step 88, 2026-12-20) by the mathematician: each names what it shows, in capitals like Synth Run's PIC ids and ranks.",
+
+  "symbols": [
+    { "id": "HELMET",   "pays": true,  "substitutes": false, "scatter": false },
+    { "id": "AXE",      "pays": true,  "substitutes": false, "scatter": false },
+    { "id": "LONGSHIP", "pays": true,  "substitutes": false, "scatter": false },
+    { "id": "RAVEN",    "pays": true,  "substitutes": false, "scatter": false },
+    { "id": "A",        "pays": true,  "substitutes": false, "scatter": false },
+    { "id": "K",        "pays": true,  "substitutes": false, "scatter": false },
+    { "id": "Q",        "pays": true,  "substitutes": false, "scatter": false },
+    { "id": "10",       "pays": true,  "substitutes": false, "scatter": false },
+    { "id": "9",        "pays": true,  "substitutes": false, "scatter": false },
+    { "id": "WILD",     "pays": false, "substitutes": true,  "scatter": false },
+    { "id": "SCATTER",  "pays": false, "substitutes": false, "scatter": true  }
+  ]
+}

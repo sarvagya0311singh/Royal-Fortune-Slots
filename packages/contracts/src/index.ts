@@ -633,6 +633,64 @@ export interface SlotSpinRequest {
   readonly betLevel: number;
   /** §8.7. Refused unless the slot service's debug gate is open. */
   readonly forcedOffsets?: readonly number[] | null;
+  /**
+   * STEP 89 (ARCHITECTURE §19.4). `true`: the platform takes no bet for this
+   * round, which is played at the bet the service itself locked (`betLevel` is
+   * then that locked level). SENT ONLY WHEN TRUE, so a request for a game that
+   * never declares a free round, Synth Run, is byte for byte what it was.
+   */
+  readonly free?: boolean;
+  /**
+   * STEP 89 (§19.4). The game's own state, exactly as its slot service last
+   * returned it, handed back unchanged. The platform never reads it. SENT ONLY
+   * WHEN THE PLAYER HAS ONE in this game, so Synth Run never receives it.
+   */
+  readonly state?: unknown;
+}
+
+// ---------------------------------------------------------------------------
+// `NextRound` — the money facts about the NEXT round (step 89, ARCHITECTURE §19.2)
+// ---------------------------------------------------------------------------
+//
+// Generic on purpose: no game and no feature is named. A game's slot service
+// DECLARES it with each outcome; the platform stores it, believes it only about
+// money it can check (a level that is a whole index, a bet of whole coins above
+// 0), and enforces it on the next spin: a free round takes no debit, at the
+// LOCKED bet whatever the client sends (the owner's A77-3). The kernel reads it
+// the way it reads a balance (§19.6, step 90 keeps it for the game's code).
+
+/** The next round is PAID (the default, and Synth Run's only kind), or FREE at a locked bet. */
+export type NextRound =
+  | { readonly kind: 'paid' }
+  | {
+      readonly kind: 'free';
+      /** The LOCKED bet level: an index into the game's betLevels. */
+      readonly betLevel: number;
+      /** The LOCKED total bet in whole coins (§9.1); what the free round is played at, and never debited. */
+      readonly totalBet: number;
+    };
+
+/** "No state, next round paid": what a player with no row in a game has, and what Synth Run always answers. */
+export const NEXT_ROUND_PAID: NextRound = Object.freeze({ kind: 'paid' as const });
+
+// ---------------------------------------------------------------------------
+// `SlotStateResponse` — platform → browser, `GET /slot/:gameId/state` · frame `slot.state`
+// ---------------------------------------------------------------------------
+//
+// STEP 89 (§19.2). Asked when the client ENTERS a game (S3; the owner's Q4
+// "further" and Q18 b: entering a slot from the lobby, which a broken connection
+// returns to). A plain read of the player's row in this game: it never calls the
+// slot service, so it answers even while a Lambda is down. For a game in which the
+// player has no row (Synth Run, always): `{ state: null, nextRound: { kind: 'paid' } }`.
+// Refusals: 401 for no session or an unknown one (`account_deleted` when that is
+// why), 404 for a game this platform has no slot service for.
+
+export interface SlotStateResponse {
+  readonly schemaVersion: number;
+  readonly gameId: string;
+  /** The game's own state, exactly as its slot service wrote it; `null` when it has none. The platform never reads it. */
+  readonly state: unknown;
+  readonly nextRound: NextRound;
 }
 
 // ---------------------------------------------------------------------------
@@ -701,6 +759,16 @@ export interface SlotSpinOutcome {
   readonly seed: string | null;
   /** True when §8.7's forced offsets were used. The round record keeps it. */
   readonly forced: boolean;
+  /**
+   * STEP 89 (§19.4). The game's NEW state after this round; `null` or absent =
+   * none. Opaque to the platform, which stores it with the round in one
+   * transaction and hands it back on the player's next spin in this game. A
+   * service that sends neither this nor `next` (Synth Run's live Lambda, the
+   * owner's A77-8) means "no state, next round paid".
+   */
+  readonly state?: unknown;
+  /** STEP 89 (§19.4). The money facts about the NEXT round; absent = `{ kind: 'paid' }`. */
+  readonly next?: NextRound;
 }
 
 // ---------------------------------------------------------------------------
@@ -767,6 +835,23 @@ export interface SpinResult {
   readonly xpGained: number;
   /** STEP 30. Where the player stands AFTER this spin's XP — §9.7's three numbers. */
   readonly progress: PlayerProgress;
+  /**
+   * STEP 89 (§19.4). `true` when this round took no bet (`balanceAfterBet` then
+   * equals the balance before it, and `xpGained` is 0: XP is coins staked, D17).
+   *
+   * **OPTIONAL IN THE TYPE, ALWAYS SENT BY A STEP-89 PLATFORM.** §19.4 wrote the
+   * three fields "REQUIRED in the type"; the owner's run instruction for steps
+   * 87–90 says every addition is optional, and the code agrees with him: a
+   * round settled BEFORE step 89 is replayed byte for byte from its stored text
+   * (recovery, §19.5), and that text has none of the three, so a required type
+   * would lie about real payloads. A reader treats absence as `false` / `null` /
+   * paid (D64-2). SCHEMA_VERSION is not raised.
+   */
+  readonly free?: boolean;
+  /** STEP 89. The game's state after this round, for the game's own client code; `null` = none. */
+  readonly state?: unknown;
+  /** STEP 89. The money facts about the next round (the kernel reads it, §19.6); absent = paid. */
+  readonly nextRound?: NextRound;
 }
 
 // ---------------------------------------------------------------------------
@@ -905,6 +990,8 @@ export interface SocketRequestPayloads {
   readonly games: Readonly<Record<string, never>>;
   /** `GET /slot/:gameId/config`. */
   readonly 'slot.config': { readonly gameId: string };
+  /** STEP 89 (§19.2): `GET /slot/:gameId/state`. Answered with a `SlotStateResponse`. */
+  readonly 'slot.state': { readonly gameId: string };
   /** `POST /slot/:gameId/spin` — the `SpinRequest` body unchanged, plus the path's `gameId`. */
   readonly 'slot.spin': SpinRequest & { readonly gameId: string };
   /** `GET /round?clientRoundId=`. */

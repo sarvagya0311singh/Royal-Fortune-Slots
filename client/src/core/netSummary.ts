@@ -88,6 +88,14 @@ function shapeOf(body: unknown): string {
   if ('state' in body && 'clientRoundId' in body) {
     return `RoundState  [${rid(String(body.clientRoundId))}] ${String(body.state)} · bal ${num(body.balance)}`;
   }
+  // STEP 90: `slot.state`. The state itself is the game's: only whether there is one is printed.
+  if ('nextRound' in body && 'gameId' in body && !('reelStops' in body)) {
+    const n = isObj(body.nextRound) ? body.nextRound : {};
+    return (
+      `SlotState  ${String(body.gameId)} · ${body.state === null ? 'no state' : 'a state'} · next round ` +
+      (n.kind === 'free' ? `FREE at ${num(n.totalBet)}` : String(n.kind))
+    );
+  }
   if ('grid' in body && 'paylines' in body) {
     const g = isObj(body.grid) ? `${String(body.grid.reels)}×${String(body.grid.rows)}` : '?';
     return (

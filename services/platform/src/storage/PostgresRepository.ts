@@ -51,8 +51,11 @@ import { INSTANCE_LEASE_MS, INSTANCE_RENEW_MS } from '../config.js';
 import type { Standing } from '../levels.js';
 
 import { migrate } from './migrate.js';
+import type { NextRound } from '@rfs/contracts';
 import type {
   Coins,
+  GameStateRepository,
+  GameStateRow,
   NewRound,
   Player,
   PlayerRepository,
@@ -91,7 +94,36 @@ pg.types.setTypeParser(20, (text: string) => {
 export const APPLICATION_NAME = 'rfs-platform';
 
 /** Every table the platform needs after the migrations, or it refuses to start. */
-const TABLES = ['schema_migrations', 'players', 'sessions', 'wallets', 'rounds', 'wallet_entries', 'fences', 'platform_instances'];
+const TABLES = ['schema_migrations', 'players', 'sessions', 'wallets', 'rounds', 'wallet_entries', 'fences', 'platform_instances', 'game_state'];
+
+/** STEP 89: a `game_state` row as `pg` returns it (`json` parsed, `bigint` a Number by the parser above). */
+interface GameStateDbRow {
+  player_id: string;
+  game_id: string;
+  state: unknown;
+  next_round: 'paid' | 'free';
+  locked_bet_level: number | null;
+  locked_total_bet: number | null;
+  last_round_id: string;
+  created_at: number;
+  updated_at: number;
+}
+
+function toGameState(row: GameStateDbRow): GameStateRow {
+  const nextRound: NextRound =
+    row.next_round === 'free' && row.locked_bet_level !== null && row.locked_total_bet !== null
+      ? { kind: 'free', betLevel: row.locked_bet_level, totalBet: row.locked_total_bet }
+      : { kind: 'paid' };
+  return {
+    playerId: row.player_id,
+    gameId: row.game_id,
+    state: row.state ?? null,
+    nextRound,
+    lastRoundId: row.last_round_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
 
 /** A round this process is settling. Never a row; see the header. */
 interface OpenRound {
@@ -460,15 +492,35 @@ class PostgresRoundRepository implements RoundRepository {
       // STEP 47 — A RETIRED ACCOUNT TAKES NO MONEY, checked first, under the
       // lock `retire` also takes. Nothing has been written; COMMIT is a no-op.
       if (row.status !== 'active') return { settled: false, refused: 'retired' };
+      // STEP 89 · §19.3 step 5.2 — THE GAME'S ROW, LOCKED SECOND (players →
+      // game_state → wallets, C77-9), and THE RE-CHECK: it must still be the
+      // version the decision read before the slot service was called. Every
+      // settlement of this player queues on the player row above, so two
+      // rounds that both read "no row" cannot both insert one: the second sees
+      // the first's row here. Synth Run never has a row and expects none.
+      const gs = settlement.gameState;
+      let stateRow: { last_round_id: string } | undefined;
+      if (gs !== undefined) {
+        const found = await c.query<{ last_round_id: string }>(
+          'SELECT last_round_id FROM game_state WHERE player_id = $1 AND game_id = $2 FOR UPDATE',
+          [playerId, gs.gameId],
+        );
+        stateRow = found.rows[0];
+        if ((stateRow?.last_round_id ?? null) !== gs.expectedVersion) return { settled: false, refused: 'stateChanged' };
+      }
       const before: Standing = { level: row.level, xp: row.xp };
       // STEP 30 · 2 — THE GATE, before any money: a locked bet is refused
       // whatever the wallet holds. Nothing has been written; COMMIT is a no-op.
       if (before.level < settlement.minPlayerLevel) {
         return { settled: false, refused: 'locked', level: before.level };
       }
+      // STEP 89 · §19.3 step 5.4 — a FREE round debits nothing (so it can never
+      // be refused for funds) and is still credited its win.
+      const free = gs?.free === true;
+      const debit = free ? 0 : totalBet;
       const moved = await c.query<{ balance: number }>(
         'UPDATE wallets SET balance = balance - $2 + $3 WHERE id = $1 AND player_id = $1 AND balance >= $2 RETURNING balance',
-        [playerId, totalBet, totalWin],
+        [playerId, debit, totalWin],
       );
       const after = moved.rows[0];
       if (after === undefined) {
@@ -488,25 +540,60 @@ class PostgresRoundRepository implements RoundRepository {
         { balanceAfterBet: after.balance - totalWin, balance: after.balance },
         { before, after: standing },
       );
+      // STEP 89: a free round records its LOCKED level and bet (`totalBet` is the
+      // locked bet, checked by the proxy) and `free = true` (§19.1).
+      const betLevel = gs?.betLevel ?? r.betLevel;
       await c.query(
         `INSERT INTO rounds (round_id, player_id, session_id, client_round_id, game_id, bet_level, opened_at, settled_at,
-                             total_bet, seed, forced_offsets, result)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::json, $12::json)`,
+                             total_bet, seed, forced_offsets, result, free)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::json, $12::json, $13)`,
         [
-          r.roundId, playerId, r.sessionId, clientRoundId, r.gameId, r.betLevel, r.openedAt, settledAt,
+          r.roundId, playerId, r.sessionId, clientRoundId, r.gameId, betLevel, r.openedAt, settledAt,
           totalBet, settlement.seed,
           r.forcedOffsets === null ? null : JSON.stringify(r.forcedOffsets),
           // The exact text the reply is made of. JSON (not JSONB) keeps it.
           JSON.stringify(result),
+          free,
         ],
       );
-      await c.query("INSERT INTO wallet_entries (round_id, wallet_id, kind, amount) VALUES ($1, $2, 'debit', $3)", [r.roundId, playerId, totalBet]);
+      // STEP 89: a free round has NO debit entry (§19.1); `amount > 0` would refuse a 0 anyway.
+      if (!free) {
+        await c.query("INSERT INTO wallet_entries (round_id, wallet_id, kind, amount) VALUES ($1, $2, 'debit', $3)", [r.roundId, playerId, totalBet]);
+      }
       if (totalWin > 0) {
         await c.query("INSERT INTO wallet_entries (round_id, wallet_id, kind, amount) VALUES ($1, $2, 'credit', $3)", [r.roundId, playerId, totalWin]);
       }
+      // STEP 89 · §19.3 step 5.7 — THE GAME'S ROW, in the same transaction, AFTER
+      // the round it names (its foreign key). Declared → upsert; an existing row
+      // with nothing declared → reset to no state, next paid; no row and nothing
+      // declared → nothing (Synth Run). The table's CHECKs refuse an impossible
+      // row, which rolls the whole act back: no money moves.
+      if (gs !== undefined && gs.declared) {
+        const n = gs.next;
+        await c.query(
+          `INSERT INTO game_state (player_id, game_id, state, next_round, locked_bet_level, locked_total_bet, last_round_id, created_at, updated_at)
+           VALUES ($1, $2, $3::json, $4, $5, $6, $7, $8, $8)
+           ON CONFLICT (player_id, game_id) DO UPDATE SET
+             state = EXCLUDED.state, next_round = EXCLUDED.next_round, locked_bet_level = EXCLUDED.locked_bet_level,
+             locked_total_bet = EXCLUDED.locked_total_bet, last_round_id = EXCLUDED.last_round_id, updated_at = EXCLUDED.updated_at`,
+          [
+            playerId, gs.gameId,
+            gs.state === null || gs.state === undefined ? null : JSON.stringify(gs.state),
+            n.kind, n.kind === 'free' ? n.betLevel : null, n.kind === 'free' ? n.totalBet : null,
+            r.roundId, settledAt,
+          ],
+        );
+      } else if (gs !== undefined && stateRow !== undefined) {
+        await c.query(
+          `UPDATE game_state SET state = NULL, next_round = 'paid', locked_bet_level = NULL, locked_total_bet = NULL,
+                  last_round_id = $3, updated_at = $4
+            WHERE player_id = $1 AND game_id = $2`,
+          [playerId, gs.gameId, r.roundId, settledAt],
+        );
+      }
       return {
         settled: true,
-        round: { ...r, state: 'SETTLED', settledAt, totalBet, seed: settlement.seed, result },
+        round: { ...r, betLevel, state: 'SETTLED', settledAt, totalBet, seed: settlement.seed, result },
       };
     });
     if (outcome.settled) this.#s.end(playerId, clientRoundId);
@@ -549,6 +636,25 @@ class PostgresRoundRepository implements RoundRepository {
     );
     const row = rows[0];
     return row === undefined ? undefined : toRecord(row);
+  }
+}
+
+/** STEP 89 (§19.2): a plain read, no lock. Written only by `rounds.settle`. */
+class PostgresGameStateRepository implements GameStateRepository {
+  readonly #s: PostgresStorage;
+
+  constructor(s: PostgresStorage) {
+    this.#s = s;
+  }
+
+  async find(playerId: string, gameId: string): Promise<GameStateRow | undefined> {
+    if (!UUID.test(playerId)) return undefined;
+    const { rows } = await this.#s.pool.query<GameStateDbRow>(
+      'SELECT * FROM game_state WHERE player_id = $1 AND game_id = $2',
+      [playerId, gameId],
+    );
+    const row = rows[0];
+    return row === undefined ? undefined : toGameState(row);
   }
 }
 
@@ -632,6 +738,7 @@ export async function openPostgresStorage(databaseUrl: string): Promise<{ storag
       sessions: new PostgresSessionRepository(s),
       wallets: new PostgresWalletRepository(s),
       rounds: new PostgresRoundRepository(s),
+      gameStates: new PostgresGameStateRepository(s),
       // STEP 62 (debt 122): the end of a graceful shutdown. The renewal stops
       // first, so no renewal runs on an ended pool. The lease row is left to
       // expire as a killed process's would: this process's sockets were all

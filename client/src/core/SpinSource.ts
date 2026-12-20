@@ -58,7 +58,7 @@
 // interface would have defeated the point precisely: `SlotModel` and everything
 // above it are supposed to stop knowing where a config came from, and a second
 // live path is a second thing that knows.
-import type { RoundStateResponse, SlotConfig, SpinResult } from '@rfs/contracts';
+import type { RoundStateResponse, SlotConfig, SlotStateResponse, SpinResult } from '@rfs/contracts';
 
 /**
  * Where a slot's config and its spins come from.
@@ -85,6 +85,13 @@ export interface SpinSource {
    * change.
    */
   join(gameId: string): Promise<SlotConfig>;
+  /**
+   * STEP 90 (§19.2): the player's state in `gameId` and whether the next round
+   * is paid or free, asked on entering the game (the slot cover waits for it).
+   * Needs no `join`. An OLDER platform's 404 is read as "no state, next round
+   * paid" (C77-21; `core/slotState.ts`). Synth Run's answer is always that.
+   */
+  state(gameId: string): Promise<SlotStateResponse>;
 
   /**
    * Ask for one spin. §12.2's `SpinResult` comes back.

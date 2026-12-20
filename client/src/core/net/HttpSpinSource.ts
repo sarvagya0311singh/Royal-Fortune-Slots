@@ -35,11 +35,12 @@
 // socket carries lobby AND slot traffic, and a browser that also spoke to the
 // slot service directly would force a second socket or a hybrid at exactly the
 // step that exists to avoid one.
-import type { BalanceResponse, RoundStateResponse, SlotConfig, SpinRequest, SpinResult } from '@rfs/contracts';
+import type { BalanceResponse, RoundStateResponse, SlotConfig, SlotStateResponse, SpinRequest, SpinResult } from '@rfs/contracts';
 import { SCHEMA_VERSION } from '@rfs/contracts';
 
 import { assertSchemaVersion, requestJson } from '../http';
 import type { SpinSource } from '../SpinSource';
+import { readSlotState } from '../slotState';
 
 /**
  * How many configs and how many spins have been ASKED FOR on this page load.
@@ -100,6 +101,11 @@ export function spinSourceStats(): {
 function configPath(gameId: string): string {
   return `/slot/${encodeURIComponent(gameId)}/config`;
 }
+/** STEP 90 (§19.2): `GET /slot/:gameId/state`. */
+function statePath(gameId: string): string {
+  return `/slot/${encodeURIComponent(gameId)}/state`;
+}
+
 function spinPath(gameId: string): string {
   return `/slot/${encodeURIComponent(gameId)}/spin`;
 }
@@ -240,6 +246,12 @@ export class HttpSpinSource implements SpinSource {
    * differently is exactly as bad as the reverse. The platform refuses a
    * mismatch with a 400 naming both numbers.
    */
+  /** STEP 90 (§19.2): the player's state in a game, on entry. See `SpinSource.state`. */
+  async state(gameId: string): Promise<SlotStateResponse> {
+    const { sessionId } = await this.#session;
+    return readSlotState(gameId, () => requestJson<SlotStateResponse>(statePath(gameId), 'GET', sessionHeader(sessionId)));
+  }
+
   async requestSpin(betLevel: number, clientRoundId: string, abandon?: AbortSignal): Promise<SpinResult> {
     spins += 1;
     const { sessionId } = await this.#session;
