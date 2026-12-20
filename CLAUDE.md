@@ -123,7 +123,7 @@ find a conflict that is *not* in the errata, stop and raise it — do not pick a
 
 **Current step: Phase 2 — step 86: SR-3, Synth Run retuned, every three of a kind 0.1×, RTP 93.592988 %
 (step 85, decimal pays rounded to the nearest coin, ran first in the same session by the owner's word;
-steps 73–83 are live since 2026-12-14; steps 84–86 are uncommitted, for the owner's review, and the
-Lambda is NOT redeployed; this line is updated at the end of every step, QUESTIONS.md Q5).
-The game is live at https://client-production-d98bf824.up.railway.app/. The next item is decided
+steps 84–86 are live since 2026-12-15, `docs/releases/2026-12-15.md`, whose record is uncommitted;
+this line is updated at the end of every step, QUESTIONS.md Q5).
+The game is live at https://royal-fortune-slot.up.railway.app/ (the old client-production-d98bf824 address answers 404 since before 2026-12-14). The next item is decided
 by the owner.**
