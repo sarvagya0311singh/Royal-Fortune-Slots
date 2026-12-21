@@ -66,7 +66,7 @@ needs, not whole files, unless a check needs more.
 - **The server decides money. Always.** The slot service rolls and evaluates; the **platform** moves
   the wallet. The service never sees a balance or a player (§5.2) and never declares money the
   platform cannot check.
-- **The golden hashes** (spin `a0531e79…b07a`, maths `6d1797ee…2bcc` since step 83's RTP tuning, `pnpm golden`) must stay
+- **The golden hashes** (spin `bfa6abac…b382`, maths `4c1d4ed8…452c` since step 86's retune, SR-3; step 83's were `a0531e79…b07a` / `6d1797ee…2bcc`; `pnpm golden`) must stay
   **the same** for Synth Run. A different hash is a change to live behaviour: stop and report it.
 - **`pnpm math:validate`** must pass.
 - **`WILD` never appears in reel 1's strip** for Synth Run; the evaluator's correctness depends on

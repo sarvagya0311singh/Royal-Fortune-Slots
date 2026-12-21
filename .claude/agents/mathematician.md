@@ -69,7 +69,7 @@ your ticket needs, not whole files, unless a check needs more.
 
 - **The server decides money. Always.** Your numbers reach players only through the slot service;
   the client never scores anything.
-- **The golden hashes** (spin `a0531e79…b07a`, maths `6d1797ee…2bcc` since step 83's RTP tuning, `pnpm golden`) must stay
+- **The golden hashes** (spin `bfa6abac…b382`, maths `4c1d4ed8…452c` since step 86's retune, SR-3; step 83's were `a0531e79…b07a` / `6d1797ee…2bcc`; `pnpm golden`) must stay
   **the same**. A different hash means Synth Run's maths or engine moved: stop and report it.
 - **`pnpm math:validate`** must pass for every game's maths. Never weaken a check to pass it;
   propose a change to the validator instead.

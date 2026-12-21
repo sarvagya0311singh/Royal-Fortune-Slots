@@ -121,12 +121,9 @@ find a conflict that is *not* in the errata, stop and raise it — do not pick a
 
 ---
 
-**Current step: Phase 2 — run 87–90, by the owner's word (four steps in one session, in order): step 87
-housekeeping DONE; step 88 DONE: VR-2, Viking Raid's maths, exact RTP 93.729893 % with free games, in Lead Review
-for GATE 2 (the owner decides); step 89 DONE: PL-1's server side, ARCHITECTURE §19's game-state storage
-(migration 009, `slot.state`, free rounds enforced by the platform); step 90 DONE: the slot cover waits for
-`slot.state` (an old platform's 404 = no state). Run 87–90 is COMPLETE; Q45–Q57 answered 2026-12-20 (Q45 c: free games
-about one spin in 90, so VR-2 goes to Rework for a retune before gate 2). The next item is decided by the owner.
-Steps 84–86 are live since 2026-12-15 (`docs/releases/2026-12-15.md`, committed and pushed as `fcb7689`);
-this line is updated at the end of every step, QUESTIONS.md Q5.
-The game is live at https://royal-fortune-slot.up.railway.app/ (the old client-production-d98bf824 address answers 404 since before 2026-12-14). Nothing in run 87–90 is deployed.**
+**Current step: Phase 2 — step 91 DONE: VR-2 REWORK (the owner's Q45 c): Viking Raid retuned, free games one base
+spin in 89.5, exact RTP 93.483876 %; GATE 2 PASSED 2026-12-21 ("Approve gate 2"), VR-2 Done, the maths frozen; PL-1 (steps 89–90, the
+game-state storage) SIGNED OFF 2026-12-21, Done (not released); run 87–90 closed (`docs/run-87-90-close.md`).
+Next, when the owner says so: one lead step for Q49, Q54 and §19.4–§19.6 (Q51) before Viking Raid's slot service.
+Steps 84–86 are live since 2026-12-15; this line is updated at the end of every step, QUESTIONS.md Q5.
+The game is live at https://royal-fortune-slot.up.railway.app/ (the old client-production-d98bf824 address answers 404 since before 2026-12-14). Nothing since step 86 is deployed.**

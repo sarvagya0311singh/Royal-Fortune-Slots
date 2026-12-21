@@ -2,6 +2,9 @@
 // rules hold on them, the exact figures are the ones the handoff note and the report quote, and the
 // real engine (with the in-memory zero row for the scatter) agrees with the independent scorer spin
 // by spin. Synth Run's object is checked to be exactly as before VR-2.
+// VR-2 rework (step 91, the owner's Q45 c): the pinned figures are the reworked maths' (reel 1 is 42
+// long with two scatters; a rank's four of a kind pays 0.5), and the hand-traced spin is re-traced on
+// the new reel 1. Step 88's figures are in tools/sim/reports/viking-raid-rtp.md, as history.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -46,25 +49,30 @@ test("the owner's rules hold on Viking Raid's files", () => {
   assert.equal(Object.hasOwn(p, 'WILD'), false);
   // Every pay is a whole number of hundredths (the simulator refuses finer; C2 on the ladder).
   for (const row of Object.values(p)) for (const v of Object.values(row)) assert.ok(Number.isInteger(Math.round(v * 100)) && Math.abs(v * 100 - Math.round(v * 100)) < 1e-9);
-  // The wild never on reel 1, on every other reel; the scatter on all five reels (D8), one copy each.
+  // The wild never on reel 1, on every other reel; the scatter on all five reels (D8): two copies on
+  // reel 1 since the step-91 rework (21 apart, so never two in one window, D9), one on each other reel.
   assert.equal(VR.strips[0].includes('WILD'), false);
   for (let r = 1; r < 5; r++) assert.ok(VR.strips[r].includes('WILD'), `WILD on reel ${String(r + 1)}`);
-  assert.deepEqual(scatterFormula(VR).perReel.map((r) => r.copies), [1, 1, 1, 1, 1]);
+  assert.deepEqual(scatterFormula(VR).perReel.map((r) => r.copies), [2, 1, 1, 1, 1]);
+  // The awards are the owner's and unchanged by the rework: 3 scatters, 8 games, 5 more, no cap field.
+  assert.deepEqual(VR.freeGames, { scatter: 'SCATTER', minScatters: 3, baseAward: 8, freeAward: 5 });
 });
 
 test('the exact figures quoted in the handoff note and the report', () => {
   const lf = lineFormula(VR);
-  assert.equal(lf.combinations, 35n * 39n * 39n * 23n * 23n); // 28,161,315
-  // Base line RTP 705,608 / 804,609 = 87.695763 %.
-  assert.equal(lf.rtpNumerator * 804_609n, 705_608n * lf.denominator);
+  assert.equal(lf.combinations, 42n * 39n * 39n * 23n * 23n); // 33,793,578
+  // Base line RTP 14,429,890 / 16,896,789 = 85.400191 %.
+  assert.equal(lf.rtpNumerator * 16_896_789n, 14_429_890n * lf.denominator);
   const sc = scatterFormula(VR);
-  // Reel r shows the scatter on 3 of its n_r stops: 3/35, 3/39, 3/39, 3/23, 3/23.
-  assert.deepEqual(sc.exactly, [16_588_800n, 9_296_640n, 2_043_648n, 220_320n, 11_664n, 243n]);
+  // Reel r shows the scatter on 3 × copies of its n_r stops: 6/42, 3/39, 3/39, 3/23, 3/23.
+  assert.deepEqual(sc.exactly, [18_662_400n, 11_819_520n, 2_934_144n, 355_968n, 21_060n, 486n]);
   const f = freeGamesFormula(VR, lf, sc);
-  assert.equal(f.triggering, 232_227n); // 220,320 + 11,664 + 243
-  assert.deepEqual([f.trigger.num, f.trigger.den], [25_803n, 3_129_035n]); // one in 121.3
-  assert.deepEqual([f.expectedGames.num, f.expectedGames.den], [1_251_614n, 150_001n]); // 8.344038
-  assert.deepEqual([f.rtp.num, f.rtp.den], [565_623_134_488n, 603_460_773_045n]); // 93.729893 %
+  assert.equal(f.triggering, 377_514n); // 355,968 + 21,060 + 486
+  assert.deepEqual([f.trigger.num, f.trigger.den], [6_991n, 625_807n]); // one in 89.5 (Q45 c: about one in 90)
+  const oneIn = Number(f.trigger.den) / Number(f.trigger.num);
+  assert.ok(oneIn >= 85 && oneIn <= 95, `the trigger, one in ${String(oneIn)}, is outside one in 85 to one in 95`);
+  assert.deepEqual([f.expectedGames.num, f.expectedGames.den], [1_251_614n, 147_713n]); // 8.473283
+  assert.deepEqual([f.rtp.num, f.rtp.den], [2_333_241_063_550n, 2_495_875_393_557n]); // 93.483876 %
   const rtp = Number(f.rtp.num) / Number(f.rtp.den);
   assert.ok(rtp >= 0.93 && rtp <= 0.94, `RTP ${String(rtp)} outside 93 %–94 %`);
 });
@@ -91,14 +99,15 @@ test('Viking Raid: the engine (with the zero row) and the independent scorer agr
 });
 
 test('Viking Raid, traced by hand: the spin that makes the raw engine throw, and what it really pays', () => {
-  // Stops [16, 3, 3, 0, 0]. From reelStrips.json, top to bottom:
-  //   reel 1 (stop 16): HELMET SCATTER RAVEN      reel 2 (stop 3): Q WILD 10
+  // Stops [16, 3, 3, 0, 0]. From reelStrips.json (step 91's reel 1), top to bottom:
+  //   reel 1 (stop 16): HELMET A SCATTER          reel 2 (stop 3): Q WILD 10
   //   reel 3 (stop 3):  K WILD AXE                reel 4 (stop 0): WILD HELMET RAVEN
   //   reel 5 (stop 0):  WILD AXE 9
-  // Line 1 (the middle row) reads SCATTER WILD WILD HELMET AXE: the engine counts SCATTER, WILD,
-  // WILD, a run of 3 "of SCATTER", and throws for want of a paytable row. The rule: 0.
+  // Line 13 [2,1,1,1,2] reads SCATTER WILD WILD HELMET 9: the engine counts SCATTER, WILD, WILD, a
+  // run of 3 "of SCATTER", and throws for want of a paytable row. The rule: 0.
   // Line 12 [0,1,1,1,0] reads HELMET WILD WILD HELMET WILD: HELMET × 5 = 10×.
-  // Line 13 [2,1,1,1,2] reads RAVEN WILD WILD HELMET 9: RAVEN × 3 = 0.2× (the run ends at HELMET).
+  // Line 1 (the middle row) reads A WILD WILD HELMET AXE: A × 3 = 0.1× (the run ends at HELMET).
+  // (Step 88's reel 1 showed HELMET SCATTER RAVEN at stop 16, so line 1 was the throwing line then.)
   const stops = [16, 3, 3, 0, 0];
   const totalBet = VR.betLevels[0];
   assert.throws(
@@ -107,9 +116,9 @@ test('Viking Raid, traced by hand: the spin that makes the raw engine throw, and
     /'SCATTER' ran 3 from reel 1 but has no paytable row/,
   );
   const s = scoreStops(VR, stops, totalBet);
-  assert.equal(s.lineWins[0], 0);
+  assert.equal(s.lineWins[0], 0.1 * totalBet);
   assert.equal(s.lineWins[11], 10 * totalBet);
-  assert.equal(s.lineWins[12], 0.2 * totalBet);
+  assert.equal(s.lineWins[12], 0);
   const mine = independentScorerInHundredths(VR)(stops);
   assert.deepEqual(s.lineWins.map((w) => (w * 100) / totalBet), mine.lines);
 });
