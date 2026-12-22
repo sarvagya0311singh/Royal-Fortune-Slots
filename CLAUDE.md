@@ -137,6 +137,7 @@ screens on stand-in art (`games/viking-raid/client`), in Lead Review for GATE 3,
 blocks only its release (ticket VR-ART, waiting for him); 93, how a game's own client code plugs into the kernel (ARCHITECTURE §6.7);
 94, the frontend agent (`.claude/agents/frontend.md`); 95, Viking Raid's slot service, LOCAL ONLY (VR-4, signed off 2026-12-22;
 `pnpm slot:viking`, `pnpm platform:local`, `pnpm golden:viking`). Viking Raid's maths is frozen since gate 2 (2026-12-21).
+Q64–Q66 are answered (the copy approved; Q66 a, new words when a free game fails, is a small lead step still to do).
 Next: the owner plays Viking Raid locally and decides gate 3 (VR-3); its release still waits for gate 4 and VR-ART.
 Steps 84–86 are live since 2026-12-15; this line is updated at the end of every step, QUESTIONS.md Q5.
 The game is live at https://royal-fortune-slot.up.railway.app/ (the old client-production-d98bf824 address answers 404 since before 2026-12-14). Nothing since step 86 is deployed.**
