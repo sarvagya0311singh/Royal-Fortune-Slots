@@ -682,7 +682,7 @@ The DATA is `slot.state`'s answer on entry and every `SpinResult`, whole and unr
 |---|---|---|
 | `entered(entry)` | once per entry, as the game is shown, with `slot.state`'s answer; and again after a round that was NEVER PLAYED (§7.6 UNKNOWN: lost, or refused as stale because another tab moved the state), with `slot.state` asked again | — (D29, D39: straight in, no popup; with nothing due, let go) |
 | `roundStarted()` | a round's reels start | — (D38: the counter drops now) |
-| `landed(result)` | the reels are down, before any win is shown | how to show it: `stageAOnly` (D18, D47) and the win box's label and its figure before and after (D21, D42); or null for "as any round" |
+| `landed(result)` | the reels are down, before any win is shown | how to show it: `stageAOnly` (D18, D47), the win box's label and its figure before and after (D21, D42), and `insteadOfLoss`, its words in place of a loss message on a round that won nothing (Q62, step 98); or null for "as any round" |
 | `rested(entry)` | a round that landed is over on screen | — (D19, D22, D25, D37: a popup, or the next round) |
 
 **What the kernel does by itself, from `nextRound` alone** (§19.6; a money fact, no feature named): while

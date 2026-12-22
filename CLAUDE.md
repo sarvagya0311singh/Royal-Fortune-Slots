@@ -131,11 +131,12 @@ find a conflict that is *not* in the errata, stop and raise it — do not pick a
 
 ---
 
-**Current step: Phase 2 — step 97 DONE: the free-games RULES section, supplied by the game's own client code (Q60 a); step 98, VR-3's screens, is next in the same run. Step 96 DONE: the owner's commit rule (Branches, above), the board tidied, VR-4 signed off and Q58–Q63 answered. Before it, run 92–95 DONE
+**Current step: Phase 2 — run 97–98 DONE: 97, the free-games RULES section, supplied by the game's own client code (Q60 a); 98, VR-3, Viking Raid's
+screens on stand-in art (`games/viking-raid/client`), in Lead Review for GATE 3, local only. Step 96 DONE: the owner's commit rule (Branches, above), the board tidied, VR-4 signed off and Q58–Q63 answered. Before it, run 92–95 DONE
 (commit `2252d25`, "new game created"), by the owner's word (four steps, in order): 92, Viking Raid's art is INCOMPLETE and
 blocks only its release (ticket VR-ART, waiting for him); 93, how a game's own client code plugs into the kernel (ARCHITECTURE §6.7);
 94, the frontend agent (`.claude/agents/frontend.md`); 95, Viking Raid's slot service, LOCAL ONLY (VR-4, signed off 2026-12-22;
 `pnpm slot:viking`, `pnpm platform:local`, `pnpm golden:viking`). Viking Raid's maths is frozen since gate 2 (2026-12-21).
-Next, when the owner says so: VR-3, Viking Raid's screens, by the frontend (Q58–Q63 are answered; Q60 a was step 97).
+Next: the owner plays Viking Raid locally and decides gate 3 (VR-3); its release still waits for gate 4 and VR-ART.
 Steps 84–86 are live since 2026-12-15; this line is updated at the end of every step, QUESTIONS.md Q5.
 The game is live at https://royal-fortune-slot.up.railway.app/ (the old client-production-d98bf824 address answers 404 since before 2026-12-14). Nothing since step 86 is deployed.**

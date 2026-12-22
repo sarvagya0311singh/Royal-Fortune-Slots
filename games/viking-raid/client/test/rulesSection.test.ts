@@ -1,16 +1,16 @@
 // games/viking-raid/client/test/rulesSection.test.ts — STEP 97: the FREE GAMES section
-// follows the game's data, and the do-nothing `attach` does nothing.
+// follows the game's data.
 //
 // Today: reads the real settings from math/freeGames.json and the real pack from
-// assets/manifest.json, so no expected number is a copy kept here. Later: `attach`'s
-// test is replaced by VR-3's own. WHY HERE: `pnpm --filter @rfs/client test` runs
-// games/*/client/test, and the code under test is this game's.
+// assets/manifest.json, so no expected number is a copy kept here. Later: unchanged
+// (`attach` has its own test since step 98, freeGames.test.ts). WHY HERE:
+// `pnpm --filter @rfs/client test` runs games/*/client/test, and the code under test
+// is this game's.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import type { GameKernel, SlotStateResponse, SpinResult } from '../../../../client/src/core/gameClient.ts';
-import { attach, rulesSection } from '../index.ts';
+import { rulesSection } from '../index.ts';
 
 const json = (path: string): unknown => JSON.parse(readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8'));
 const { scatter, minScatters, baseAward, freeAward } = json('math/freeGames.json') as { scatter: string; minScatters: number; baseAward: number; freeAward: number };
@@ -60,16 +60,4 @@ test('gameData that is there but wrong throws, naming what is wrong: never a gue
     for (const bad of [undefined, null, '8', 2.5, -1]) assert.throws(() => rulesSection({ ...REAL, [key]: bad }), new RegExp(`${key} = `));
   }
   for (const key of ['minScatters', 'baseAward']) assert.throws(() => rulesSection({ ...REAL, [key]: 0 }), new RegExp(`${key} = 0`));
-});
-
-test('attach does nothing yet: it calls nothing the kernel offers, and shows a round as any round', () => {
-  const calls: string[] = [];
-  const kernel = new Proxy({} as GameKernel, { get: (_t, name) => () => { calls.push(String(name)); } });
-  const entry = { state: {}, nextRound: { kind: 'free', betLevel: 1, totalBet: 200_000 } } as unknown as SlotStateResponse;
-  const client = attach(kernel);
-  client.entered(entry);
-  client.roundStarted();
-  assert.equal(client.landed({ free: true } as unknown as SpinResult), null);
-  client.rested(entry);
-  assert.deepEqual(calls, []);
 });

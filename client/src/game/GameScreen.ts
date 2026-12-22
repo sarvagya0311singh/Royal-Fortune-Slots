@@ -2473,7 +2473,10 @@ export class GameScreen implements Screen {
           this.#onServerBalance(result.balance);
           // STEP 93: a game's running figure stays up through a round that wins nothing.
           const running = this.#landing?.winBox ?? null;
-          if (running === null) this.#presentation?.loss();
+          // STEP 98 (Q62): or the game's own words, where a loss message would read wrong.
+          const words = this.#landing?.insteadOfLoss ?? null;
+          if (running === null && words === null) this.#presentation?.loss();
+          else if (running === null) this.#presentation?.notice(words ?? '');
           else this.#presentation?.notice(totalText(running.label, running.to));
           fsm.send('NO_WINS');
           return;
@@ -2583,6 +2586,8 @@ export class GameScreen implements Screen {
         this.#presentation?.end();
         // STEP 93: a game's running figure outlives the round that moved it, until the next one starts.
         if (this.#landing?.winBox) this.#presentation?.notice(totalText(this.#landing.winBox.label, this.#landing.winBox.to));
+        // STEP 98 (Q62): and so do a game's own words, on a round that won nothing; `end()` just cleared them.
+        else if (this.#landing?.insteadOfLoss && this.#wins?.lineWins.length === 0) this.#presentation?.notice(this.#landing.insteadOfLoss);
         void this.#rest(fsm, mine);
         return;
 

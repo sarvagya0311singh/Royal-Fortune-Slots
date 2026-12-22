@@ -59,6 +59,12 @@ export interface Landing {
   readonly stageAOnly: boolean;
   /** The win box: a label and a running figure before and after this round; null = this round's own win, as always. */
   readonly winBox: { readonly label: string; readonly from: number; readonly to: number } | null;
+  /**
+   * STEP 98 (the owner's Q62): what the win box says IN PLACE OF A LOSS MESSAGE, when the
+   * round won nothing and `winBox` is null; until the next round. null = a loss message, as
+   * always. Never shown on a round that won.
+   */
+  readonly insteadOfLoss: string | null;
 }
 
 /** What a game's client code answers with: the four moments of a round on screen. */

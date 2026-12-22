@@ -64,7 +64,7 @@ export const attach: AttachGameClient = (kernel) => {
       if (now === null) return null;
       if (now.added > 0) kernel.stopAutoplay();
       if (now.added > 0 || result.free === true) kernel.holdControls(true);
-      return { stageAOnly: true, winBox: result.free === true ? { label: 'RUNNING', from: last?.running ?? 0, to: now.running } : null };
+      return { stageAOnly: true, winBox: result.free === true ? { label: 'RUNNING', from: last?.running ?? 0, to: now.running } : null, insteadOfLoss: now.added > 0 ? 'ROUNDS WON' : null };
     },
     rested(entry) {
       const wasDue = due;

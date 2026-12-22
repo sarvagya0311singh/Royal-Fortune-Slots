@@ -118,7 +118,7 @@ test('A WHOLE FEATURE: trigger → START popup → free rounds by themselves →
   seam.enter(entry(null, PAID));
   seam.revealed();
   const trigger = round(result({ left: 2, running: 300, added: 2 }, false));
-  assert.deepEqual(trigger, { stageAOnly: true, winBox: null });
+  assert.deepEqual(trigger, { stageAOnly: true, winBox: null, insteadOfLoss: 'ROUNDS WON' });
   assert.ok(log.includes('autoplay off'));
   await flush();
   assert.equal(popup()?.view.title, 'ROUNDS WON');
