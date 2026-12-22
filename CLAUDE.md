@@ -29,8 +29,18 @@ phase 1 looks finished.
 All development is on `dev`. `main` moves only by the owner's `git merge --ff-only dev`.
 Railway deploys from `main`.
 
-Claude Code never commits and never pushes on its own. A step ends with its changes UNCOMMITTED;
-the owner reviews, may edit, and says when to commit and when to push.
+**The owner's commit rule (2026-12-22):**
+
+- COMMIT each finished step automatically, as one commit, ONLY after its checks are all green;
+  message "Step NN: <title>". A step that fails or stops is NOT committed: leave it uncommitted and
+  report.
+- NEVER PUSH unless the owner says "push". NEVER merge into main unless the owner says "release".
+- Never rewrite history: no amend of a pushed commit, no rebase, no reset --hard, no force-push.
+- Subagents never commit; only the lead session commits.
+
+*Superseded on 2026-12-22 by the rule above (this was the rule of 2026-12-11):* ~~Claude Code never
+commits and never pushes on its own. A step ends with its changes UNCOMMITTED; the owner reviews, may
+edit, and says when to commit and when to push.~~
 
 ## The point of the project
 
@@ -121,7 +131,8 @@ find a conflict that is *not* in the errata, stop and raise it — do not pick a
 
 ---
 
-**Current step: Phase 2 — run 92–95 DONE, by the owner's word (four steps, in order): 92, Viking Raid's art is INCOMPLETE and
+**Current step: Phase 2 — step 96 DONE: the owner's commit rule (Branches, above) and the board tidied. Before it, run 92–95 DONE
+(commit `2252d25`, "new game created"), by the owner's word (four steps, in order): 92, Viking Raid's art is INCOMPLETE and
 blocks only its release (ticket VR-ART, waiting for him); 93, how a game's own client code plugs into the kernel (ARCHITECTURE §6.7);
 94, the frontend agent (`.claude/agents/frontend.md`); 95, Viking Raid's slot service, LOCAL ONLY (VR-4, in Lead Review;
 `pnpm slot:viking`, `pnpm platform:local`, `pnpm golden:viking`). Viking Raid's maths is frozen since gate 2 (2026-12-21).

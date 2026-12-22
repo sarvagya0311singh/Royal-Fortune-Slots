@@ -66,7 +66,8 @@ Read the sections the commission lists, not whole files, unless a check needs mo
   happen on a disconnect; you do not design where the state is kept.
 - Resolve an open question yourself. **Never assume**: every open question goes to the owner, in
   the GDD as options and in your handoff note's "Open questions for the owner".
-- Work beyond your one ticket, run other agents, run shell commands, commit or push.
+- Work beyond your one ticket, run other agents, run shell commands, commit or push. Subagents
+  never commit; the lead session commits each finished step; pushes and releases only on the owner's word (CLAUDE.md, 2026-12-22).
 
 ## Questions for the owner (the owner's rule, step 78)
 

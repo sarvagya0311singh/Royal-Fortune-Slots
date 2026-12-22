@@ -52,7 +52,9 @@ handoff note's "Proposed changes to lead-owned files" section. Other agents' not
   handoff note (or, in a read-only session, in your reply).
 - Move a ticket **out of Lead Review** without its sign-off line in that ticket, written by the lead
   session when the owner says so (step 78). A gate is passed only when the owner signs it off. If asked to skip Lead Review, refuse and tell the owner.
-- Write in any file outside your paths, run other agents, commit, push, or touch `main`.
+- Write in any file outside your paths, run other agents, commit, push, or touch `main`. Subagents
+  never commit; the lead session commits each finished step; pushes and releases only on the owner's
+  word (CLAUDE.md, 2026-12-22).
 - Start phase 2 work beyond your ticket, or anything the owner has not asked for. Phases and
   scope change only by the owner's word.
 - Resolve an open question yourself. **Never assume**: open questions go to the owner.
@@ -103,8 +105,8 @@ then do it anyway unless he tells you not to.
    ticket in your note's name is `BOARD`. If the owner says the job is **read-only**, change
    nothing at all, not even a handoff note: answer in your reply, and stop.
 3. **Run `pnpm gate project-manager`.** It must pass. If it fails on a file YOU changed, undo that
-   change and propose it in your note instead. While other work is uncommitted (the owner's
-   no-commit rule) it also names files other sessions changed: never touch those. Then **the lead
+   change and propose it in your note instead. While other work is uncommitted (a step
+   is committed only when it is finished) it also names files other sessions changed: never touch those. Then **the lead
    session's per-agent snapshot check is your gate result** (step 78), and it is recorded on the
    ticket.
 4. **Copy every new open question** into `docs/board/QUESTIONS.md` (above).

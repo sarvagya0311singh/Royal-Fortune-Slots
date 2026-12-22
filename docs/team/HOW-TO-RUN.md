@@ -23,14 +23,17 @@ QUESTIONS.md Q12, "c"); the snapshot check (§0) refuses any file written outsid
 
 ## 0 · Before you call one
 
-- Open Claude Code in this repository, on `dev`. **Nothing is committed by Claude Code** (CLAUDE.md,
-  step 76), so the tree may already hold other sessions' uncommitted work. **Before each call** the
+- Open Claude Code in this repository, on `dev`. **Subagents never commit; the lead session
+  commits each finished step; pushes and releases only on the owner's word** (CLAUDE.md, 2026-12-22).
+  Until its step is finished, the tree may hold other uncommitted work. **Before each call** the
   lead session saves `git status --porcelain=v1 -uall` and a sha256 of every changed or untracked
   file; **after it**, every path that is new or changed is that agent's, and each is looked up with
   `tools/team-gate/ownership.ts`'s `ownersOf`. Any path not the agent's is reported and not kept.
   **That snapshot check is the agent's gate result** (the owner's ruling, step 78), recorded on the
   ticket.
-- Keep the session in the **default** permission mode (it asks before edits), not auto or bypass.
+- **The owner runs the lead session in AUTO mode (his choice, 2026-12-22). Subagents are checked by the
+  same auto-mode classifier. His user settings make git push, git merge and the Lambda deploy always
+  ask him.** (Until 2026-12-22 the rule here was the default permission mode, not auto or bypass.)
   Per the docs, a subagent with no `permissionMode` "inherits the main conversation's permission
   mode", and in bypass, accept-edits or auto mode it runs in that mode too. Neither of our role
   files sets one, so whatever you allow the lead session, you allow the agent.
@@ -103,9 +106,9 @@ The four gates (T6): **1** GDD sign-off · **2** maths freeze · **3** playable 
   **Done**. The sign-off line, and that move, are the only things on the board anyone but the
   project manager writes. Until step 76 the line was in your own hand, and the project manager
   refused (correctly, under the old T6) a line passed on by a session.
-- **Commit only when you say so** (CLAUDE.md, step 76). Claude Code never commits or pushes on its
-  own. When you do commit, `pnpm lint` must pass. (Until step 76 this said: "Then commit the agent's
-  work and your sign-off on `dev`, one commit".)
+- **Commits (the owner's rule, 2026-12-22, CLAUDE.md):** subagents never commit; the lead session
+  commits each finished step, only after its checks are all green; pushes and releases only on the
+  owner's word. (From step 76 until then: "Commit only when you say so".)
 - **Reject:** say so, and the lead session writes `Rejected by the owner, <YYYY-MM-DD>: <your notes>`
   instead. The project
   manager moves it to **Rework**, and Rework is done before any new work.
@@ -121,7 +124,8 @@ The four gates (T6): **1** GDD sign-off · **2** maths freeze · **3** playable 
   quietly. That variable comes after the `model` field in the docs' order.
 - A subagent "starts without your conversation history". Whatever it must know has to be in the
   files (the board, the handoffs, the brief), not in what you said earlier in the chat.
-- So: call one, let it finish its one ticket, read its note, review, sign off or reject, commit.
+- So: call one, let it finish its one ticket, read its note, review, sign off or reject; the lead
+  session commits.
   Only then call the next.
 
 ## 7 · Questions: one table, answered at the end of every run (the owner's rule, step 78)

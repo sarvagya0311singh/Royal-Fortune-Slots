@@ -227,13 +227,13 @@ for the owner. **Next is VR-3**, Viking Raid's screens, **Ready** for the fronte
 - **Done:** 2026-12-21, moved from Lead Review by the lead session with the sign-off line below (the owner's
   ruling, step 78). Built, not released: the platform with migration 009, then the client (step 89 §5). The
   Lead Review text below is kept as the ticket's record.
-- **Status:** **Lead Review** since 2026-12-20 (step 91), moved from In Progress by the project manager
-  on the lead session's instruction. **Both steps are done:** step 89, the server side
+- **Status:** **Done**, signed off 2026-12-21. Before that, in **Lead Review** from 2026-12-20 (step 91),
+  moved from In Progress by the project manager on the lead session's instruction. **Both steps are done:**
+  step 89, the server side
   ([`docs/steps/89-game-state-server.md`](../steps/89-game-state-server.md)), and step 90, the client
   side ([`docs/steps/90-game-state-client.md`](../steps/90-game-state-client.md)). The run's close is
-  [`docs/run-87-90-close.md`](../run-87-90-close.md). **It waits for the owner's sign-off.** **Done**
-  only after the owner's sign-off line below, written by the lead session when he says so (step 78);
-  **Rework** if he sends it back.
+  [`docs/run-87-90-close.md`](../run-87-90-close.md). It waited there for the owner's sign-off, now
+  given: the sign-off line below, written by the lead session (step 78).
 - **Before (history):** **In Progress** from 2026-12-20 (step 87). The lead built it in steps 89–90 of
   run 87–90, side by side with VR-2.
 - **Not named in this ticket:** the rest of §19.9 (the other kernel hooks, the validator's "a bet
@@ -316,12 +316,13 @@ say so, and moves PL-1 to Done with it. The project manager does not.
 - **Done:** 2026-12-21, GATE 2 PASSED (the maths freeze), moved from Lead Review by the lead session with the sign-off
   line below (the owner's ruling, step 78). Viking Raid's maths is frozen at step 91's figures: exact RTP
   93.483876 %, free games one base spin in 89.5. The Lead Review text below is kept as the ticket's record.
-- **Status:** **Lead Review** for **gate 2** since 2026-12-20 (step 91, part 5), moved from Rework by
-  the project manager on the lead session's instruction. The rework is done: the mathematician's
-  rework note and the backend's re-review are written, both gate results are recorded below, and the
-  lead's independent check of the rework is recorded below. **It waits for the owner:** approve gate 2
-  (the maths freeze) or send VR-2 back to Rework with his notes. **Done** only after the owner's
-  sign-off line below, written by the lead session when he says so (step 78). The new summary is
+- **Status:** **Done**, signed off 2026-12-21 (gate 2). Before that, in **Lead Review** for **gate 2**
+  from 2026-12-20 (step 91, part 5), moved from Rework by the project manager on the lead session's
+  instruction. The rework is done: the mathematician's rework note and the backend's re-review are
+  written, both gate results are recorded below, and the lead's independent check of the rework is
+  recorded below. It waited there for the owner, who approved
+  gate 2 (the maths freeze): the sign-off line below, written by the lead session (step 78). The summary
+  he reviewed is
   "The rework's gate-2 candidate, for the owner, in plain words", below.
 - **In Rework (history):** **Rework** from 2026-12-20 (step 91, part 2) until this move, moved from
   Lead Review by the project manager on the lead session's instruction. **Gate 2 was not signed
@@ -694,11 +695,12 @@ say so, and moves VR-2 to Done with it. The project manager does not.
 - **Gate:** — (not one of the four; reviewed by the owner in Lead Review like every ticket)
 - **Delivers:** Synth Run's first measured RTP (P6: measured, not tuned), from a simulator in
   `tools/sim/` run against Synth Run's real engine.
-- **Status:** **Lead Review** since 2026-12-13, **straight from Ready**. It never sat in In
-  Progress: the lead session called the mathematician and then the backend on 2026-12-13 itself,
+- **Status:** **Done**, signed off 2026-12-20. Before that, in **Lead Review** from 2026-12-13,
+  **straight from Ready**. It never sat in In Progress: the lead session called the
+  mathematician and then the backend on 2026-12-13 itself,
   with no project-manager commission note in between. Both agents' handoff notes are written and both
-  gate results are recorded below. It waits for the owner. **Done** only after the owner's sign-off
-  line below, written by the lead session when he says so (step 78); **Rework** if he sends it back.
+  gate results are recorded below. It waited there for the owner's sign-off, now given: the sign-off
+  line below, written by the lead session (step 78).
 - **Done:** 2026-12-20, moved from Lead Review by the lead session with the sign-off line below
   (the owner's ruling, step 78). The Lead Review text above and below is kept as the ticket's record.
 - **Gate result:** while several sessions' work is uncommitted, **the lead session's per-agent
@@ -803,12 +805,13 @@ say so, and moves SR-1 to Done with it. The project manager does not.
   anyway; **Q28 a**, deploy with no open rounds.
 - **Delivers:** Synth Run's maths tuned into 93 %–94 % (new pays and new reel strips), proved by the
   SR-1 simulator, with the golden re-recorded and the parity test passing on the new maths.
-- **Status:** **Lead Review** since 2026-12-14, **opened directly in Lead Review**. It never sat in
+- **Status:** **Done**, signed off 2026-12-20. Before that, in **Lead Review** from 2026-12-14,
+  **opened directly in Lead Review**. It never sat in
   Backlog, Ready or In Progress: it was decided, done and checked in one step (step 83), the lead
   session calling the mathematician and then the backend itself, the way SR-1 went from Ready straight
   to Lead Review. Both agents' handoff notes are written and both gate results are recorded below. It
-  waits for the owner. **Done** only after the owner's sign-off line below, written by the lead session
-  when he says so (step 78); **Rework** if he sends it back.
+  waited there for the owner's sign-off, now given: the sign-off line below, written by the lead session
+  (step 78).
 - **Done:** 2026-12-20, moved from Lead Review by the lead session with the sign-off line below
   (the owner's ruling, step 78). The Lead Review text above and below is kept as the ticket's record.
 - **Gate result:** while several sessions' work is uncommitted, **the lead session's per-agent
@@ -900,12 +903,12 @@ say so, and moves SR-2 to Done with it. The project manager does not.
 - **Delivers:** Synth Run's maths retuned: every three of a kind pays 0.1× the total bet, new four and
   five pays, new even reels, RTP inside 93 %–94 %, proved by the SR-1 simulator (exact, and Monte Carlo
   through the real engine), with the golden re-recorded and the parity test passing on the new maths.
-- **Status:** **Lead Review** since 2026-12-15, **opened directly in Lead Review**. It never sat in
+- **Status:** **Done**, signed off 2026-12-20. Before that, in **Lead Review** from 2026-12-15,
+  **opened directly in Lead Review**. It never sat in
   Backlog, Ready or In Progress: it was decided, done and checked in one step (step 86), the lead
   session calling the mathematician and then the backend itself, as for SR-2. Both agents' handoff
-  notes are written and both gate results are recorded below. It waits for the owner. **Done** only
-  after the owner's sign-off line below, written by the lead session when he says so (step 78);
-  **Rework** if he sends it back.
+  notes are written and both gate results are recorded below. It waited there for the owner's
+  sign-off, now given: the sign-off line below, written by the lead session (step 78).
 - **Done:** 2026-12-20, moved from Lead Review by the lead session with the sign-off line below
   (the owner's ruling, step 78). The Lead Review text above and below is kept as the ticket's record.
 - **Gate result:** while several sessions' work is uncommitted, **the lead session's per-agent

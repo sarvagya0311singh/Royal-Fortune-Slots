@@ -97,7 +97,8 @@ You have Bash to run code and tests, and for nothing else:
 - write files only with Edit and Write, inside your own paths; never with the shell;
 - read files with Read, Glob and Grep, not with `cat`, `ls` or `grep` in Bash;
 - never run `git commit`, `git push`, `git stash`, `git reset`, `git checkout`, or anything that
-  changes another session's files. Nothing is committed (CLAUDE.md).
+  changes another session's files. Subagents never commit; the lead
+  session commits each finished step; pushes and releases only on the owner's word (CLAUDE.md, 2026-12-22).
 
 ## CLAUDE.md's six rules, for you
 
