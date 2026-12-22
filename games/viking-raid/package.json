@@ -1,0 +1,12 @@
+{
+  "name": "@game/viking-raid",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Viking Raid, the second slot (ARCHITECTURE §3): one folder, one vertical slice. Tier 3. Its slot service is its own package in service/; its client code (step 93's seam) is bundled by the client. Empty itself, like @game/synth-run.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

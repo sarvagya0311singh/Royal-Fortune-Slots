@@ -719,6 +719,19 @@ export const game = {
   reelFrame: { ...REEL_FRAME } as Rect,
 
   /**
+   * STEP 93 (ARCHITECTURE §6.7; GDD D20, §8.4) — THE ONE REGION A GAME'S OWN CLIENT
+   * CODE MAY WRITE IN: a plate above the reels. 360 × 28 in the 30-pixel strip
+   * between the top bar (it ends at 66) and the reel frame (it starts at 96): one
+   * pixel clear of each, centred, so it touches neither the frame's border nor a
+   * symbol. The picture on it is the game's own (`game.plate`, 360 × 28, 720 × 56
+   * at @2x), when its pack has one; the text is live and shrinks to fit.
+   * A PROPOSAL until gate 3, when the frontend and the owner see it with art.
+   */
+  plate: { x: (stage.width - 360) / 2, y: 67, width: 360, height: 28 } as Rect,
+  /** The plate's text: its room each side, and the size it starts at. */
+  plateText: { inset: 14, size: 17 },
+
+  /**
    * The bottom bar, `bar.bg` — design brief §3, "1180 × 78 (0, 722)".
    *
    * Its Y is DERIVED, never typed — 800 − 78 = 722, which is the number §3

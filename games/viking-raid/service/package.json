@@ -1,0 +1,31 @@
+{
+  "name": "@game/viking-raid-service",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Viking Raid's own slot service (ARCHITECTURE §5.2, §19): stateless, Lambda-shaped. GET /slot/viking-raid/config and POST /slot/viking-raid/spin, with the game's own free games carried in an opaque state. LOCAL ONLY since step 95: not packaged, not deployed (ticket VR-ART blocks its release).",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "//start": "Runs the COMPILED output, so `pnpm -r build` must have run. No watcher: the maths is read once at load, so an edit to a math file needs a restart.",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "//start:debug": "The same service with §8.7's forced-offsets gate OPEN, through Node's own --env-file (it works in cmd.exe and PowerShell). A missing debug.env makes Node refuse to start.",
+    "start:debug": "node --env-file=debug.env dist/index.js",
+    "//typecheck": "The tests, typechecked: strip-types erases types without checking them. See tsconfig.test.json.",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "//test": "BUILDS FIRST, with this package's dependencies (`...`): the tests read dist/, so a stale build would be tested instead of the source.",
+    "test": "pnpm --filter @game/viking-raid-service... build && pnpm typecheck && node --disable-warning=ExperimentalWarning --experimental-strip-types --test test/*.test.ts",
+    "//golden": "Prints the golden hashes NOW beside the recorded ones. Never writes golden.json (test/print-golden.ts).",
+    "golden": "pnpm --filter @game/viking-raid-service... build && node --disable-warning=ExperimentalWarning --experimental-strip-types test/print-golden.ts"
+  },
+  "//dependencies": "All three are WORKSPACE edges pointing inward (to packages/); no third-party code. @rfs/contracts: the wire's shapes. @rfs/math-engine: the line scoring. @rfs/server-log: the server's logger.",
+  "dependencies": {
+    "@rfs/contracts": "workspace:*",
+    "@rfs/math-engine": "workspace:*",
+    "@rfs/server-log": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2"
+  }
+}

@@ -43,7 +43,7 @@
 // are all 404. That is not caution, it is ARCHITECTURE §6.6 made MECHANICAL
 // rather than remembered — the rule that no maths reaches the browser is now
 // enforced by the only code that could have broken it.
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync, readdirSync } from 'node:fs';
 import { cp, mkdir, readdir, stat } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -220,6 +220,46 @@ function gameAssets(): Plugin {
  * the status code. Saying which directory was searched turns "it did not work"
  * into "the file is not where the manifest says".
  */
+/** STEP 93: the generated module's name, and Vite's convention for a module with no file. */
+const GAME_CLIENTS = 'virtual:rfs-game-clients';
+
+/**
+ * STEP 93 (ARCHITECTURE §6.7) — WHICH GAMES HAVE CLIENT CODE OF THEIR OWN, listed
+ * by the build. Generates one module: game id → a lazy import of
+ * `games/<id>/client/index.ts`, for every game that has the file. So no file in
+ * `client/src` names a game or holds a path into `games/`, and each game's code
+ * is a chunk of its own that only its players fetch. This config is where it
+ * belongs: it already walks `games/*` for the art, just below.
+ *
+ * `RFS_GAME_CLIENT_STUB=<id>=<path>` (DEV SERVER ONLY, ignored by a build) puts a
+ * file in place of a game's client code: how the seam's test stub is driven in a
+ * real browser before a real game client exists. Folders are read at start.
+ */
+function gameClients(): Plugin {
+  let serving = false;
+  return {
+    name: 'rfs:game-clients',
+    configResolved(config) {
+      serving = config.command === 'serve';
+    },
+    resolveId(id) {
+      return id === GAME_CLIENTS ? `\0${GAME_CLIENTS}` : undefined;
+    },
+    load(id) {
+      if (id !== `\0${GAME_CLIENTS}`) return undefined;
+      const found = new Map<string, string>();
+      for (const entry of existsSync(GAMES_DIR) ? readdirSync(GAMES_DIR, { withFileTypes: true }) : []) {
+        const file = join(GAMES_DIR, entry.name, 'client', 'index.ts');
+        if (entry.isDirectory() && existsSync(file)) found.set(entry.name, file);
+      }
+      const stub = serving ? process.env.RFS_GAME_CLIENT_STUB : undefined;
+      if (stub !== undefined && stub.includes('=')) found.set(stub.slice(0, stub.indexOf('=')), resolve(CLIENT_DIR, stub.slice(stub.indexOf('=') + 1)));
+      const rows = [...found].map(([gameId, file]) => `  ${JSON.stringify(gameId)}: () => import(${JSON.stringify(file.split(sep).join('/'))}),`);
+      return `export const gameClients = {\n${rows.join('\n')}\n};\n`;
+    },
+  };
+}
+
 function notFound(res: { statusCode: number; setHeader: (k: string, v: string) => void; end: (b: string) => void }, url: string): void {
   res.statusCode = 404;
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -232,5 +272,5 @@ function notFound(res: { statusCode: number; setHeader: (k: string, v: string) =
 }
 
 export default defineConfig({
-  plugins: [gameAssets()],
+  plugins: [gameAssets(), gameClients()],
 });

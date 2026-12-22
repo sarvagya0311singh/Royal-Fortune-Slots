@@ -519,8 +519,8 @@ async function runSpin(
           body: {
             error: `the slot service for '${request.gameId}' refused this spin (HTTP 4xx)`,
             hint:
-              'The maths refused the request itself (a bet level it does not have, or forced ' +
-              'offsets with its debug gate shut). Nothing was debited: the round was released, ' +
+              'The maths refused the request itself (a bet level it does not have, forced ' +
+              'offsets with its debug gate shut, or a stored game state it cannot use). Nothing was debited: the round was released, ' +
               'so this clientRoundId may be reused.',
           },
         };

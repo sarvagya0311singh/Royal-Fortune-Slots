@@ -55,6 +55,24 @@ importers:
         specifier: ^22.10.2
         version: 22.20.1
 
+  games/viking-raid: {}
+
+  games/viking-raid/service:
+    dependencies:
+      '@rfs/contracts':
+        specifier: workspace:*
+        version: link:../../../packages/contracts
+      '@rfs/math-engine':
+        specifier: workspace:*
+        version: link:../../../packages/math-engine
+      '@rfs/server-log':
+        specifier: workspace:*
+        version: link:../../../packages/server-log
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.1
+
   packages/contracts:
     devDependencies:
       '@types/node':

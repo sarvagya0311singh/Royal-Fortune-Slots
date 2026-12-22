@@ -14,10 +14,11 @@ not Claude Code's experimental "agent teams" (T1). Documentation read on 2026-12
 | **product-manager** | `product-manager.md` | `docs/gdd/**`, its notes | step 74 (P3 pair a) | VR-1, Viking Raid's GDD (gate 1, Done) |
 | **mathematician** | `mathematician.md` | `games/*/math/**`, `tools/sim/**`, its notes | step 79 (P3 pair b) | SR-1, the RTP simulator against Synth Run's real engine |
 | **backend** | `backend.md` | `games/*/service/**`, its notes | step 79 (P3 pair b) | SR-1, with the mathematician |
+| **frontend** | `frontend.md` | `games/*/client/**`, its notes | step 94 (P3 pair c) | VR-3, Viking Raid's screens on Synth Run's stand-in art (gate 3) |
 
-The frontend (P3 pair c) is not written yet. Every other path is the lead's (the owner's). The
-mathematician and the backend have Bash, for `pnpm` commands on their own work only (their role
-files say so). It is NOT enforced by a hook or a permission rule (the owner's answer to
+Every other path is the lead's (the owner's). The mathematician, the backend and the frontend have
+Bash, for `pnpm` commands on their own work only (their role files say so). The docs, read again on
+2026-12-22: a specifier such as `Bash(git push *)` in `disallowedTools` "still removes the whole tool". It is NOT enforced by a hook or a permission rule (the owner's answer to
 QUESTIONS.md Q12, "c"); the snapshot check (§0) refuses any file written outside an agent's paths.
 
 ## 0 · Before you call one

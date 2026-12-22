@@ -209,6 +209,14 @@ export interface SpinInput {
    * it (§4).
    */
   readonly wild: SymbolId;
+  /**
+   * STEP 95 (the owner's Q49 a): a symbol that is on the strips, pays nothing and
+   * counts anywhere (a scatter), for a game that has one. A line led by it is
+   * skipped, a run ends at it as at any other symbol, and the wild never extends
+   * it. Counting scatters is the game's, not the engine's. ABSENT for a game with
+   * none (Synth Run), and then nothing here is any different.
+   */
+  readonly scatter?: SymbolId;
 }
 
 /** What one spin came to. */
@@ -269,7 +277,7 @@ export interface SpinOutcome {
  * nothing may be added that does." The owner reversed it (Q36 b, Q39 b).
  */
 export function evaluateSpin(input: SpinInput): SpinOutcome {
-  const { strips, stops, rows, paylines, paytable, totalBet, wild } = input;
+  const { strips, stops, rows, paylines, paytable, totalBet, wild, scatter } = input;
 
   if (stops.length !== strips.length) {
     throw new Error(
@@ -343,6 +351,12 @@ export function evaluateSpin(input: SpinInput): SpinOutcome {
 
     // S — what this line is a run OF. Never the wild (checked above).
     const symbol = line[0];
+
+    // STEP 95 (Q49 a): a line LED BY THE SCATTER pays nothing: it is no paying
+    // symbol, so there is nothing for the wild to stand in for. Skipped, not scored
+    // as a zero: no event, so nobody downstream has to filter a win of 0 coins. The
+    // throw below keeps catching a symbol whose row is really missing.
+    if (scatter !== undefined && symbol === scatter) continue;
 
     // The LEADING run, from reel 1 rightwards. `break`, not `continue`: the
     // first mismatch ends the run, which is what makes `A X A A A` worth

@@ -628,6 +628,88 @@ Consequences, all intended:
 The edit loop is: change a JSON file → restart the slot service → re-enter the slot → the
 game has changed. No rebuild.
 
+### 6.7 A game's own client code — the smallest seam (step 93)
+
+**The need.** Viking Raid's free games need screen behaviour that is THE GAME'S (the owner's principle,
+§19): a counter, popups, games that play by themselves, a running total. The kernel (`client/src/core`,
+`client/src/game`, `client/src/ui`) must name no game and no feature. This section is the whole of what
+joins the two. **It serves Viking Raid's gate-1 decisions and nothing else.** Every item below names the
+GDD line that needs it; an item with no such line is not built.
+
+**Where a game's client code lives:** `games/<id>/client/index.ts`, the frontend's folder
+(`docs/team/ownership.json`). It exports one function:
+
+```ts
+export const attach: AttachGameClient = (kernel) => ({ entered, roundStarted, landed, rested });
+```
+
+**How the client finds it without naming a game.** `client/vite.config.ts` already walks `games/*/assets`
+for the art. The same file now walks `games/*/client/index.ts` and gives the client ONE generated module,
+`virtual:rfs-game-clients`: a map from game id to a lazy import. `game/gameClients.ts` looks the id up.
+- The list is made by the BUILD, so no file under `client/src` holds a path into `games/` or a game's
+  name, and the import rule of §4 stands with no exception.
+- Each game's code is its own chunk, fetched beside the renderer on entry: a Synth Run player never
+  downloads Viking Raid's.
+- Rejected: a hand-written registry in `client/src` (a kernel file naming games, and an edit per game);
+  `import.meta.glob('../../../games/…')` (a path into `games/` inside the kernel, which the lint rule
+  cannot see); the platform's catalog naming a script URL (the server would choose code the browser runs).
+
+**What the kernel offers** (`GameKernel`, `core/gameClient.ts`): six calls, and the server's data.
+
+| call | what it does | who needs it |
+|---|---|---|
+| `setPlate(text or null)` | the one reserved region above the reels, `game.plate` in `core/layout.ts`: live text, shrunk to fit; the art is the game's own `game.plate`, when its pack has one | D20, D38: the counter |
+| `holdControls(held)` | while held, the bet stepper, `i`, the profile, settings and SPIN do nothing; STOP, turbo and home stay live | D13, D27, D28 |
+| `popup(view)` | one popup on the shared dark cover (§6.5a), on the platform's plate, with one button, or none and a time after which it closes itself | D19, D22, D37 |
+| `requestFreeRound()` | asks for the next round. The kernel starts it when the machine is at rest, the connection is up, the game is revealed and no popup is open, and ONLY while the server's last word was `nextRound: free`; otherwise it is ignored and logged | D25, D29, D39 |
+| `stopAutoplay()` | autoplay off | D26 |
+| `showTotal(label, coins)` | writes a figure THE SERVER SENT into the win box, until the next round | D21, D37, D42: the combined win |
+
+The DATA is `slot.state`'s answer on entry and every `SpinResult`, whole and unread by the kernel (D29,
+§19.4), handed over in the moments below.
+
+**What the kernel tells the game**: four moments, each a function the game returns.
+
+| moment | when | what the game may answer |
+|---|---|---|
+| `entered(entry)` | once per entry, as the game is shown, with `slot.state`'s answer; and again after a round that was NEVER PLAYED (§7.6 UNKNOWN: lost, or refused as stale because another tab moved the state), with `slot.state` asked again | — (D29, D39: straight in, no popup; with nothing due, let go) |
+| `roundStarted()` | a round's reels start | — (D38: the counter drops now) |
+| `landed(result)` | the reels are down, before any win is shown | how to show it: `stageAOnly` (D18, D47) and the win box's label and its figure before and after (D21, D42); or null for "as any round" |
+| `rested(entry)` | a round that landed is over on screen | — (D19, D22, D25, D37: a popup, or the next round) |
+
+**What the kernel does by itself, from `nextRound` alone** (§19.6; a money fact, no feature named): while
+the next round is free the bet stepper is locked and the box shows the locked bet, no debit is predicted
+and the out-of-coins check does not apply. This holds for ANY game, with or without client code.
+
+**What a game's client code may NOT do**, and what stops it:
+- **touch money:** it is handed no balance setter, no wallet, no spin source. Coins reach it only inside
+  the server's payloads, and it hands figures back only to be printed;
+- **move the spin machine:** it never receives the `SpinFsm`. `requestFreeRound` is a request the kernel
+  may ignore;
+- **name another game, or reach into the kernel:** it may import `client/src/core/gameClient.ts` and
+  `client/src/core/money.ts` (the comma formatter), and its own files. A test reads every import;
+- **hold up the money when it breaks:** if any of its functions throws, the kernel logs it, lets go of the
+  controls, clears the plate and the popup, and plays on without it. The server still says "free", so the
+  player's own presses play the remaining rounds at the locked bet: nothing is lost.
+
+**A game with no client code (Synth Run)** is not in the generated map. No chunk is fetched, none of the
+four moments runs, and every kernel branch above reads `nextRound: paid`: it runs exactly as before.
+
+**Failed rounds.** A free round that fails is recovered as any round (§7.6). UNKNOWN means it was never
+played, so the kernel asks `slot.state` again (§19.5) and tells the game `entered`, and a request made after a failure
+waits out `timing.recoveryBackoff`: a game that asks again at once can never hammer a server that is down.
+
+**Why this is not the "Feature interface / hook list / plugin lifecycle" CLAUDE.md forbids.** That rule
+waits for two real features to compare, because one can only be guessed at. This is not a guess: it is
+one game's written, signed-off needs (gate 1), each row with its GDD line. It has no registration, no
+priorities, no optional hooks, no lifecycle beyond the round's own, and no second user in mind. When a
+second game has a real feature, the two are compared and this section is rewritten from both.
+(The owner confirms this reading: QUESTIONS.md Q59.)
+
+**Not in the seam, on purpose:** the RULES section from the game's data (D31; hook H6 in §19.9) and the
+scatter's own animation (D41, the later phase). Neither is in the needs this step was given; D31 is
+needed by gate 3 and gets its own small step when the frontend reaches it (Q60).
+
 ---
 
 ## 7. Session, connection and the round
@@ -945,6 +1027,10 @@ pay every combination it satisfies or only its best; with no wild on reel 1 ther
 ever one, so the question does not arise, and every win stays checkable by hand.
 
 `totalWin` = the winning lines added up. A run that does not begin on reel 1 pays nothing.
+
+**A scatter** (step 95; `"scatter": true` in a game's `symbols.json`) is not a paying symbol. A line it
+leads pays nothing, a run ends at it, and the wild never stands in for it. The engine is told its id
+(`SpinInput.scatter`) and skips the lines it leads, with no event; a game with none never passes it.
 
 ### 8.4 The paylines
 
@@ -2394,7 +2480,8 @@ money moved**. No lock is held across the AWS call (the owner's Q10, keeping C77
       this round was computed from a state that is no longer true. Nothing is written:
       `refused: 'stateChanged'`, the round is **released**, and the reply is **409** "ask
       `slot.state`". (Synth Run never has a row, so its spins never meet this check.)
-   3. the level gate, unchanged;
+   3. the level gate, on a PAID round only (step 95, the owner's Q54 a: a free round stakes nothing and is
+      owed at the bet that won it);
    4. **the wallet:** PAID → today's guarded debit and credit (402 if it cannot cover it); FREE →
       the win is credited and nothing is debited;
    5. XP: PAID → `xpFor(totalBet)`; FREE → none (XP is coins staked, and a free round stakes none);
@@ -2414,6 +2501,19 @@ believes it only about money it can check (a level on the ladder, a bet greater 
 the money accordingly.
 
 ### 19.4 The new fields
+
+> **2026-12-22 · Step 95 · the owner's Q4 ("no there is no need for this we can just send the data in the
+> same spin packet") and Q51 a, applied here and in §19.5–§19.6:**
+> - **a game's own `state` IS the entry the owner asked for.** Viking Raid's service sends it with EVERY
+>   reply: the feature's figures while free games are pending or uncollected, `{}` when there are none,
+>   never null and never absent. The platform stores it as it stores any state, and still names no feature.
+>   So every player who has spun Viking Raid once has a row;
+> - **`null` keeps its one meaning: this game holds no state for this player** (Synth Run always; a new
+>   player in Viking Raid until the first spin);
+> - **a game sends NO events of its own.** The moments (a trigger, a retrigger, the end) are read from the
+>   state. "Viking Raid's own events" below, and §12.4's "first real case", are superseded. `events` holds
+>   `lineWin`s, as it does today;
+> - `slot.state` is asked on entering a slot, from the lobby (Q18 b).
 
 **`SlotSpinRequest` (platform → slot service), two OPTIONAL fields**, each sent only when it has a
 value, so a Synth Run request is byte for byte today's:
@@ -2473,6 +2573,10 @@ event is typed in the game's own code.
 
 ### 19.6 The client flow — the kernel's generic part, and Viking Raid's own
 
+> **2026-12-22 · Step 93:** how a game's own client code joins the kernel is **§6.7**. It replaces this
+> section's and §19.9's hooks H1–H5 and H7 (H6, the RULES section, is not built: Q60), and the kernel's
+> generic reading of `nextRound` below is built with it.
+
 **The kernel (lead-owned), generic, reading only `nextRound`:**
 - entering a game: the slot cover waits for **the art, the config and `slot.state`** (S3); a 404 on
   `slot.state` from an older platform reads as `{ state: null, nextRound: paid }` (C77-21);
@@ -2486,7 +2590,8 @@ event is typed in the game's own code.
 shared popup and cover pieces (Q6: **ordinary popups on the shared dark cover, not spin-FSM states**):
 - the START popup on a trigger (D19); a retrigger popup (D22); the **FEATURE COMPLETED** popup with the
   free games' total and **COLLECT** (D37, replacing D23's CONTINUE);
-- the counter of games **remaining**, dropping as each free game **starts** (D38), in the strip
+- the counter of games **remaining**, dropping as each free game **starts** (D38; the state's `remaining` is
+  the count AFTER the round it came with, so while a game plays the counter shows one less), in the strip
   above the frame (F3; a region named in `core/layout.ts`, H4);
 - the free games played by themselves (D25) by asking the kernel for the next spin (H2), and
   autoplay stopped on a trigger (D26, H5);
@@ -2515,6 +2620,11 @@ shared popup and cover pieces (Q6: **ordinary popups on the shared dark cover, n
 2. **The platform, with migration 009**. Viking Raid goes into `SLOT_SERVICES`, but not yet into the
    catalog.
 3. **The client** (the kernel and Viking Raid's client code).
+
+> **Step 95:** the lobby now offers a game exactly when the platform has its slot service's address
+> (`catalog/games.ts`), so points 2 and 4 are ONE act: the address goes into production's `SLOT_SERVICES`
+> LAST, after the new client is live. **And not before Viking Raid's own art exists (ticket VR-ART).**
+
 4. **Viking Raid enters the catalog, after Synth Run** in `GET /games`' order (Q9), as its own
    placeholder tile beside Synth Run's featured card.
 

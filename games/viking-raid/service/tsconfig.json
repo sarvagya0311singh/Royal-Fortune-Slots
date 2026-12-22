@@ -1,0 +1,10 @@
+{
+  "// what this is": "Viking Raid's slot service. It EMITS: Node runs it from dist/. It covers service/src only; the game's client code is the client's to compile.",
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"]
+  },
+  "include": ["src"]
+}

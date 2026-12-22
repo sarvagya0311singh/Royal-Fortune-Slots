@@ -57,7 +57,8 @@ export interface ModalView {
   /** STEP 52: draw `ui.levelup.burst` behind the plate, above the cover (level up). */
   readonly burst?: boolean;
   /** One wide or small button (by its art), or a small pair. */
-  readonly actions: readonly [ModalAction] | readonly [ModalAction, ModalAction];
+  /** STEP 93: none, for a popup that closes by itself (`ui/GamePopup.ts`). */
+  readonly actions: readonly [] | readonly [ModalAction] | readonly [ModalAction, ModalAction];
   /**
    * STEP 48: a DANGER popup's title glows red-magenta (#FF2E6A), any other's
    * magenta (the art's README). Default: not danger.
@@ -192,7 +193,9 @@ export function createModal(mount: HTMLElement, assets: Assets, options: { reado
       for (const button of shown) button.destroy();
       // One button sits WIDE or SMALL by its art (step 52: a small primary OK).
       shown =
-        view.actions.length === 1
+        view.actions.length === 0
+          ? []
+          : view.actions.length === 1
           ? [place(view.actions[0], view.actions[0].art.includes('.small.') ? modal.singleSmall : modal.single)]
           : [place(view.actions[0], modal.left), place(view.actions[1], modal.right)];
       // STEP 68 (L1): shown when its pictures are decoded (`cover.ts`).

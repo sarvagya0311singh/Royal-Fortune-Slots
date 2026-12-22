@@ -1,0 +1,592 @@
+{
+ "manifestVersion": 1,
+ "scope": "viking-raid",
+ "standIns": "EVERY picture in this pack is a stand-in (GDD §8.0; the owner, 2026-12-22): Synth Run's art under Viking Raid's ids, and a generated scatter. NONE MAY SHIP: Viking Raid does not go live before ticket VR-ART delivers its own art. Written by tools/assetgen/standins.py.",
+ "basePath": "assets/v1/",
+ "atlases": {
+  "symbols": {
+   "json": "symbols.json",
+   "json@2x": "symbols@2x.json"
+  },
+  "symbols-blur": {
+   "json": "symbols-blur.json",
+   "json@2x": "symbols-blur@2x.json"
+  },
+  "symbols-thumb": {
+   "json": "symbols-thumb.json",
+   "json@2x": "symbols-thumb@2x.json"
+  }
+ },
+ "assets": [
+  {
+   "id": "symbol.helmet",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols",
+   "frame": "PIC1",
+   "note": "STAND-IN: Synth Run's symbol.pic1. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.axe",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols",
+   "frame": "PIC2",
+   "note": "STAND-IN: Synth Run's symbol.pic2. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.longship",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols",
+   "frame": "PIC3",
+   "note": "STAND-IN: Synth Run's symbol.pic3. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.raven",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols",
+   "frame": "PIC4",
+   "note": "STAND-IN: Synth Run's symbol.pic4. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.wild",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols",
+   "frame": "WILD",
+   "note": "STAND-IN: Synth Run's symbol.wild. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.a",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols",
+   "frame": "A",
+   "note": "STAND-IN: Synth Run's symbol.a. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.k",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols",
+   "frame": "K",
+   "note": "STAND-IN: Synth Run's symbol.k. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.q",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols",
+   "frame": "Q",
+   "note": "STAND-IN: Synth Run's symbol.q. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.10",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols",
+   "frame": "10",
+   "note": "STAND-IN: Synth Run's symbol.10. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.9",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols",
+   "frame": "9",
+   "note": "STAND-IN: Synth Run's symbol.9. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.blur.helmet",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-blur",
+   "frame": "PIC1",
+   "note": "STAND-IN: Synth Run's symbol.blur.pic1. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.blur.axe",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-blur",
+   "frame": "PIC2",
+   "note": "STAND-IN: Synth Run's symbol.blur.pic2. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.blur.longship",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-blur",
+   "frame": "PIC3",
+   "note": "STAND-IN: Synth Run's symbol.blur.pic3. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.blur.raven",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-blur",
+   "frame": "PIC4",
+   "note": "STAND-IN: Synth Run's symbol.blur.pic4. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.blur.wild",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-blur",
+   "frame": "WILD",
+   "note": "STAND-IN: Synth Run's symbol.blur.wild. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.blur.a",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-blur",
+   "frame": "A",
+   "note": "STAND-IN: Synth Run's symbol.blur.a. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.blur.k",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-blur",
+   "frame": "K",
+   "note": "STAND-IN: Synth Run's symbol.blur.k. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.blur.q",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-blur",
+   "frame": "Q",
+   "note": "STAND-IN: Synth Run's symbol.blur.q. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.blur.10",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-blur",
+   "frame": "10",
+   "note": "STAND-IN: Synth Run's symbol.blur.10. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.blur.9",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-blur",
+   "frame": "9",
+   "note": "STAND-IN: Synth Run's symbol.blur.9. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.thumb.helmet",
+   "w": 120,
+   "h": 120,
+   "anchor": [
+    0,
+    0
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-thumb",
+   "frame": "PIC1",
+   "note": "STAND-IN: Synth Run's symbol.thumb.pic1. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.thumb.axe",
+   "w": 120,
+   "h": 120,
+   "anchor": [
+    0,
+    0
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-thumb",
+   "frame": "PIC2",
+   "note": "STAND-IN: Synth Run's symbol.thumb.pic2. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.thumb.longship",
+   "w": 120,
+   "h": 120,
+   "anchor": [
+    0,
+    0
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-thumb",
+   "frame": "PIC3",
+   "note": "STAND-IN: Synth Run's symbol.thumb.pic3. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.thumb.raven",
+   "w": 120,
+   "h": 120,
+   "anchor": [
+    0,
+    0
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-thumb",
+   "frame": "PIC4",
+   "note": "STAND-IN: Synth Run's symbol.thumb.pic4. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.thumb.wild",
+   "w": 120,
+   "h": 120,
+   "anchor": [
+    0,
+    0
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-thumb",
+   "frame": "WILD",
+   "note": "STAND-IN: Synth Run's symbol.thumb.wild. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.thumb.a",
+   "w": 120,
+   "h": 120,
+   "anchor": [
+    0,
+    0
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-thumb",
+   "frame": "A",
+   "note": "STAND-IN: Synth Run's symbol.thumb.a. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.thumb.k",
+   "w": 120,
+   "h": 120,
+   "anchor": [
+    0,
+    0
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-thumb",
+   "frame": "K",
+   "note": "STAND-IN: Synth Run's symbol.thumb.k. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.thumb.q",
+   "w": 120,
+   "h": 120,
+   "anchor": [
+    0,
+    0
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-thumb",
+   "frame": "Q",
+   "note": "STAND-IN: Synth Run's symbol.thumb.q. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.thumb.10",
+   "w": 120,
+   "h": 120,
+   "anchor": [
+    0,
+    0
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-thumb",
+   "frame": "10",
+   "note": "STAND-IN: Synth Run's symbol.thumb.10. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.thumb.9",
+   "w": 120,
+   "h": 120,
+   "anchor": [
+    0,
+    0
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "atlas": "symbols-thumb",
+   "frame": "9",
+   "note": "STAND-IN: Synth Run's symbol.thumb.9. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "game.bg",
+   "w": 1180,
+   "h": 800,
+   "anchor": [
+    0,
+    0
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "path": "game-bg.jpg",
+   "note": "STAND-IN: Synth Run's game.bg. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "game.splash",
+   "w": 1180,
+   "h": 800,
+   "anchor": [
+    0,
+    0
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI); final file supplied by the owner, 2026-12-10",
+   "path": "splash.jpg",
+   "note": "STAND-IN: Synth Run's game.splash. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "game.frame",
+   "w": 988,
+   "h": 626,
+   "anchor": [
+    0,
+    0
+   ],
+   "frames": 1,
+   "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
+   "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
+   "path": "frame.png",
+   "note": "STAND-IN: Synth Run's game.frame. Must not ship in Viking Raid (VR-ART).",
+   "standIn": true
+  },
+  {
+   "id": "symbol.scatter",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "placeholder-generated",
+   "source": "generated by tools/assetgen/standins.py (step 95), a placeholder until the final art",
+   "path": "scatter.png",
+   "standIn": true,
+   "note": "STAND-IN placeholder scatter. Must not ship in Viking Raid (VR-ART)."
+  },
+  {
+   "id": "symbol.blur.scatter",
+   "w": 180,
+   "h": 180,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "frames": 1,
+   "licence": "placeholder-generated",
+   "source": "generated by tools/assetgen/standins.py (step 95), a placeholder until the final art",
+   "path": "scatter-blur.png",
+   "standIn": true,
+   "note": "STAND-IN placeholder scatter. Must not ship in Viking Raid (VR-ART)."
+  },
+  {
+   "id": "symbol.thumb.scatter",
+   "w": 120,
+   "h": 120,
+   "anchor": [
+    0,
+    0
+   ],
+   "frames": 1,
+   "licence": "placeholder-generated",
+   "source": "generated by tools/assetgen/standins.py (step 95), a placeholder until the final art",
+   "path": "scatter-thumb.png",
+   "standIn": true,
+   "note": "STAND-IN placeholder scatter. Must not ship in Viking Raid (VR-ART)."
+  }
+ ]
+}

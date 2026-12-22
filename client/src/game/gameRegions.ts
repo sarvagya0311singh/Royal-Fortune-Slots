@@ -149,6 +149,8 @@ export function gameRegions(shell: Assets): ReservedRegion[] {
   // 1180 × 78 at (0, 722) — §3, and every number of it already derived in
   // core/layout.ts from `stage` and GAME_BOTTOM_BAR_HEIGHT. Audited against
   // `bar.bg`, which is the same question `assertGameBarHeight` throws on.
+  add("plate — a game's own text, 360×28 (step 93)", game.plate, null);
+
   add('bottomBar', game.bottomBar, 'bar.bg');
 
   // STEP 55: the chrome's four RESERVED SLOTS — space, not pictures, so no art to

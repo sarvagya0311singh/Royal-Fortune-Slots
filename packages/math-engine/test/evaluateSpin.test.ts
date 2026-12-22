@@ -547,3 +547,33 @@ test('DETERMINISM — the same stops and the same data give the same result', ()
   assert.deepEqual(JSON.stringify(b.events), JSON.stringify(c.events));
   assert.equal(a.totalWin, c.totalWin);
 });
+// --- STEP 95 (Q49 a): the scatter -------------------------------------------
+
+/** One grid, one line, with or without the engine told which symbol is the scatter. */
+function withScatter(row1: readonly string[], scatter?: string) {
+  const d = drawn([['A', 'K', 'Q', '10', '9'], row1, ['9', '10', 'Q', 'K', 'A']]);
+  return evaluateSpin({
+    strips: deepFreeze(d.strips), stops: deepFreeze(d.stops), rows: d.rows, paylines: ONLY_LINE_1,
+    paytable: PAYTABLE, totalBet: BET, wild: WILD, ...(scatter === undefined ? {} : { scatter }),
+  });
+}
+
+test('A LINE LED BY THE SCATTER pays nothing and emits NO event, with the wild or the scatter behind it', () => {
+  for (const row of [['SCATTER', WILD, WILD, 'A', 'K'], ['SCATTER', 'SCATTER', 'SCATTER', 'SCATTER', 'SCATTER'], ['SCATTER', WILD, 'SCATTER', WILD, WILD]]) {
+    const out = withScatter(row, 'SCATTER');
+    assert.equal(out.totalWin, 0);
+    assert.deepEqual(out.events, []);
+  }
+});
+
+test('A RUN ENDS AT THE SCATTER, and the wild never carries it across', () => {
+  const out = withScatter(['PIC1', WILD, 'PIC1', 'SCATTER', 'PIC1'], 'SCATTER');
+  assert.equal(out.events.length, 1);
+  assert.equal(out.events[0].count, 3);
+  assert.equal(withScatter(['PIC1', 'SCATTER', 'PIC1', 'PIC1', 'PIC1'], 'SCATTER').totalWin, 0);
+});
+
+test('WITHOUT the scatter named, the throw stays: a symbol with no paytable row is a data defect', () => {
+  assert.throws(() => withScatter(['SCATTER', WILD, WILD, 'A', 'K']), /has no paytable row/);
+  assert.throws(() => withScatter(['TYPO', WILD, WILD, 'A', 'K'], 'SCATTER'), /has no paytable row/);
+});

@@ -90,7 +90,7 @@
 // (14 rolls them, 16 animates the change). Scale-to-fit and the
 // letterbox ARE done as of step 07 and are NOT here either: they are one transform on `#stage-root`, installed once
 // per page by main.ts, and this screen is simply inside it (§6.0).
-import type { PlayerProgress, SlotStateResponse, SpinResult } from '@rfs/contracts';
+import type { NextRound, PlayerProgress, SlotStateResponse, SpinResult } from '@rfs/contracts';
 import { loadGamePack, gamePackUrl } from '../core/assets';
 import { idsWithPrefix, listFor, preloader } from '../core/preload';
 import { createLoadingCover } from '../ui/LoadingCover';
@@ -116,7 +116,7 @@ import type { ResumeFinding, ResumeNotice } from '../ui/ConnectionOverlay';
 import type { OutOfCoinsPopup } from '../ui/OutOfCoinsPopup';
 import type { PaytableContent } from '../ui/PaytablePopup';
 import { spinSourceStats } from '../core/net/HttpSpinSource';
-import { fitTextCalls, formatCoinsCalls } from '../core/money';
+import { fitTextCalls, formatCoins, formatCoinsCalls } from '../core/money';
 import { SlotModel, slotModelStats } from './SlotModel';
 import type { SlotModelStats } from './SlotModel';
 // TYPE ONLY — `REEL_PAD_ROWS` would be a value import and `ReelView.ts` names
@@ -147,6 +147,14 @@ import type { SpinEvent, SpinState } from '../core/fsm/transitions';
 import { timing } from '../core/timing';
 import { slotEntryArrived } from '../core/coverSequence'; // step 90
 import { entryStateAfter } from '../core/slotState'; // step 90
+import { createGameSeam } from './GameSeam'; // step 93
+import type { GameSeam } from './GameSeam';
+import { loadGameClient } from './gameClients';
+import type { Landing } from '../core/gameClient';
+import { createGamePlate } from '../ui/GamePlate';
+import type { GamePlate } from '../ui/GamePlate';
+import { createGamePopup } from '../ui/GamePopup';
+import type { GamePopupView } from '../ui/GamePopup';
 // TYPE ONLY for `SpinFace` — `GameScene.ts` names Pixi. The two step-18 modules
 // below are VALUE imports and Pixi-free by construction: `Autoplay.ts` imports
 // only `SpinFsm`, and `SpinButtonIntents.ts` imports Pixi as TYPES only (a
@@ -195,6 +203,8 @@ declare global {
      * kernel acts on it yet (the game's client code will, VR-3).
      */
     slotState: (() => SlotStateResponse | null) | null;
+    /** STEP 93 · DEBUG HANDLE — the seam to this game's own client code (ARCHITECTURE §6.7), read only. */
+    gameSeam: { read: () => { attached: boolean; held: boolean; nextRound: NextRound; plate: string | null; popup: ReturnType<GamePopupView['read']> | null } } | null;
     /**
      * TEMPORARY DEBUG HANDLE — the reels, or null when no game screen is up.
      *
@@ -477,6 +487,7 @@ window.slotStats = () => ({
 // the first entry.
 window.slot = null;
 window.slotState = null;
+window.gameSeam = null;
 window.reels = null;
 window.spin = null;
 window.motion = null;
@@ -554,6 +565,9 @@ const NOTICE_NOT_TAKEN = 'YOUR BET WAS NOT TAKEN';
  * glyph means a `fonts.py` run, which rebuilds every Poppins sheet.
  */
 const RECONNECTING_NOTE = 'RECONNECTING...';
+
+/** STEP 93 (§6.7): a game's running or combined figure in the win box: its label, then the coins in full. */
+const totalText = (label: string, coins: number): string => `${label} ${formatCoins(coins)}`;
 
 /**
  * What every control on the bar may do right now. §10.3's two columns, plus —
@@ -649,6 +663,22 @@ export class GameScreen implements Screen {
    * is always "no state, next round paid".
    */
   #entryState: SlotStateResponse | null = null;
+
+  /**
+   * STEP 93 (ARCHITECTURE §6.7): the seam to THIS GAME's own client code, if it has
+   * any. With none (Synth Run) it does nothing and every branch that asks it reads
+   * "not held, nothing to say". Null when no game is mounted.
+   */
+  #seam: GameSeam | null = null;
+  /** The game's plate and popup: made the first time the game uses them. */
+  #gamePlate: GamePlate | null = null;
+  #gamePopup: GamePopupView | null = null;
+  /** The game's answer for the round being shown; null = as any round. */
+  #landing: Landing | null = null;
+  /** A round was UNKNOWN: ask `slot.state` again before the game goes on (§19.5). */
+  #askStateAgain = false;
+  /** Re-apply what may be pressed, after the server's word on the next round changed at rest. */
+  #redraw: (() => void) | null = null;
 
   /**
    * The machine's maths, once it lands. Null while loading, and after a failure.
@@ -1044,12 +1074,14 @@ export class GameScreen implements Screen {
       // so it adds no wait of its own unless it is the slowest. Synth Run's answer
       // is always "no state, next round paid"; an older platform's 404 reads the
       // same (C77-21). Kept in `#entryState` for the game's own client code (VR-3).
-      const { module, pack, config, state } = await slotEntryArrived({
+      const { module: [module, attachGameClient], pack, config, state } = await slotEntryArrived({
         // THE CHUNK BOUNDARY, and the only edge from the client's static graph
         // to the renderer. A static import here would put 481 KB of Pixi back
         // into the lobby's bundle — step 03 measured exactly that, and the
         // import graph is the bundle.
-        module: import('./GameScene'),
+        // STEP 93: with the game's own client code beside it, when the build found
+        // any (§6.7). For a game with none this adds nothing: no request is made.
+        module: Promise.all([import('./GameScene'), loadGameClient(this.#gameId)]),
         pack: packLoad,
         // §6.6's "one response": the reelset, the paytable, the paylines, the
         // bet ladder AND the balance, assembled by the platform (§5's B → P → S)
@@ -1222,6 +1254,13 @@ export class GameScreen implements Screen {
       // the shipped data; it is here so a ladder that slipped past the validator
       // opens on the highest OPEN rung at or below the default rather than a
       // locked one.
+      /**
+       * STEP 93 (§19.6): the bet the server LOCKED for the next round, when that round
+       * is free. A money fact, true of any game: the stepper is locked, the box shows
+       * it, nothing is predicted off the balance and the wallet is not asked.
+       */
+      const lockedBet = (): { readonly betLevel: number; readonly totalBet: number } | null =>
+        this.#entryState?.nextRound.kind === 'free' ? this.#entryState.nextRound : null;
       let betLevel = config.defaultLevel;
       while (betLevel > 0 && !open(betLevel)) betLevel -= 1;
       // Declared here and assigned below, like `autoplay`: the scene's `−` / `+`
@@ -1416,9 +1455,12 @@ export class GameScreen implements Screen {
         conn: ConnState = this.#connection.state,
       ): Enablement => {
         const ready = conn === 'READY';
-        const bet = (state === 'IDLE' || state === 'PRESENTING') && !wantsStop && ready;
+        // STEP 93: a game may hold the controls (§6.7), and a free next round locks the bet.
+        const held = this.#seam?.held ?? false;
+        const bet = (state === 'IDLE' || state === 'PRESENTING') && !wantsStop && ready && !held && lockedBet() === null;
+        const tap = SPIN_BUTTON_INTENTS.tap[state];
         return {
-          spin: SPIN_BUTTON_INTENTS.tap[state] !== null && !wantsStop && ready,
+          spin: tap !== null && !wantsStop && ready && (!held || tap === 'STOP_PRESSED'),
           // `bet` IS UNCHANGED. §10.3 enables it in `IDLE` and `PRESENTING` only,
           // and the amendment did not touch that half — a bet stepper live while
           // the reels are landing would be a bet changed after the money was
@@ -1486,7 +1528,19 @@ export class GameScreen implements Screen {
         return 'idle';
       };
 
+      let shownBet: number | null = null;
       const applyEnablement = (state: SpinState): void => {
+        // STEP 93: a locked bet moves the stepper's rung with it, so the bet the free
+        // rounds were played at is the one selected when they end; the box shows the
+        // SERVER's locked figure. Written only when it changes: for a game that never
+        // has a free round this is the value already there.
+        const locked = lockedBet();
+        if (locked !== null && locked.betLevel < ladder.length) betLevel = locked.betLevel;
+        const betCoins = locked?.totalBet ?? ladder[betLevel];
+        if (betCoins !== shownBet) {
+          shownBet = betCoins;
+          scene.setBetValue(betCoins);
+        }
         const { spin, bet, betMinus, betPlus } = enablementFor(state, scene.motion().wantsStop());
         // Step 22: the stepper's two buttons, from the same verdict as the spin
         // button, on every accepted event — so `SPIN_PRESSED` darkens them in
@@ -1508,14 +1562,18 @@ export class GameScreen implements Screen {
         // flight would hide the landing; over autoplay it would hide spins the
         // player can no longer stop, because the scrim covers the button that
         // stops it. The connection half is the model's (`connectionReady`).
-        this.#onProfileAllowed(bet && !(autoplay?.running() ?? false));
+        // STEP 93: a LOCKED BET alone does not close the profile (a game's state never
+        // blocks an account action, §19.1); a game HOLDING the controls does (GDD D28).
+        const held = this.#seam?.held ?? false;
+        const profile = bet || (locked !== null && !held && (state === 'IDLE' || state === 'PRESENTING') && spin);
+        this.#onProfileAllowed(profile && !(autoplay?.running() ?? false));
         // STEP 58 — `i` (the PAYTABLE) IS DEAD WHILE A ROUND IS RUNNING: live only
         // in IDLE or PRESENTING (a round's result is in and shown) and with
         // autoplay off, so the paytable never opens over a spin. Every other state
         // — SPINNING, STOPPING, and an unresolved round (ERROR, RECOVERING) — is a
         // round still running. The connection is NOT an input (the brief names
         // only the round).
-        scene.setInfoEnabled((state === 'IDLE' || state === 'PRESENTING') && !(autoplay?.running() ?? false));
+        scene.setInfoEnabled((state === 'IDLE' || state === 'PRESENTING') && !(autoplay?.running() ?? false) && !held);
       };
 
       /**
@@ -1547,6 +1605,8 @@ export class GameScreen implements Screen {
        * simply not sent, like a press the connection refused (§7.6(a)).
        */
       const mayPress = (): boolean => {
+        // STEP 93 (§19.6): a round the server will not charge for is never refused for funds.
+        if (lockedBet() !== null) return true;
         const balance = this.#serverBalance();
         const coins = ladder[betLevel];
         if (coins <= balance) return true;
@@ -1557,6 +1617,8 @@ export class GameScreen implements Screen {
       };
 
       const perform = (intent: Intent): void => {
+        // STEP 93 (§6.7): while a game holds the controls, STOP is the only gesture that does anything.
+        if ((this.#seam?.held ?? false) && intent.event !== 'STOP_PRESSED') return;
         if (intent.autoplay === true) autoplay?.start();
         if (intent.autoplay === false) autoplay?.stop();
         if (intent.event === 'STOP_PRESSED') {
@@ -1636,7 +1698,8 @@ export class GameScreen implements Screen {
       // 04 — and the presentation only ever hands it `result.balance`.
       // ─────────────────────────────────────────────────────────────────
       const presentation = createWinPresentation(scene.presentationSurface(), {
-        autoplay: () => autoplay?.running() ?? false,
+        // STEP 93: a game may ask for Stage A only (§6.7), which is what autoplay shows.
+        autoplay: () => (autoplay?.running() ?? false) || (this.#landing?.stageAOnly ?? false),
         presentationDone: () => {
           fsm.send('PRESENTATION_DONE');
         },
@@ -1681,6 +1744,7 @@ export class GameScreen implements Screen {
       // for cancelling on `REQUEST_FAILED`, arriving one spin earlier.
       this.#unsubscribeConnection = this.#connection.onChange((to) => {
         if (to !== 'READY') autoplay?.stop();
+        else this.#seam?.connectionReady(); // step 93: a round the game is waiting for
         // STEP 62 (debt 122): while the page reconnects by itself, the win box
         // says so (live text, no cover, no popup) and SPIN is dark (the
         // enablement below: not READY). Any other state takes the note down —
@@ -1733,7 +1797,8 @@ export class GameScreen implements Screen {
         // asked for (test G).
         void this.#onEnterState(to, host, scene, fsm, () => ({
           level: betLevel,
-          coins: ladder[betLevel],
+          coins: lockedBet()?.totalBet ?? ladder[betLevel],
+          free: lockedBet() !== null,
         }));
       });
 
@@ -1962,6 +2027,64 @@ export class GameScreen implements Screen {
       // about a screen that is gone.
       window.game = scene;
 
+      // STEP 93 (ARCHITECTURE §6.7): THIS GAME'S OWN CLIENT CODE, attached beneath the
+      // cover so that what it shows first (a line on the plate, held controls) is in
+      // the game's first frame. With none, `enter` keeps the declaration and stops.
+      const mount = host.parentElement ?? host;
+      const popup = (): GamePopupView => (this.#gamePopup ??= createGamePopup(mount, this.#shell));
+      const seam = createGameSeam(
+        attachGameClient,
+        {
+          idle: () => this.#host === host && fsm.state === 'IDLE',
+          ready: () => this.#connection.state === 'READY',
+          startRound: () => {
+            fsm.send('SPIN_PRESSED');
+          },
+          stopAutoplay: () => {
+            autoplay?.stop();
+          },
+          controlsChanged: () => {
+            applyEnablement(fsm.state);
+          },
+          setPlate: (text) => {
+            if (text === null && this.#gamePlate === null) return;
+            (this.#gamePlate ??= createGamePlate(host, pack)).write(text);
+          },
+          showPopup: (view, pressed) => {
+            popup().show(view, pressed);
+          },
+          hidePopup: () => {
+            this.#gamePopup?.hide();
+          },
+          showTotal: (label, coins) => {
+            presentation.notice(totalText(label, coins));
+          },
+          after: (ms, then) => {
+            const timer = setTimeout(then, ms);
+            return () => {
+              clearTimeout(timer);
+            };
+          },
+          // Called as a plain function: handed over bare, a browser's `queueMicrotask` throws
+          // "Illegal invocation" when called as a method of this object (Node's does not).
+          soon: (then) => {
+            queueMicrotask(then);
+          },
+          warn: (message, error) => {
+            log.warn(message, error ?? '');
+          },
+        },
+        timing.recoveryBackoff,
+      );
+      this.#seam = seam;
+      this.#redraw = () => {
+        applyEnablement(fsm.state);
+      };
+      window.gameSeam = {
+        read: () => ({ attached: seam.attached, held: seam.held, nextRound: seam.nextRound(), plate: this.#gamePlate?.read() ?? null, popup: this.#gamePopup?.read() ?? null }),
+      };
+      seam.enter(state);
+
       // STEP 69 (L1, L2, L6): THE SCENE, BUILT BENEATH THE COVER, GOES ON THE GPU
       // (Pixi's prepare system), the cover holds until it has been up 0.8 s, and
       // the game is revealed in one frame.
@@ -1971,6 +2094,7 @@ export class GameScreen implements Screen {
       await cover?.hold();
       if (this.#host !== host) return;
       cover?.reveal();
+      this.#seam?.revealed(); // step 93: a round the game asked for on entry may start now
     } catch (error) {
       if (this.#host !== host) return;
       // A screen that cannot start (an unknown game, a config that never came)
@@ -2011,7 +2135,7 @@ export class GameScreen implements Screen {
     host: HTMLDivElement,
     scene: GameScene,
     fsm: SpinFsm,
-    bet: () => { readonly level: number; readonly coins: number },
+    bet: () => { readonly level: number; readonly coins: number; readonly free: boolean },
   ): Promise<void> {
     const mine = (): boolean => this.#host === host && this.#fsm === fsm;
 
@@ -2048,9 +2172,12 @@ export class GameScreen implements Screen {
         // any money still rolling on its target (§9.6 rule 2), so the guess is
         // taken from a settled server number, never from a number mid-rollup.
         // ───────────────────────────────────────────────────────────────
-        const { level, coins } = bet();
+        const { level, coins, free } = bet();
         this.#pressedBet = { level, coins };
-        this.#onPredictedDebit(coins); // ← THE PREDICTION. `EVALUATING` replaces it.
+        // STEP 93 (§19.6): a FREE round takes no bet, so none is predicted off the balance.
+        if (!free) this.#onPredictedDebit(coins); // ← THE PREDICTION. `EVALUATING` replaces it.
+        this.#landing = null;
+        this.#seam?.roundStarted();
 
         scene.motion().start();
 
@@ -2323,6 +2450,10 @@ export class GameScreen implements Screen {
         // different the day one is not: in production an unrecognised event is
         // logged and skipped, and a result carrying only that must not enter
         // `PRESENTING` with nothing to frame.
+        // STEP 93 (§6.7): the game's own client code sees the landed round first, and may
+        // say how it is shown. Null for a game with none: shown as any round.
+        this.#landing = this.#entryState === null ? null : (this.#seam?.landed(result, this.#entryState) ?? null);
+
         if (wins.lineWins.length === 0) {
           // A LOSS. There is no Stage A to roll anything, so the second server
           // number goes straight in — `balance`, never a computation (on an
@@ -2330,7 +2461,10 @@ export class GameScreen implements Screen {
           // would be invisible). Then §11.2's rotating message, and `NO_WINS`
           // takes the machine `EVALUATING → IDLE`.
           this.#onServerBalance(result.balance);
-          this.#presentation?.loss();
+          // STEP 93: a game's running figure stays up through a round that wins nothing.
+          const running = this.#landing?.winBox ?? null;
+          if (running === null) this.#presentation?.loss();
+          else this.#presentation?.notice(totalText(running.label, running.to));
           fsm.send('NO_WINS');
           return;
         }
@@ -2426,6 +2560,7 @@ export class GameScreen implements Screen {
         this.#present(
           wins,
           result === null ? null : { balanceAfterBet: result.balanceAfterBet, balance: result.balance },
+          this.#landing?.winBox ?? null,
         );
         return;
       }
@@ -2436,6 +2571,9 @@ export class GameScreen implements Screen {
         // console — ends the win, so a Stage B cannot keep cycling over a
         // machine that has moved on. A loss message is not a win and stays.
         this.#presentation?.end();
+        // STEP 93: a game's running figure outlives the round that moved it, until the next one starts.
+        if (this.#landing?.winBox) this.#presentation?.notice(totalText(this.#landing.winBox.label, this.#landing.winBox.to));
+        void this.#rest(fsm, mine);
         return;
 
       // EVERY STATE NOW HAS ENTRY WORK. `RECOVERING` was the last one without
@@ -2499,6 +2637,7 @@ export class GameScreen implements Screen {
           this.#onServerBalance(answer.balance);
           scene.motion().snapBack();
           this.#round = null;
+          this.#askStateAgain = true; // step 93 (§19.5): never played, or refused as stale (409)
           fsm.send('NO_ROUND');
           // AFTER the send: `IDLE`'s entry work ends the presentation, which
           // clears any notice, and this one should outlive that.
@@ -2642,6 +2781,7 @@ export class GameScreen implements Screen {
   #failRound(round: RoundInFlight, reason: 'timeout' | 'request failed', fsm: SpinFsm): void {
     this.#clearWatchdog();
     round.failure = { reason, afterMs: Math.round(performance.now() - round.pressedAt) };
+    this.#seam?.roundFailed(); // step 93: a request the game makes next waits out the backoff
     if (import.meta.env.DEV) log.spin(() => `[${rid(round.clientRoundId)}] FAILED: ${reason} after ${String(round.failure?.afterMs)} ms → REQUEST_FAILED (the reels keep turning)`);
     fsm.send('REQUEST_FAILED');
   }
@@ -2695,9 +2835,37 @@ export class GameScreen implements Screen {
   #present(
     wins: WinReading,
     balances: { readonly balanceAfterBet: number; readonly balance: number } | null,
+    running: Landing['winBox'] = null, // step 93
   ): void {
     this.#wins = wins;
-    this.#presentation?.present(wins, balances);
+    this.#presentation?.present(wins, balances, running);
+  }
+
+  /**
+   * STEP 93 (§6.7, §19.5) — THE ROUND IS OVER ON SCREEN; the game's own client code
+   * may go on. After a round the server never played (UNKNOWN: lost, or refused
+   * because another tab moved the state), the server is asked for the state first.
+   * Asked only where it can matter: a game with client code, or a free round due.
+   * If that question fails, the last word stands: the server re-checks every spin.
+   */
+  async #rest(fsm: SpinFsm, mine: () => boolean): Promise<void> {
+    const seam = this.#seam;
+    if (seam === null) return;
+    if (this.#askStateAgain) {
+      this.#askStateAgain = false;
+      if (seam.attached || this.#entryState?.nextRound.kind === 'free') {
+        try {
+          const now = await this.#spins.state(this.#gameId);
+          if (!mine()) return;
+          this.#entryState = now;
+          this.#redraw?.();
+        } catch (error) {
+          if (!mine()) return;
+          log.warn('[game] slot.state could not be asked again after a round that was not played; the last word stands.', error);
+        }
+      }
+    }
+    if (this.#entryState !== null && fsm.state === 'IDLE') seam.rested(this.#entryState);
   }
 
   /**
@@ -2926,6 +3094,18 @@ export class GameScreen implements Screen {
     // THE PRESENTATION BEFORE THE MACHINE (step 20). It is the one thing that
     // sends an event from outside a notification — `PRESENTATION_DONE`, off its
     // clock — so it goes first, and the scene's clock is detached with it.
+    // STEP 93: the game's own client code first: its timers and its popup go, and
+    // nothing it still holds can reach a screen that is being taken down.
+    this.#seam?.destroy();
+    this.#seam = null;
+    this.#gamePopup?.destroy();
+    this.#gamePopup = null;
+    this.#gamePlate?.destroy();
+    this.#gamePlate = null;
+    this.#landing = null;
+    this.#askStateAgain = false;
+    this.#redraw = null;
+    window.gameSeam = null;
     this.#presentation?.destroy();
     this.#presentation = null;
     this.#scene?.setPresentationClock(null);

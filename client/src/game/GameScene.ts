@@ -512,7 +512,11 @@ export async function createGameScene(
   // ten-lap test watches this row's `uid` stay constant and its `destroyed` stay
   // false across entries, which is the over-destroy check applied to an atlas
   // rather than to a loose image.
-  borrow(pack, 'symbol.pic1');
+  // STEP 95: every sheet this GAME's own symbols are on, asked of its pack. It named
+  // one of Synth Run's symbols here until the second game had no such picture. One
+  // sheet for Synth Run's ten, as before; a game may use more.
+  const drawn = pack.ids().filter((id) => id.startsWith('symbol.') && !id.startsWith('symbol.thumb.'));
+  for (const id of drawn.filter((i) => !i.startsWith('symbol.blur.'))) borrow(pack, id);
   // STEP 16's SEVENTH SOURCE — the BLURRED symbols sheet. A second 2048px file,
   // borrowed on exactly the same terms as the sharp one, and in this list for
   // exactly the same reason: the over-destroy check is only as good as the list
@@ -521,7 +525,7 @@ export async function createGameScene(
   // would flip to `destroyed: true` while the game still looked fine — until
   // the next entry drew nothing. One line here is what makes the ten-lap table
   // able to say that did not happen.
-  borrow(pack, 'symbol.blur.pic1');
+  for (const id of drawn.filter((i) => i.startsWith('symbol.blur.'))) borrow(pack, id);
 
   // The four sprites, in paint order: background, frame, bar, win box. Each one
   // is (manifest id, pack, position from core/layout.ts) and nothing else —

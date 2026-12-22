@@ -30,6 +30,8 @@
 // not state, it is the program.
 import type { GameCatalogEntry } from '@rfs/contracts';
 
+import { slotServiceOrigin } from './slotServices.js';
+
 /**
  * Ordered. The lobby fills its reserved tile slots in this order, so the order
  * here IS the order on screen — the client has no ranking logic and should not
@@ -38,7 +40,19 @@ import type { GameCatalogEntry } from '@rfs/contracts';
  * Adding an entry is the whole of "adding a game to the lobby". Step 04's
  * headline test is exactly that: add one, restart this service, refresh the
  * browser, and a second tile appears with no client rebuild.
+ *
+ * STEP 95 — AND ONLY IF THIS PLATFORM HAS THE GAME'S SLOT SERVICE. This is every
+ * game the platform KNOWS, in lobby order; `CATALOG` is the ones it can serve:
+ * those with an address in SLOT_SERVICES (`slotServices.ts`). A tile nobody can
+ * play was never worth showing, and it makes "Viking Raid is in the LOCAL lobby
+ * and not in production's" one fact, set where the deployment is configured:
+ * `local.env` and compose.yaml name its service, production's settings do not.
+ * VIKING RAID GOES LIVE ONLY WITH ITS OWN ART (ticket VR-ART): today every
+ * picture in its pack is a stand-in.
  */
-export const CATALOG: readonly GameCatalogEntry[] = [
+const KNOWN: readonly GameCatalogEntry[] = [
   { id: 'synth-run', name: 'Synth Run' },
+  { id: 'viking-raid', name: 'Viking Raid' }, // after Synth Run (the owner's Q9)
 ];
+
+export const CATALOG: readonly GameCatalogEntry[] = KNOWN.filter((game) => slotServiceOrigin(game.id) !== undefined);

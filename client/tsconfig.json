@@ -32,5 +32,10 @@
     // cannot pass on code esbuild would emit wrongly.
     "isolatedModules": true
   },
-  "include": ["src"]
+  // STEP 93 (ARCHITECTURE §6.7): a game's own client code is bundled with the client
+  // (vite.config.ts lists it), so it is type-checked with it. No game has any yet:
+  // the pattern matches nothing until VR-3 writes games/viking-raid/client.
+  // Its tests need Node's types, so they are checked by tsconfig.test.json instead.
+  "include": ["src", "../games/*/client"],
+  "exclude": ["../games/*/client/test"]
 }

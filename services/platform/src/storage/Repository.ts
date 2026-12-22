@@ -334,6 +334,8 @@ export interface RoundSettlement {
    * client — enforces it (ruling 4). Below it: nothing is written and the answer
    * is `refused: 'locked'`.
    */
+  /* STEP 95 (the owner's Q54 a): NOT asked on a FREE round (`gameState.free`): it stakes
+     nothing, and it is owed at the bet that won it, whatever happens to the ladder later. */
   readonly minPlayerLevel: number;
   /**
    * STEP 30 — THE XP, IN THE SAME ACT AS THE MONEY (ruling 2). A PURE function

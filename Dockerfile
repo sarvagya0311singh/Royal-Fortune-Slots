@@ -78,6 +78,13 @@ EXPOSE 4100
 # every interface — the platform container reaches it as http://slot:4100.
 CMD ["node", "--disable-warning=ExperimentalWarning", "--experimental-strip-types", "tools/lambda-local/index.ts", ".lambda/synth-run"]
 
+# STEP 95: Viking Raid's slot service, for compose.yaml only. No deployment builds this
+# stage: production sets RFS_SERVICE, and nothing sets it to `viking`.
+FROM build AS viking
+WORKDIR /repo/games/viking-raid/service
+EXPOSE 4110
+CMD ["node", "dist/index.js"]
+
 FROM build AS platform
 WORKDIR /repo/services/platform
 EXPOSE 4000

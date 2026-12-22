@@ -102,6 +102,12 @@ export interface WinPresentation {
   present(
     wins: WinReading,
     balances: { readonly balanceAfterBet: number; readonly balance: number } | null,
+    /**
+     * STEP 93 (§6.7): what the win box shows instead of this round's own win: a
+     * label and a running figure, rolled from one SERVER figure to the next on the
+     * same clock. Absent or null = the round's win from 0, as always.
+     */
+    running?: { readonly label: string; readonly from: number; readonly to: number } | null,
   ): void;
   /** A loss: the next message in the box, no frames. */
   loss(): void;
@@ -160,8 +166,11 @@ export function createWinPresentation(
   // pill's counter from the same tick with the same scaled delta, and both
   // rolls start in the same synchronous block, so "the win box and the balance
   // roll together" (§9.6) still holds — test B of step 20 and test G of step 21.
+  /** STEP 93: the running figure's label, while one is shown; '' = the plain win. */
+  let label = '';
+  const boxText = (value: number): string => (label === '' ? formatCoins(value) : `${label} ${formatCoins(value)}`);
   const box = createCounter(0, (value) => {
-    if (winShown) surface.setBoxText(formatCoins(value));
+    if (winShown) surface.setBoxText(boxText(value));
   });
 
   const phaseLength = (): number => {
@@ -237,7 +246,7 @@ export function createWinPresentation(
   };
 
   const api: WinPresentation = {
-    present(wins, balances): void {
+    present(wins, balances, running = null): void {
       if (destroyed) return;
       api.end();
       lines = wins.lineWins;
@@ -263,10 +272,12 @@ export function createWinPresentation(
       // THE WIN BOX, 0 → totalWin. Snapped to 0 first while hidden, then
       // written once, so the first frame of Stage A reads "0" rather than
       // whatever the box said before.
-      box.snapTo(0);
+      label = running?.label ?? '';
+      const from = running?.from ?? 0;
+      box.snapTo(from);
       winShown = true;
-      surface.setBoxText(formatCoins(0));
-      box.rollTo(wins.totalWin, ROLL_MS);
+      surface.setBoxText(boxText(from));
+      box.rollTo(running?.to ?? wins.totalWin, ROLL_MS);
 
       // THE BALANCE — step 20's ruling 1. The screen moved the MODEL to
       // `balanceAfterBet` on entering `EVALUATING` (the pill counted that down

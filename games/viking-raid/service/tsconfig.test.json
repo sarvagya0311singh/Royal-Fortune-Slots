@@ -1,0 +1,13 @@
+{
+  "// what this is": "The tests, typechecked and never emitted. `node --experimental-strip-types` erases types without checking them, so without this a test full of type errors would run.",
+  "// why allowImportingTsExtensions": "Strip-types resolves specifiers literally, so the tests import their helpers WITH the .ts extension.",
+  "// why rootDir is the repository root": "The parity test imports the simulator (tools/sim), which imports packages/math-engine/src. TypeScript refuses files outside rootDir even when nothing is emitted. The build config keeps rootDir src, so nothing from tools/ can reach dist/.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "../../..",
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
+  },
+  "include": ["test"]
+}

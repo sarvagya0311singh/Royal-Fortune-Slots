@@ -488,6 +488,13 @@ export interface SlotDefinition {
    * client did — see `SlotSpinOutcome.minPlayerLevel`.
    */
   readonly minPlayerLevels: readonly number[];
+  /**
+   * STEP 95 (ARCHITECTURE §19.4). A game's OWN definition data, for that game's own
+   * client code: opaque to the platform, which forwards it with the rest of the
+   * config, and to the kernel. Absent for a game with none (Synth Run, whose config
+   * is byte for byte what it was).
+   */
+  readonly gameData?: unknown;
 }
 
 /**

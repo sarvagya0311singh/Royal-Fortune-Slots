@@ -287,3 +287,24 @@ test("the in-memory copy of migration 009's CHECKs refuses impossible rows", () 
     assert.throws(() => checkGameStateRow(bad as never), check);
   }
 });
+test('THE LEVEL GATE IS NOT ASKED on a free round (Q54 a), and is on every paid one', async () => {
+  // A free round owed at a bet the player's level does not open: a later ladder could make it so.
+  let gate = 1;
+  let call = 0;
+  fakeService(() => (++call === 1 ? { next: { kind: 'free', betLevel: 2, totalBet: 3000 } } : { win: 10 }));
+  const answers = globalThis.fetch;
+  globalThis.fetch = (async (...a: Parameters<typeof fetch>) => {
+    const o = (await (await answers(...a)).json()) as Record<string, unknown>;
+    return new Response(JSON.stringify({ ...o, minPlayerLevel: gate }), { status: 200 });
+  }) as typeof fetch;
+  const { storage, sessionId, playerId } = await aPlayer();
+  await spin(storage, sessionId, 2);
+  gate = 9;
+  const free = await spin(storage, sessionId, 2);
+  assert.equal(free.status, 200, 'owed, so played');
+  assert.equal((free.body as SpinResult).free, true);
+  const before = await storage.wallets.balance(playerId);
+  const paid = await spin(storage, sessionId, 2);
+  assert.equal(paid.status, 403, 'a PAID round at the same bet is refused as before');
+  assert.equal(await storage.wallets.balance(playerId), before);
+});

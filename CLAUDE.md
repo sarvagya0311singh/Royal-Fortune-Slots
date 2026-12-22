@@ -121,9 +121,10 @@ find a conflict that is *not* in the errata, stop and raise it — do not pick a
 
 ---
 
-**Current step: Phase 2 — step 91 DONE: VR-2 REWORK (the owner's Q45 c): Viking Raid retuned, free games one base
-spin in 89.5, exact RTP 93.483876 %; GATE 2 PASSED 2026-12-21 ("Approve gate 2"), VR-2 Done, the maths frozen; PL-1 (steps 89–90, the
-game-state storage) SIGNED OFF 2026-12-21, Done (not released); run 87–90 closed (`docs/run-87-90-close.md`).
-Next, when the owner says so: one lead step for Q49, Q54 and §19.4–§19.6 (Q51) before Viking Raid's slot service.
+**Current step: Phase 2 — run 92–95 DONE, by the owner's word (four steps, in order): 92, Viking Raid's art is INCOMPLETE and
+blocks only its release (ticket VR-ART, waiting for him); 93, how a game's own client code plugs into the kernel (ARCHITECTURE §6.7);
+94, the frontend agent (`.claude/agents/frontend.md`); 95, Viking Raid's slot service, LOCAL ONLY (VR-4, in Lead Review;
+`pnpm slot:viking`, `pnpm platform:local`, `pnpm golden:viking`). Viking Raid's maths is frozen since gate 2 (2026-12-21).
+Next, when the owner says so: VR-3, Viking Raid's screens, by the frontend (questions Q58–Q63 first).
 Steps 84–86 are live since 2026-12-15; this line is updated at the end of every step, QUESTIONS.md Q5.
 The game is live at https://royal-fortune-slot.up.railway.app/ (the old client-production-d98bf824 address answers 404 since before 2026-12-14). Nothing since step 86 is deployed.**

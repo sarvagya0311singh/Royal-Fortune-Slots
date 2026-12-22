@@ -511,7 +511,7 @@ class PostgresRoundRepository implements RoundRepository {
       const before: Standing = { level: row.level, xp: row.xp };
       // STEP 30 · 2 — THE GATE, before any money: a locked bet is refused
       // whatever the wallet holds. Nothing has been written; COMMIT is a no-op.
-      if (before.level < settlement.minPlayerLevel) {
+      if (gs?.free !== true && before.level < settlement.minPlayerLevel) {
         return { settled: false, refused: 'locked', level: before.level };
       }
       // STEP 89 · §19.3 step 5.4 — a FREE round debits nothing (so it can never

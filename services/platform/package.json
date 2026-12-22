@@ -10,6 +10,8 @@
     "//start": "Runs the COMPILED output, so `pnpm -r build` must have run. There is no watcher: the service is restarted by hand, and step 04's headline test is precisely 'restart the service, do not rebuild the client'.",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
+    "//start:local": "STEP 95: the same platform with BOTH games' local slot services (local.env). Local only: nothing in production reads that file.",
+    "start:local": "node --env-file=local.env dist/index.js",
     "//typecheck": "Step 35. The tests, typechecked — `node --experimental-strip-types` erases types without checking them (packages/math-engine/package.json's note). tsconfig.test.json says why it includes `test` only.",
     "typecheck": "tsc -p tsconfig.test.json",
     "//test": "Step 35: the SigV4 signer against AWS's published test vectors, and its configuration rules. The root's `pnpm -r test` picks this up with no root edit, because it runs every package that HAS a test script. The glob is expanded by the shell, as math-engine's is. STEP 64: it now BUILDS the platform and its workspace dependencies first (`...`), as the slot service's golden does, because test/configProxy.test.ts tests the BUILT proxySlotConfig (its `.js` imports and @rfs/server-log exist only after tsc).",

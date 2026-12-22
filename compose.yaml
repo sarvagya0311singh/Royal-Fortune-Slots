@@ -85,13 +85,30 @@ services:
       timeout: 3s
       retries: 30
 
+  # STEP 95: Viking Raid's slot service, LOCAL ONLY (ticket VR-ART blocks its release).
+  # Run from its built files and not as a Lambda package: packaging it is its release's
+  # work (docs/steps/95-viking-raid-service.md).
+  viking:
+    build:
+      context: .
+      target: viking
+    environment:
+      LOG: boot,round
+      SLOT_DEBUG: ${SLOT_DEBUG:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4110/slot/viking-raid/config').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
   platform:
     build:
       context: .
       target: platform
     environment:
       DATABASE_URL: postgres://rfs:${RFS_DB_PASSWORD:-rfs-local-only}@db:5432/rfs
-      SLOT_SERVICES: synth-run=http://slot:4100
+      # STEP 95: Viking Raid too, LOCAL ONLY. Production's SLOT_SERVICES names Synth Run alone.
+      SLOT_SERVICES: synth-run=http://slot:4100,viking-raid=http://viking:4110
       ALLOWED_ORIGINS: http://localhost:8080
       LOG: boot,round,socket,wallet
     ports:
@@ -100,6 +117,8 @@ services:
       db:
         condition: service_healthy
       slot:
+        condition: service_healthy
+      viking:
         condition: service_healthy
 
   client:

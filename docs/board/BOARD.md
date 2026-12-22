@@ -14,11 +14,17 @@ which the **lead session** writes when the owner says so (the owner's ruling, st
 
 **Ticket ids:** `VR-<n>` Viking Raid · `SR-<n>` Synth Run · `BL-<n>` the bet ladder, every slot
 (added 2026-12-13, step 82, for the lead's BL-1) · `PL-<n>` the platform: work that serves every
-game and names none (added 2026-12-20, step 87, for the lead's PL-1, the game-state storage).
+game and names none (added 2026-12-20, step 87, for the lead's PL-1, the game-state storage) ·
+`VR-ART` Viking Raid's own art, one ticket with no number (added 2026-12-22, step 92).
 
 **The owner's plan order (2026-12-20, for run 87–90 and after; passed on by the lead session).** The
 letters are the owner's. Where a letter has no ticket yet, it is only planned: its owner and its scope
 are not set here, and nothing is designed on this board.
+
+**Where it stands, 2026-12-22 (after step 95; this line wins over the older text below):** **A** (VR-2),
+**B** (PL-1) and **C** (the client seam and the frontend agent, steps 93–94) are **done**. Viking Raid's
+slot service, local only, is **VR-4**, in **Lead Review** (step 95). **D** (the art) is **VR-ART**, waiting
+for the owner. **Next is VR-3**, Viking Raid's screens, **Ready** for the frontend.
 
 1. **Now, side by side:** **A** = **VR-2**, Viking Raid's maths (the mathematician, with the backend
    reviewing feasibility), and **B** = **PL-1**, the game-state storage (the lead, steps 89–90). Both
@@ -40,7 +46,57 @@ are not set here, and nothing is designed on this board.
 
 ## Lead Review
 
-*(none)*
+### VR-4 · Viking Raid's slot service (local only)
+
+- **Owner:** **backend**, with the **lead** (the scaffolding)
+- **Gate:** — (none of the four; reviewed by the owner in Lead Review like every ticket)
+- **Delivers:** `games/viking-raid/service/`: the base game, the scatter, the free games, the opaque
+  state, the next round (paid or free) in every reply, and the game's own data in the config, on the
+  maths frozen at gate 2.
+- **Status:** **Lead Review** since 2026-12-22 (step 95), **opened directly in Lead Review**: it was
+  decided, built and checked in one step. It waits for the owner. **Done** only after his sign-off line
+  below, written by the lead session when he says so (step 78); **Rework** if he sends it back.
+- **NOT released.** Its Lambda, production's settings and the release itself wait for **gate 4** and
+  **VR-ART**. Nothing is committed, pushed or deployed.
+- **Gate result:** the lead session's per-agent snapshot check (step 78), on the lead session's word:
+  - 2026-12-22, step 95, **backend**: **PASS**, 24 paths, all its own: 23 under
+    `games/viking-raid/service/`, and `docs/handoffs/2026-12-22-backend-VR-service.md`. The call stopped
+    once, correctly, because pnpm asked for an install (the lead's mistake with the lockfile), and was
+    resumed. Usage 369,739 tokens in all, 111 tool uses, 919 s for the second half (559 s for the first).
+    While it ran, the lead edited nine files of steps 93–94; those are the lead's.
+  - 2026-12-22, step 95, **project-manager** (this ticket, VR-3, VR-ART, Q59–Q63): **PASS**,
+    3 paths, all its own: `docs/board/BOARD.md`, `docs/board/QUESTIONS.md`,
+    `docs/handoffs/2026-12-22-project-manager-run-92-95.md`. Usage 99,664 tokens, 25 tool uses, 95 s.
+    (Recorded by the lead session)
+- **What the backend proved** (from its note; I measured nothing):
+  - **47 tests pass**, and 43 of 43 deliberate breaks were caught;
+  - **parity with the simulator: 0 differences** over 100,000 base spins and the 9,676 free games they
+    won, and over 20,000 rounds rolled by the service itself;
+  - **its golden**, 100,000 paid spins with every feature played out: spin `6c7f4f7c…2491`, maths
+    `42b86101…ab32`;
+  - **Synth Run untouched:** `pnpm golden` same / same; nothing changed under `games/synth-run` or
+    `games/viking-raid/math`.
+- **The lead's end-to-end check** (the lead session's word): local, through the platform's API and a
+  throwaway Postgres. **14 of 14 checks pass, run four times:**
+  - a forced trigger at 300,000 gives 8 free games with no debit, at the locked bet whatever the client
+    sends;
+  - a retrigger with five scatters adds 5; a retrigger on the last game;
+  - leaving and returning in a new session keeps the state;
+  - a lost reply replays one game, not two;
+  - three tabs at once: the stale ones are refused, 409;
+  - 18 free games paid 23,340,000, and wallet = ledger = the script's own count;
+  - Synth Run in between is unaffected.
+- **The SCREEN is not built** (VR-3). The game was seen in a browser only with throwaway client code from
+  outside the repository, and with none.
+- **What the owner runs and tries to break:** the backend's note, "What the owner runs, and tries to
+  break", items 1–4.
+- **Open question on this ticket** (in [`QUESTIONS.md`](QUESTIONS.md)): **Q63**, a stored state the
+  service cannot read. It does not block the review.
+- **Step record:** `docs/steps/95-viking-raid-service.md` (being written by the lead)
+- **Handoffs:**
+  - [the slot service, backend, 2026-12-22 (step 95)](../handoffs/2026-12-22-backend-VR-service.md)
+  - [opened in Lead Review, questions copied, project manager, 2026-12-22 (step 95)](../handoffs/2026-12-22-project-manager-run-92-95.md)
+- **Sign-off:** —
 
 ## In Progress
 
@@ -48,17 +104,85 @@ are not set here, and nothing is designed on this board.
 
 ## Ready
 
-*(none)*
-
-## Backlog
-
 ### VR-3 · Viking Raid's screens on placeholder art
 
 - **Owner:** frontend
 - **Gate:** 3 — playable build
 - **Delivers:** Viking Raid playable in the browser on placeholder art.
-- **Needs:** VR-2 signed off at gate 2; the frontend's role file (P3 pair c, not written yet).
-- **Handoffs:** *(none yet)*
+- **Status:** **Ready, nothing blocks it** since 2026-12-22 (after step 95). It is the next ticket; the
+  **frontend** starts when the owner says so. (Moved from Backlog in step 92, when it still waited for
+  steps 93–95.)
+- **Needs, all met:**
+  - VR-2 signed off at gate 2: **met 2026-12-21**;
+  - **step 93** (lead), how a game's own client code plugs into the kernel: **done**,
+    [`docs/steps/93-game-client-seam.md`](../steps/93-game-client-seam.md);
+  - **step 94** (lead), the frontend agent: **done**,
+    [`docs/steps/94-frontend-role.md`](../steps/94-frontend-role.md). Its role file is
+    `.claude/agents/frontend.md`. Its dry run passed and wrote nothing (92,183 tokens, 36 tool uses,
+    91 s);
+  - **step 95** (backend, with the lead), Viking Raid's slot service, local only: **done**, **VR-4**
+    above, in Lead Review. The state the screens read is in
+    [the backend's note](../handoffs/2026-12-22-backend-VR-service.md), "The state, exactly".
+- **Needed before gate 3:** **Q60** settled (how the RULES section about free games is built, GDD D31).
+- **Open questions on this ticket** (in [`QUESTIONS.md`](QUESTIONS.md)): **Q59** (the seam against
+  CLAUDE.md's rule), **Q60** (above), **Q61** (FEATURE COMPLETED again after COLLECT and a return),
+  **Q62** (the win box on a triggering spin that won nothing). None stops the frontend starting.
+- **Art:** it starts on **Synth Run's art as stand-ins**, with a generated placeholder for the scatter
+  (GDD §8.0; the owner's ruling of 2026-12-22, on VR-ART below). It does **not** wait for VR-ART.
+- **Handoffs:**
+  - [moved to Ready, project manager, 2026-12-22 (step 92)](../handoffs/2026-12-22-project-manager-VR-ART.md)
+  - [unblocked, questions copied, project manager, 2026-12-22 (step 95)](../handoffs/2026-12-22-project-manager-run-92-95.md)
+- **Sign-off:** —
+
+## Backlog
+
+### VR-ART · Viking Raid's own art
+
+- **Owner:** **lead**
+- **Status:** **Backlog, WAITING FOR THE OWNER** (opened 2026-12-22, step 92, by the project manager on
+  the lead session's instruction). It starts when the owner asks for it again.
+- **Gate:** 4 — release. **It blocks only Viking Raid's RELEASE.** It does not block VR-3 or any other
+  development.
+- **The owner's ruling, 2026-12-22** (as passed on by the lead session): development continues
+  **without** Viking Raid's own art. The art is made later, when the owner is free, from the
+  art-director prompt already written; he will ask for it again. Until then Viking Raid uses **Synth
+  Run's art as stand-ins** (GDD §8.0), with a generated placeholder for any symbol Synth Run lacks (the
+  scatter). **No Synth Run art may ship in the final Viking Raid:** the art is a release blocker for
+  Viking Raid going live, not for development.
+- **Delivers, first delivery** (sizes from [the GDD](../gdd/viking-raid/GDD.md), §8.1 and §8.3; what each
+  picture shows is written there):
+
+  | piece | @1x | @2x |
+  |---|---|---|
+  | the 11 symbols: horned helmet · axe · longship · raven · Thor's hammer (wild) · the scatter · A · K · Q · 10 · 9 | 180 × 180 each | 360 × 360 each |
+  | the scatter in **both** versions, the war horns behind the shield and over it (so 12 symbol pictures); see D44 below | 180 × 180 each | 360 × 360 each |
+  | `game.bg` | 1180 × 800 | 2360 × 1600 |
+  | `game.frame` | 988 × 626 | 1976 × 1252 |
+  | `game.splash` | 1180 × 800 | 2360 × 1600 |
+
+  Files enter as **@2x only**; the @1x files, the motion-blur variants and the paytable thumbs are made
+  from them, never drawn. Every file needs a recorded licence and source (GDD §8).
+- **Later, not in the first delivery:**
+  - the lobby card: its design comes later; `lobby.hero.viking-raid` is 380 × 560 (@2x 760 × 1120) if
+    the design uses one (GDD §8.3);
+  - the animation sprite sheets, eleven in all, each frame the symbol's own size (GDD §8.2).
+- **Not in the list above:** the free-games counter plate (GDD §8.4). It has no size yet; the frontend
+  proposes one at gate 3.
+- **Since step 95 (2026-12-22):** the stand-in pack exists, `games/viking-raid/assets`, every picture
+  marked `"standIn": true`, a tier-for-tier mapping by the lead; and the counter plate now has a proposed
+  size, **360 × 28** (`game.plate`), to be confirmed at gate 3 and then added to this ticket's list.
+- **D44 (the war horns behind or over the shield):** the lead session's instruction for this ticket is
+  that D44 waits for this art, and the GDD still lists it as open. **The record says otherwise:** the
+  owner answered it on 2026-12-14, **Q8 b, the horns OVER the shield** ([`QUESTIONS.md`](QUESTIONS.md);
+  `docs/decisions.md`, step 82). Whether both versions are still wanted is **Q58**, **Open**. It blocks
+  nothing now.
+- **Gate result:** 2026-12-22, step 92, **project-manager** (this ticket, VR-3 to Ready, the plan order,
+  Q58): **PASS**, 3 paths, all its own: `docs/board/BOARD.md`, `docs/board/QUESTIONS.md`,
+  `docs/handoffs/2026-12-22-project-manager-VR-ART.md`. Usage 113,764 tokens, 29 tool uses, 99 s.
+  (Recorded by the lead session.)
+- **Handoffs:**
+  - [opened, project manager, 2026-12-22 (step 92)](../handoffs/2026-12-22-project-manager-VR-ART.md)
+  - [the stand-in pack and the plate's proposed size noted, project manager, 2026-12-22 (step 95)](../handoffs/2026-12-22-project-manager-run-92-95.md)
 - **Sign-off:** —
 
 ### BL-1 · Rebalance the bet ladder against player level AND balance

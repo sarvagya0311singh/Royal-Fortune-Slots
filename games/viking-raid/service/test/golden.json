@@ -1,0 +1,10 @@
+{
+  "// what this is": "Viking Raid's golden record: the seed, the hash of 100,000 paid spins rolled from it through the built spin() with every feature played out (1,070 triggers, 92 retriggers, 9,020 free games), and the hash of the seven maths files the service reads (the owner's Q50 a: not math-spec.json). test/golden.ts says exactly what each hash covers.",
+  "// how to change it": "BY HAND, ONLY. `pnpm golden:viking` prints the current hashes and never writes this file. The maths is frozen at gate 2 (2026-12-21), so a moved maths hash needs the owner's word. Keep the old values in a note here, with the reason, and in docs/decisions.md.",
+  "// seed": "The seed of the first real spin the built service rolled on port 4110: 128 bits from the operating system. Nothing about it is special; it is recorded so that it is the same for ever.",
+  "seed": "0ad7adb605d2bcc9da89a33a767d3aa6",
+  "spins": 100000,
+  "spinHash": "6c7f4f7c6e891cdd55757b0cef40fdd13cbf6a54fafcb7c650f908a943352491",
+  "mathsHash": "42b86101b7eee39bcc1e92c263d7633285e7f1a3c14e11765fbdc007210eab32",
+  "// recorded on": "node v22.17.1 · win32-x64 · 2026-12-22 (step 95). Informational: nothing reads it."
+}

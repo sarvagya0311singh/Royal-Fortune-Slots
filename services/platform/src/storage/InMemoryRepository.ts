@@ -394,7 +394,7 @@ class InMemoryRoundRepository implements RoundRepository {
     if (gs !== undefined && (row?.lastRoundId ?? null) !== gs.expectedVersion) {
       return Promise.resolve({ settled: false, refused: 'stateChanged' });
     }
-    if (before.level < settlement.minPlayerLevel) {
+    if (gs?.free !== true && before.level < settlement.minPlayerLevel) {
       return Promise.resolve({ settled: false, refused: 'locked', level: before.level });
     }
     // STEP 89 (§19.3 step 5.4): a FREE round takes no debit, so it can never be
