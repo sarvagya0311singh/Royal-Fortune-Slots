@@ -46,57 +46,7 @@ for the owner. **Next is VR-3**, Viking Raid's screens, **Ready** for the fronte
 
 ## Lead Review
 
-### VR-4 · Viking Raid's slot service (local only)
-
-- **Owner:** **backend**, with the **lead** (the scaffolding)
-- **Gate:** — (none of the four; reviewed by the owner in Lead Review like every ticket)
-- **Delivers:** `games/viking-raid/service/`: the base game, the scatter, the free games, the opaque
-  state, the next round (paid or free) in every reply, and the game's own data in the config, on the
-  maths frozen at gate 2.
-- **Status:** **Lead Review** since 2026-12-22 (step 95), **opened directly in Lead Review**: it was
-  decided, built and checked in one step. It waits for the owner. **Done** only after his sign-off line
-  below, written by the lead session when he says so (step 78); **Rework** if he sends it back.
-- **NOT released.** Its Lambda, production's settings and the release itself wait for **gate 4** and
-  **VR-ART**. Nothing is committed, pushed or deployed.
-- **Gate result:** the lead session's per-agent snapshot check (step 78), on the lead session's word:
-  - 2026-12-22, step 95, **backend**: **PASS**, 24 paths, all its own: 23 under
-    `games/viking-raid/service/`, and `docs/handoffs/2026-12-22-backend-VR-service.md`. The call stopped
-    once, correctly, because pnpm asked for an install (the lead's mistake with the lockfile), and was
-    resumed. Usage 369,739 tokens in all, 111 tool uses, 919 s for the second half (559 s for the first).
-    While it ran, the lead edited nine files of steps 93–94; those are the lead's.
-  - 2026-12-22, step 95, **project-manager** (this ticket, VR-3, VR-ART, Q59–Q63): **PASS**,
-    3 paths, all its own: `docs/board/BOARD.md`, `docs/board/QUESTIONS.md`,
-    `docs/handoffs/2026-12-22-project-manager-run-92-95.md`. Usage 99,664 tokens, 25 tool uses, 95 s.
-    (Recorded by the lead session)
-- **What the backend proved** (from its note; I measured nothing):
-  - **47 tests pass**, and 43 of 43 deliberate breaks were caught;
-  - **parity with the simulator: 0 differences** over 100,000 base spins and the 9,676 free games they
-    won, and over 20,000 rounds rolled by the service itself;
-  - **its golden**, 100,000 paid spins with every feature played out: spin `6c7f4f7c…2491`, maths
-    `42b86101…ab32`;
-  - **Synth Run untouched:** `pnpm golden` same / same; nothing changed under `games/synth-run` or
-    `games/viking-raid/math`.
-- **The lead's end-to-end check** (the lead session's word): local, through the platform's API and a
-  throwaway Postgres. **14 of 14 checks pass, run four times:**
-  - a forced trigger at 300,000 gives 8 free games with no debit, at the locked bet whatever the client
-    sends;
-  - a retrigger with five scatters adds 5; a retrigger on the last game;
-  - leaving and returning in a new session keeps the state;
-  - a lost reply replays one game, not two;
-  - three tabs at once: the stale ones are refused, 409;
-  - 18 free games paid 23,340,000, and wallet = ledger = the script's own count;
-  - Synth Run in between is unaffected.
-- **The SCREEN is not built** (VR-3). The game was seen in a browser only with throwaway client code from
-  outside the repository, and with none.
-- **What the owner runs and tries to break:** the backend's note, "What the owner runs, and tries to
-  break", items 1–4.
-- **Open question on this ticket** (in [`QUESTIONS.md`](QUESTIONS.md)): **Q63**, a stored state the
-  service cannot read. It does not block the review.
-- **Step record:** `docs/steps/95-viking-raid-service.md` (being written by the lead)
-- **Handoffs:**
-  - [the slot service, backend, 2026-12-22 (step 95)](../handoffs/2026-12-22-backend-VR-service.md)
-  - [opened in Lead Review, questions copied, project manager, 2026-12-22 (step 95)](../handoffs/2026-12-22-project-manager-run-92-95.md)
-- **Sign-off:** —
+*(none)*
 
 ## In Progress
 
@@ -214,6 +164,57 @@ for the owner. **Next is VR-3**, Viking Raid's screens, **Ready** for the fronte
 - **Sign-off:** —
 
 ## Done
+
+### VR-4 · Viking Raid's slot service (local only)
+
+- **Owner:** **backend**, with the **lead** (the scaffolding)
+- **Gate:** — (none of the four; reviewed by the owner in Lead Review like every ticket)
+- **Delivers:** `games/viking-raid/service/`: the base game, the scatter, the free games, the opaque
+  state, the next round (paid or free) in every reply, and the game's own data in the config, on the
+  maths frozen at gate 2.
+- **Status:** **Done**, signed off 2026-12-22. Before that, in **Lead Review** from 2026-12-22 (step 95),
+  **opened directly in Lead Review**: it was decided, built and checked in one step.
+- **NOT released.** Its Lambda, production's settings and the release itself wait for **gate 4** and
+  **VR-ART**. Nothing is committed, pushed or deployed.
+- **Gate result:** the lead session's per-agent snapshot check (step 78), on the lead session's word:
+  - 2026-12-22, step 95, **backend**: **PASS**, 24 paths, all its own: 23 under
+    `games/viking-raid/service/`, and `docs/handoffs/2026-12-22-backend-VR-service.md`. The call stopped
+    once, correctly, because pnpm asked for an install (the lead's mistake with the lockfile), and was
+    resumed. Usage 369,739 tokens in all, 111 tool uses, 919 s for the second half (559 s for the first).
+    While it ran, the lead edited nine files of steps 93–94; those are the lead's.
+  - 2026-12-22, step 95, **project-manager** (this ticket, VR-3, VR-ART, Q59–Q63): **PASS**,
+    3 paths, all its own: `docs/board/BOARD.md`, `docs/board/QUESTIONS.md`,
+    `docs/handoffs/2026-12-22-project-manager-run-92-95.md`. Usage 99,664 tokens, 25 tool uses, 95 s.
+    (Recorded by the lead session)
+- **What the backend proved** (from its note; I measured nothing):
+  - **47 tests pass**, and 43 of 43 deliberate breaks were caught;
+  - **parity with the simulator: 0 differences** over 100,000 base spins and the 9,676 free games they
+    won, and over 20,000 rounds rolled by the service itself;
+  - **its golden**, 100,000 paid spins with every feature played out: spin `6c7f4f7c…2491`, maths
+    `42b86101…ab32`;
+  - **Synth Run untouched:** `pnpm golden` same / same; nothing changed under `games/synth-run` or
+    `games/viking-raid/math`.
+- **The lead's end-to-end check** (the lead session's word): local, through the platform's API and a
+  throwaway Postgres. **14 of 14 checks pass, run four times:**
+  - a forced trigger at 300,000 gives 8 free games with no debit, at the locked bet whatever the client
+    sends;
+  - a retrigger with five scatters adds 5; a retrigger on the last game;
+  - leaving and returning in a new session keeps the state;
+  - a lost reply replays one game, not two;
+  - three tabs at once: the stale ones are refused, 409;
+  - 18 free games paid 23,340,000, and wallet = ledger = the script's own count;
+  - Synth Run in between is unaffected.
+- **The SCREEN is not built** (VR-3). The game was seen in a browser only with throwaway client code from
+  outside the repository, and with none.
+- **What the owner runs and tries to break:** the backend's note, "What the owner runs, and tries to
+  break", items 1–4.
+- **Open question on this ticket** (in [`QUESTIONS.md`](QUESTIONS.md)): **Q63**, a stored state the
+  service cannot read. It does not block the review.
+- **Step record:** `docs/steps/95-viking-raid-service.md` (being written by the lead)
+- **Handoffs:**
+  - [the slot service, backend, 2026-12-22 (step 95)](../handoffs/2026-12-22-backend-VR-service.md)
+  - [opened in Lead Review, questions copied, project manager, 2026-12-22 (step 95)](../handoffs/2026-12-22-project-manager-run-92-95.md)
+- **Sign-off:** Signed off by the owner, 2026-12-22 ("Sign off VR-4"); docs/steps/95-viking-raid-service.md, and docs/steps/96-commit-rule.md (his answers)
 
 ### PL-1 · The game-state storage (ARCHITECTURE §19)
 

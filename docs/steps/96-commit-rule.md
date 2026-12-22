@@ -29,9 +29,9 @@ The lead session commits each finished step, only when its checks are green. It 
 merges into `main` only on "release". It never rewrites history. Subagents never commit.
 
 **The auto-mode choice.** The owner runs the lead session in auto mode; his user settings hold three
-"ask" rules: `Bash(git push *)`, `Bash(git merge *)`, `Bash(aws lambda update-function-code *)`. **Each
-names the Bash tool only.** This session also has a PowerShell tool, and no rule names it: see the
-question put to the owner at the end of the session.
+"ask" rules: `Bash(git push *)`, `Bash(git merge *)`, `Bash(aws lambda update-function-code *)`. Each
+named the Bash tool only, and this session also has a PowerShell tool. With his yes, the same three rules
+were added for `PowerShell(...)`. That file is outside the repository, so it is in no commit.
 
 ## 3 · The board
 
@@ -40,6 +40,22 @@ SR-3 (2026-12-20) to Done. **Gate result, the lead's snapshot check: PASS**, 2 p
 `docs/board/BOARD.md` and its note. Usage 75,310 tokens, 7 tool uses, 59 s. Its note lists other stale
 lines on the board, not changed.
 
+## 4 · The owner's answers
+
+| | his answer |
+|---|---|
+| VR-4 | "Sign off VR-4": its sign-off line is written, its Status reads Done, and it is under Done |
+| Q58, Q59, Q60, Q61, Q63 | a, as recommended |
+| Q62 | his own: "is should say about the feature name" |
+
+**Q62, as the lead reads it:** on a triggering spin that won nothing, the win box shows the feature's name,
+FREE GAMES, in place of a loss message. The words come from the game's own client code, never from the
+kernel. He approves the exact copy at gate 3.
+
+**Owed before gate 3:** Q60's small lead step (a RULES section the game supplies). **Not changed here:** the
+GDD still lists D44 as open (Q58), and the board's "Where it stands" paragraph still says VR-4 is in Lead
+Review; they are the product manager's and the project manager's to write.
+
 ## Files
 
 | file | new / changed, and why |
@@ -47,7 +63,8 @@ lines on the board, not changed.
 | `CLAUDE.md` | the Branches section holds the new rule, the old one struck through with its date; the current-step line. Otherwise every session would still refuse to commit |
 | `docs/team/HOW-TO-RUN.md` | the commit wording, and auto mode in place of default mode. Otherwise it would contradict CLAUDE.md |
 | `.claude/agents/*.md` (five) | "subagents never commit; the lead session commits each finished step …". Otherwise the agents would be told nothing is ever committed |
-| `docs/board/BOARD.md` | the project manager's: the five Status entries |
+| `docs/board/BOARD.md` | the project manager's: the five Status entries. The lead's: VR-4's sign-off, its Status and its move to Done |
+| `docs/board/QUESTIONS.md` | the owner's answers to Q58–Q63, verbatim. Otherwise VR-3 would start on open questions |
 | `docs/handoffs/2026-12-22-project-manager-BOARD.md` | **new**: its note, the record of its session; later sessions read its list of stale lines. Separate because the board holds tickets, not sessions |
 | `docs/decisions.md` | this step's lines |
 | `docs/steps/96-commit-rule.md` | **new**: this record; later, the reason the commit habit changed. Its own file because every step has one |
