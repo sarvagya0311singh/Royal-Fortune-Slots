@@ -15,7 +15,7 @@
 // balance. A game's code that throws is DROPPED, not trusted: see `run`.
 import type { NextRound, SlotStateResponse, SpinResult } from '@rfs/contracts';
 
-import type { AttachGameClient, GameClient, GameKernel, GamePopup, Landing } from '../core/gameClient';
+import type { AttachGameClient, GameClient, GameKernel, GamePopup, Landing, RulesSection, SupplyRulesSection } from '../core/gameClient';
 
 /** What the seam needs from the screen. */
 export interface SeamPorts {
@@ -62,6 +62,31 @@ export interface GameSeam {
 }
 
 const PAID: NextRound = { kind: 'paid' };
+
+/**
+ * STEP 97: the RULES section a game's client code supplies, checked before the
+ * paytable draws it. A throw, a picture its pack has not got, or more lines than the
+ * page holds costs the game its section and nothing else: the paytable still opens.
+ */
+export function suppliedRules(
+  supply: SupplyRulesSection | null,
+  gameData: unknown,
+  page: { readonly hasPicture: (id: string) => boolean; readonly maxSentences: number },
+  warn: (message: string, error?: unknown) => void,
+): RulesSection | null {
+  if (supply === null) return null;
+  try {
+    const section = supply(gameData);
+    if (section === null) return null;
+    const n = section.sentences.length;
+    if (n < 1 || n > page.maxSentences) throw new Error(`${String(n)} sentences; the page holds 1 to ${String(page.maxSentences)}`);
+    if (!page.hasPicture(section.picture)) throw new Error(`the game's pack has no picture '${section.picture}'`);
+    return section;
+  } catch (error) {
+    warn('[game client] rulesSection() was not usable, so RULES shows no section from this game (ARCHITECTURE §6.7).', error);
+    return null;
+  }
+}
 
 export function createGameSeam(attach: AttachGameClient | null, ports: SeamPorts, backoffMs: readonly number[]): GameSeam {
   let client: GameClient | null = null;

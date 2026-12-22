@@ -637,11 +637,19 @@ joins the two. **It serves Viking Raid's gate-1 decisions and nothing else.** Ev
 GDD line that needs it; an item with no such line is not built.
 
 **Where a game's client code lives:** `games/<id>/client/index.ts`, the frontend's folder
-(`docs/team/ownership.json`). It exports one function:
+(`docs/team/ownership.json`). It exports two functions (the second since step 97):
 
 ```ts
 export const attach: AttachGameClient = (kernel) => ({ entered, roundStarted, landed, rested });
+export const rulesSection: SupplyRulesSection = (gameData) => ({ picture, title, sentences }); // or null
 ```
+
+**`rulesSection` (step 97; GDD D31, the owner's Q60 a)** supplies ONE section for the paytable's RULES page,
+placed after the wild's (`paytableContent.rules.supplied`, `core/layout.ts`): a manifest id in the game's own
+pack, a title, and one to three sentences made from `SlotDefinition.gameData` (§19.4). The kernel calls it once
+per entry and draws what it gets, knowing only that shape. It is not one of the round's moments, so it still
+answers after `attach`'s code has been dropped. If it throws, names a picture the pack has not got, or gives
+more lines than the page holds, the kernel logs it and shows no section; the paytable still opens.
 
 **How the client finds it without naming a game.** `client/vite.config.ts` already walks `games/*/assets`
 for the art. The same file now walks `games/*/client/index.ts` and gives the client ONE generated module,
@@ -706,9 +714,8 @@ priorities, no optional hooks, no lifecycle beyond the round's own, and no secon
 second game has a real feature, the two are compared and this section is rewritten from both.
 (The owner confirms this reading: QUESTIONS.md Q59.)
 
-**Not in the seam, on purpose:** the RULES section from the game's data (D31; hook H6 in §19.9) and the
-scatter's own animation (D41, the later phase). Neither is in the needs this step was given; D31 is
-needed by gate 3 and gets its own small step when the frontend reaches it (Q60).
+**Not in the seam, on purpose:** the scatter's own animation (D41, the later phase). (The RULES section, D31,
+hook H6 in §19.9, was not in step 93's needs; step 97 added it as `rulesSection`, above.)
 
 ---
 
@@ -2574,7 +2581,7 @@ event is typed in the game's own code.
 ### 19.6 The client flow — the kernel's generic part, and Viking Raid's own
 
 > **2026-12-22 · Step 93:** how a game's own client code joins the kernel is **§6.7**. It replaces this
-> section's and §19.9's hooks H1–H5 and H7 (H6, the RULES section, is not built: Q60), and the kernel's
+> section's and §19.9's hooks H1–H7 (H6, the RULES section, since step 97), and the kernel's
 > generic reading of `nextRound` below is built with it.
 
 **The kernel (lead-owned), generic, reading only `nextRound`:**

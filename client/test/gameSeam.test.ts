@@ -10,10 +10,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { AttachGameClient, GameKernel, GamePopup, SlotStateResponse, SpinResult } from '../src/core/gameClient.ts';
-import { game, stage, topBar } from '../src/core/layout.ts';
-import { createGameSeam } from '../src/game/GameSeam.ts';
+import { game, paytableContent, stage, topBar } from '../src/core/layout.ts';
+import { createGameSeam, suppliedRules } from '../src/game/GameSeam.ts';
 import type { SeamPorts } from '../src/game/GameSeam.ts';
-import { attach as stub } from './fixtures/gameClientStub.ts';
+import { attach as stub, rulesSection as stubRules } from './fixtures/gameClientStub.ts';
 
 const FREE = { kind: 'free', betLevel: 1, totalBet: 200_000 } as const;
 const PAID = { kind: 'paid' } as const;
@@ -284,4 +284,33 @@ test('the plate sits between the top bar and the reel frame, touching neither (G
   assert.ok(game.plate.y > topBar.height, 'below the top bar');
   assert.ok(game.plate.y + game.plate.height < game.reelFrame.y, 'above the frame');
   assert.equal(game.plate.x * 2 + game.plate.width, stage.width, 'centred');
+});
+
+// STEP 97 (Q60 a): the RULES section a game's client code supplies.
+const page = { hasPicture: (id: string): boolean => id === 'symbol.thumb.x', maxSentences: paytableContent.rules.supplied.sentences.length };
+
+test('RULES: the section is the game\'s own, and its sentences FOLLOW THE DATA it is handed', () => {
+  const none = (m: string): void => { assert.fail(m); };
+  const of = (rounds: number) => suppliedRules(stubRules, { picture: 'symbol.thumb.x', rounds }, page, none);
+  assert.deepEqual(of(8), { picture: 'symbol.thumb.x', title: 'ROUNDS', sentences: ['This game gives 8 rounds.'] });
+  assert.deepEqual(of(9)?.sentences, ['This game gives 9 rounds.']);
+});
+
+test('RULES: a game with no client code, or whose code has no section, shows none, and nothing is logged', () => {
+  const none = (m: string): void => { assert.fail(m); };
+  assert.equal(suppliedRules(null, { picture: 'symbol.thumb.x', rounds: 8 }, page, none), null);
+  assert.equal(suppliedRules(stubRules, undefined, page, none), null);
+});
+
+test('RULES: a section that cannot be drawn costs the game its section, says why once, and throws nothing', () => {
+  const said: string[] = [];
+  const warn = (_m: string, error?: unknown): void => { said.push(error instanceof Error ? error.message : String(error)); };
+  const section = (picture: string, n: number) => () => ({ picture, title: 'T', sentences: Array.from({ length: n }, () => 's') });
+  assert.equal(suppliedRules(() => { throw new Error('broken'); }, {}, page, warn), null);
+  assert.equal(suppliedRules(section('symbol.thumb.y', 1), {}, page, warn), null, 'a picture the pack has not got');
+  assert.equal(suppliedRules(section('symbol.thumb.x', 4), {}, page, warn), null, 'more lines than the page holds');
+  assert.equal(suppliedRules(section('symbol.thumb.x', 0), {}, page, warn), null, 'no line at all');
+  assert.equal(said.length, 4);
+  assert.match(said[0] ?? '', /broken/);
+  assert.notEqual(suppliedRules(section('symbol.thumb.x', 3), {}, page, warn), null, 'three is the most');
 });

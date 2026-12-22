@@ -80,3 +80,26 @@ export interface GameClient {
 
 /** `games/<id>/client/index.ts` exports this, named `attach`. Called once per entry. */
 export type AttachGameClient = (kernel: GameKernel) => GameClient;
+
+/** STEP 97 (the owner's Q60 a): one section on the paytable's RULES page, after the wild's. */
+export interface RulesSection {
+  /** A manifest id in the game's OWN pack, 120 × 120 like a symbol's thumb. */
+  readonly picture: string;
+  readonly title: string;
+  /** One to three; each on its own line, shrunk to fit. Made from the game's data, never typed in. */
+  readonly sentences: readonly string[];
+}
+
+/**
+ * `games/<id>/client/index.ts` exports this too, named `rulesSection`. Handed
+ * `SlotDefinition.gameData` as the server sent it (§19.4), once per entry; null = no section.
+ * NOT a member of `GameClient`: it is about the game, not about a round, so it needs
+ * no kernel and still answers after the game's round code has been dropped for a throw.
+ */
+export type SupplyRulesSection = (gameData: unknown) => RulesSection | null;
+
+/** The whole of what a game's client module exports. */
+export interface GameClientModule {
+  readonly attach: AttachGameClient;
+  readonly rulesSection: SupplyRulesSection;
+}

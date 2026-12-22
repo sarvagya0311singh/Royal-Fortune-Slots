@@ -1455,11 +1455,19 @@ export const PAYTABLE_TABS = ['pays', 'lines', 'rules'] as const;
  *   thumb     the wild's, 120 × 120 at (40, 40)
  *   name      456 × 40 at (184, 40): 40 + 120 + 24 = 184, 184 + 456 = 640 (40 from the right)
  *   sentences 456 × 32 at (184, 96), (184, 136), (184, 176)
+ *   supplied  STEP 97 (Q60 a): one section the GAME's own client code supplies, below
+ *             the wild's (which ends at 208 and does not move). The frontend's proposal:
+ *             thumb 120 × 120 at (40, 210), the wild's column; name 496 × 32 at (184, 222);
+ *             sentences 496 × 24 at y 258, 282, 306. Across: 184 + 496 = 680, the content's
+ *             width. Down: 222 + 32 + 4 + 3 × 24 = 330 = the thumb's bottom (210 + 120), in
+ *             332. They start at 16, not 18: at 18 in 456 px each line shrank by itself and
+ *             three lines had three sizes; at 16 the widest of Viking Raid's is 470 px
  */
 const PAYTABLE_PAD = 20;
 const PAYS_COLUMN_W = 128;
 const PAYS_ROW = (y: number): Rect => ({ x: 0, y, width: PAYS_COLUMN_W, height: 32 });
 const RULES_LINE = (y: number): Rect => ({ x: 184, y, width: 456, height: 32 });
+const SUPPLIED_LINE = (y: number): Rect => ({ x: 184, y, width: 496, height: 24 });
 
 export const paytableContent = {
   /** INSET-relative: the inset less 20 px padding each side. */
@@ -1484,9 +1492,14 @@ export const paytableContent = {
     thumb: { x: 40, y: 40, width: 120, height: 120 },
     name: { x: 184, y: 40, width: 456, height: 40 },
     sentences: [RULES_LINE(96), RULES_LINE(136), RULES_LINE(176)] as readonly Rect[],
+    supplied: {
+      thumb: { x: 40, y: 210, width: 120, height: 120 },
+      name: { x: 184, y: 222, width: 496, height: 32 },
+      sentences: [SUPPLIED_LINE(258), SUPPLIED_LINE(282), SUPPLIED_LINE(306)] as readonly Rect[],
+    },
   },
   /** The sizes the lines START at; they only shrink. */
-  type: { caption: 18, count: 18, coins: 18, lineNumber: 15, name: 26, sentence: 18 },
+  type: { caption: 18, count: 18, coins: 18, lineNumber: 15, name: 26, sentence: 18, suppliedSentence: 16 },
 } as const;
 
 /** STEP 66: PAYS column `i` of `n` (n = 1 … 5), CONTENT-relative — spread evenly (above). */
@@ -1614,7 +1627,8 @@ export function profileGroups(): readonly { readonly name: string; readonly box:
     {
       name: 'paytable RULES',
       box: atZero(paytableContent.content),
-      rects: [['thumb', paytableContent.rules.thumb], ['name', paytableContent.rules.name], ...paytableContent.rules.sentences.map((r, i) => [`sentence ${String(i + 1)}`, r] as const)],
+      rects: [['thumb', paytableContent.rules.thumb], ['name', paytableContent.rules.name], ...paytableContent.rules.sentences.map((r, i) => [`sentence ${String(i + 1)}`, r] as const),
+        ['supplied thumb', paytableContent.rules.supplied.thumb], ['supplied name', paytableContent.rules.supplied.name], ...paytableContent.rules.supplied.sentences.map((r, i) => [`supplied sentence ${String(i + 1)}`, r] as const)],
     },
     {
       name: 'settings row 1',

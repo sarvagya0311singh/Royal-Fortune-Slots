@@ -11,13 +11,15 @@
 // Node. It holds no path into `games/` and no game's name.
 import { gameClients } from 'virtual:rfs-game-clients';
 
-import type { AttachGameClient } from '../core/gameClient';
+import type { GameClientModule } from '../core/gameClient';
 
-export async function loadGameClient(gameId: string): Promise<AttachGameClient | null> {
+export async function loadGameClient(gameId: string): Promise<GameClientModule | null> {
   if (!Object.hasOwn(gameClients, gameId)) return null;
   const module = await gameClients[gameId]();
-  if (typeof module.attach !== 'function') {
-    throw new Error(`game client: the client code of '${gameId}' does not export a function named 'attach' (ARCHITECTURE §6.7).`);
+  for (const name of ['attach', 'rulesSection'] as const) {
+    if (typeof module[name] !== 'function') {
+      throw new Error(`game client: the client code of '${gameId}' does not export a function named '${name}' (ARCHITECTURE §6.7).`);
+    }
   }
-  return module.attach;
+  return module;
 }

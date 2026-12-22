@@ -9,7 +9,7 @@
 //
 // NOT UNDER games/, so no build can ship it. Its state's shape is its own.
 import { formatCoins } from '../../src/core/money.ts';
-import type { AttachGameClient, SlotStateResponse } from '../../src/core/gameClient.ts';
+import type { AttachGameClient, SlotStateResponse, SupplyRulesSection } from '../../src/core/gameClient.ts';
 
 /** What this invented game's service would keep: rounds left, the running figure, what the last round added. */
 export interface StubState {
@@ -20,6 +20,13 @@ export interface StubState {
 const read = (state: unknown): StubState | null => {
   const s = state as Partial<StubState> | null;
   return s !== null && typeof s === 'object' && typeof s.left === 'number' ? { left: s.left, running: s.running ?? 0, added: s.added ?? 0 } : null;
+};
+
+/** STEP 97: a section for the invented game, or none when its data has no `rounds`. */
+export const rulesSection: SupplyRulesSection = (gameData) => {
+  const d = gameData as { picture?: unknown; rounds?: unknown } | null | undefined;
+  if (typeof d?.picture !== 'string' || typeof d.rounds !== 'number') return null;
+  return { picture: d.picture, title: 'ROUNDS', sentences: [`This game gives ${String(d.rounds)} rounds.`] };
 };
 
 export const attach: AttachGameClient = (kernel) => {

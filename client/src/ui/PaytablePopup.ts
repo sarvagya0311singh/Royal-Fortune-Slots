@@ -6,7 +6,8 @@
 // and a pager. STEP 66 fills the well from the slot's config: PAYS (each paying
 // symbol's thumb and its 5 / 4 / 3 pays in coins at the player's total bet),
 // LINES (25 lines a page, each a 5 × 3 diagram of two tiny art pieces) and RULES
-// (the wild, in sentences generated from the data). The pager moves within the
+// (the wild, in sentences generated from the data; STEP 97: then ONE section the
+// game's own client code may supply, ARCHITECTURE §6.7). The pager moves within the
 // current tab; a tab press goes back to page 1; every open starts on PAYS page 1.
 // Pressing the cover does nothing; only the X closes it.
 //
@@ -19,6 +20,7 @@
 // icon-and-buttons; it reuses the cover, the kit's close and arrow buttons
 // (`Button.ts`, whose four states the arrows have) and the title styles.
 import type { Assets } from '../core/assets';
+import type { RulesSection } from '../core/gameClient';
 import { linesSlot, paylineCell, paysColumn, paytable, paytableContent, PAYTABLE_TABS } from '../core/layout';
 import type { Rect } from '../core/layout';
 import type { ReservedRegion } from '../core/layoutAudit';
@@ -52,6 +54,8 @@ export interface PaytableContent {
   readonly art: Assets;
   /** The player's current total bet, whole coins (R2). */
   readonly totalBet: number;
+  /** STEP 97: the section this game's own client code supplies for RULES; null = none. */
+  readonly supplied: RulesSection | null;
 }
 
 /** The symbol's thumb's manifest id — the reels' convention (`ReelView.manifestIdFor`). */
@@ -228,8 +232,20 @@ export function createPaytablePopup(mount: HTMLElement, assets: Assets): Paytabl
     });
   };
 
-  /** RULES: the wild's thumb, its name, and sentences generated from the data (R3). */
-  const drawRules = (c: PaytableContent): void => {
+  /** STEP 97: RULES' second section, whatever the game supplied; this file knows only its shape. */
+  const drawSupplied = (c: PaytableContent): void => {
+    if (c.supplied === null) return;
+    const at = paytableContent.rules.supplied;
+    sprite(well, c.art, c.supplied.picture, at.thumb);
+    createLine(well, at.name, t.name, 'left', c.supplied.title, TEXT.title);
+    c.supplied.sentences.forEach((s, i) => {
+      const rect = at.sentences[i];
+      if (rect !== undefined) createLine(well, rect, t.suppliedSentence, 'left', s, TEXT.message);
+    });
+  };
+
+  /** RULES' first section: the wild's thumb, its name, and sentences generated from the data (R3). */
+  const drawWild = (c: PaytableContent): void => {
     const rules = wildRules(c.source);
     if (rules.kind === 'absent') {
       // An older slot service sends no `wilds` (D64-1): no wild section, and say so once.
@@ -257,7 +273,10 @@ export function createPaytablePopup(mount: HTMLElement, assets: Assets): Paytabl
     if (c !== null) {
       if (selected === 'pays') drawPays(c);
       else if (selected === 'lines') drawLines(c);
-      else drawRules(c);
+      else {
+        drawWild(c);
+        drawSupplied(c);
+      }
     }
     left.disabled = pageIndex <= 0;
     right.disabled = pageIndex >= pages - 1;

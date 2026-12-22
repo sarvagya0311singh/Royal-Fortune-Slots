@@ -96,7 +96,7 @@ import { idsWithPrefix, listFor, preloader } from '../core/preload';
 import { createLoadingCover } from '../ui/LoadingCover';
 import type { LoadingCover } from '../ui/LoadingCover';
 import type { Assets } from '../core/assets';
-import { stage, topBar } from '../core/layout';
+import { paytableContent, stage, topBar } from '../core/layout';
 import { assertReelFrameSize } from '../core/layoutAudit';
 import type { Screen } from '../router/Screen';
 import type { TopBarViewHost } from '../ui/topbar/TopBarView';
@@ -147,7 +147,7 @@ import type { SpinEvent, SpinState } from '../core/fsm/transitions';
 import { timing } from '../core/timing';
 import { slotEntryArrived } from '../core/coverSequence'; // step 90
 import { entryStateAfter } from '../core/slotState'; // step 90
-import { createGameSeam } from './GameSeam'; // step 93
+import { createGameSeam, suppliedRules } from './GameSeam'; // steps 93, 97
 import type { GameSeam } from './GameSeam';
 import { loadGameClient } from './gameClients';
 import type { Landing } from '../core/gameClient';
@@ -1074,7 +1074,7 @@ export class GameScreen implements Screen {
       // so it adds no wait of its own unless it is the slowest. Synth Run's answer
       // is always "no state, next round paid"; an older platform's 404 reads the
       // same (C77-21). Kept in `#entryState` for the game's own client code (VR-3).
-      const { module: [module, attachGameClient], pack, config, state } = await slotEntryArrived({
+      const { module: [module, gameClient], pack, config, state } = await slotEntryArrived({
         // THE CHUNK BOUNDARY, and the only edge from the client's static graph
         // to the renderer. A static import here would put 481 KB of Pixi back
         // into the lobby's bundle — step 03 measured exactly that, and the
@@ -1098,6 +1098,16 @@ export class GameScreen implements Screen {
       if (this.#host !== host) return;
       this.#entryState = state;
       window.slotState = () => this.#entryState;
+      // STEP 97 (Q60 a): the RULES section this game's own code supplies, worked out once
+      // per entry from the config's `gameData`; null for a game with none.
+      const supplied = suppliedRules(
+        gameClient?.rulesSection ?? null,
+        config.gameData,
+        { hasPicture: (id) => pack.hasFrame(id), maxSentences: paytableContent.rules.supplied.sentences.length },
+        (message, error) => {
+          log.warn(message, error ?? '');
+        },
+      );
 
       // STEP 69 (L1, L6, L7): NOTHING OF THE GAME SCREEN IS BUILT UNTIL EVERY
       // PICTURE IT USES IS DOWNLOADED AND DECODED. The cover's bar follows the
@@ -1328,7 +1338,7 @@ export class GameScreen implements Screen {
         // the bet on the stepper at this moment (R2); the cover hides the stepper
         // until the popup closes, so the bet cannot change under it.
         () => {
-          this.#onInfo({ source: config, art: pack, totalBet: ladder[betLevel] });
+          this.#onInfo({ source: config, art: pack, totalBet: ladder[betLevel], supplied });
         },
       );
       if (this.#host !== host) {
@@ -2033,7 +2043,7 @@ export class GameScreen implements Screen {
       const mount = host.parentElement ?? host;
       const popup = (): GamePopupView => (this.#gamePopup ??= createGamePopup(mount, this.#shell));
       const seam = createGameSeam(
-        attachGameClient,
+        gameClient?.attach ?? null,
         {
           idle: () => this.#host === host && fsm.state === 'IDLE',
           ready: () => this.#connection.state === 'READY',
