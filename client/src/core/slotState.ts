@@ -34,6 +34,16 @@ export function refusalStatus(error: unknown): number | null {
   return m === null ? null : Number(m[1]);
 }
 
+/**
+ * STEP 99 (the owner's Q66 a): what the win box says when a round was NEVER PLAYED
+ * (recovery's UNKNOWN), chosen from how that round was DECLARED at its press. A free
+ * round takes no bet, so "your bet was not taken" would be true and odd. It reads the
+ * money fact alone and names no feature. Here, not in `GameScreen.ts`, so Node tests it.
+ */
+export function notPlayedNotice(declared: NextRound): string {
+  return declared.kind === 'free' ? 'THE GAME WAS NOT PLAYED' : 'YOUR BET WAS NOT TAKEN';
+}
+
 let warnedOld = false;
 
 /** For the tests: forget that the once-per-page warning was printed. */

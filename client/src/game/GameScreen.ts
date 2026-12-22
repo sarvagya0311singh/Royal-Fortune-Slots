@@ -91,6 +91,7 @@
 // letterbox ARE done as of step 07 and are NOT here either: they are one transform on `#stage-root`, installed once
 // per page by main.ts, and this screen is simply inside it (§6.0).
 import type { NextRound, PlayerProgress, SlotStateResponse, SpinResult } from '@rfs/contracts';
+import { NEXT_ROUND_PAID } from '@rfs/contracts';
 import { loadGamePack, gamePackUrl } from '../core/assets';
 import { idsWithPrefix, listFor, preloader } from '../core/preload';
 import { createLoadingCover } from '../ui/LoadingCover';
@@ -146,7 +147,7 @@ import { SPIN_EVENTS, SPIN_STATES, TRANSITION_COUNT, transitions } from '../core
 import type { SpinEvent, SpinState } from '../core/fsm/transitions';
 import { timing } from '../core/timing';
 import { slotEntryArrived } from '../core/coverSequence'; // step 90
-import { entryStateAfter } from '../core/slotState'; // step 90
+import { entryStateAfter, notPlayedNotice } from '../core/slotState'; // step 90
 import { createGameSeam, suppliedRules } from './GameSeam'; // steps 93, 97
 import type { GameSeam } from './GameSeam';
 import { loadGameClient } from './gameClients';
@@ -521,6 +522,8 @@ export interface RoundInFlight {
   readonly clientRoundId: string;
   readonly level: number;
   readonly coins: number;
+  /** STEP 99: how the server had declared this round, paid or free, when it was pressed. */
+  readonly declared: NextRound;
   /** `performance.now()` at the press — the watchdog's and the tests' zero. */
   readonly pressedAt: number;
   /** How it failed, if it did: the reason and the wall-clock ms after the press. */
@@ -547,7 +550,8 @@ export interface RoundInFlight {
 }
 
 /**
- * THE THREE FAILURE MESSAGES, in the win box. Step 23, ruling 4.
+ * THE FAILURE MESSAGES, in the win box. Step 23, ruling 4. STEP 99: the words for a
+ * round never played are `notPlayedNotice`'s (`core/slotState.ts`): paid or free.
  *
  * §7.6 says `REQUEST_FAILED` "raises the overlay", and neither manifest has
  * overlay art (step 23's report), so the message goes in the fixed-size box
@@ -555,7 +559,6 @@ export interface RoundInFlight {
  * abbreviation, like every string in the game. Placeholders for copy.
  */
 const NOTICE_CHECKING = 'CHECKING YOUR SPIN';
-const NOTICE_NOT_TAKEN = 'YOUR BET WAS NOT TAKEN';
 
 /**
  * STEP 62 (debt 122): the win box while the page reconnects by itself after a
@@ -2213,6 +2216,7 @@ export class GameScreen implements Screen {
           clientRoundId,
           level,
           coins,
+          declared: this.#entryState?.nextRound ?? NEXT_ROUND_PAID,
           pressedAt: performance.now(),
           failure: null,
           recovered: null,
@@ -2656,7 +2660,7 @@ export class GameScreen implements Screen {
           fsm.send('NO_ROUND');
           // AFTER the send: `IDLE`'s entry work ends the presentation, which
           // clears any notice, and this one should outlive that.
-          this.#presentation?.notice(NOTICE_NOT_TAKEN);
+          this.#presentation?.notice(notPlayedNotice(round.declared));
         };
         if (!round.dropped) {
           settle();

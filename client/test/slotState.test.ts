@@ -20,7 +20,7 @@ import { test } from 'node:test';
 import type { SlotStateResponse, SpinResult } from '@rfs/contracts';
 
 import { slotEntryArrived } from '../src/core/coverSequence.ts';
-import { entryStateAfter, noState, readSlotState, refusalStatus, resetSlotStateWarning } from '../src/core/slotState.ts';
+import { entryStateAfter, noState, readSlotState, refusalStatus, resetSlotStateWarning, notPlayedNotice } from '../src/core/slotState.ts';
 
 function gate<T>() {
   let open!: (v: T) => void;
@@ -120,4 +120,10 @@ test('a spin result from an OLDER platform (none of the new fields) reads as no 
 test("a new spin result's state and declaration are taken exactly as the server sent them", () => {
   const r = { ...RESULT, free: true, state: { anything: 'the game wrote' }, nextRound: { kind: 'free' as const, betLevel: 0, totalBet: 100_000 } };
   assert.deepEqual(entryStateAfter('g', r), { schemaVersion: 1, gameId: 'g', state: { anything: 'the game wrote' }, nextRound: r.nextRound });
+});
+
+// STEP 99 (the owner's Q66 a): the win box when a round was never played.
+test('A ROUND NEVER PLAYED: a paid one keeps YOUR BET WAS NOT TAKEN; a free one, which takes no bet, says THE GAME WAS NOT PLAYED', () => {
+  assert.equal(notPlayedNotice({ kind: 'paid' }), 'YOUR BET WAS NOT TAKEN');
+  assert.equal(notPlayedNotice({ kind: 'free', betLevel: 2, totalBet: 300_000 }), 'THE GAME WAS NOT PLAYED');
 });
