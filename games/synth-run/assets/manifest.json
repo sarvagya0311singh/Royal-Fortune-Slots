@@ -478,7 +478,7 @@
       "frames": 1,
       "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
       "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
-      "path": "game-bg.jpg",
+      "path": "game-bg.webp",
       "note": "full logical canvas"
     },
     {
@@ -492,7 +492,7 @@
       "frames": 1,
       "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
       "source": "generated with ChatGPT image generation (OpenAI); final file supplied by the owner, 2026-12-10",
-      "path": "splash.jpg",
+      "path": "splash.webp",
       "note": "the slot's cover: full screen behind the loading bar; replace/game.splash.jpg (2360 x 1600)"
     },
     {
@@ -506,7 +506,7 @@
       "frames": 1,
       "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
       "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
-      "path": "frame.png",
+      "path": "frame.webp",
       "note": "sits at (96,96); 36px border; centre is transparent; the column dividers are painted in"
     },
     {
@@ -520,7 +520,7 @@
       "frames": 1,
       "licence": "placeholder-generated",
       "source": "generated 2026-08-28 by assetgen/kit.py \u2014 placeholder, replace with final art",
-      "path": "jackpot-strip.png",
+      "path": "jackpot-strip.webp",
       "note": "placeholder, UNUSED: no place on screen since step 38 (no room above the frame)"
     },
     {
@@ -534,7 +534,7 @@
       "frames": 1,
       "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
       "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude; final files supplied by the owner, 2026-11-24",
-      "path": "hero.png",
+      "path": "hero.webp",
       "note": "lobby key art for this game"
     }
   ]

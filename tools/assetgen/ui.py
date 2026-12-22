@@ -308,12 +308,12 @@ def kit_base(id):
 
 # The loose files' names in client/public/assets/v1/ (each also has an @2x twin).
 KIT_FILES = {
-    'profile.header':     'profile-header.png',
-    'profile.card.left':  'profile-card-left.png',
-    'profile.card.right': 'profile-card-right.png',
-    'modal.plate':        'modal-plate.png',
-    'ui.levelup.burst':   'levelup-burst.png',   # step 51
-    'ui.panel':           'ui-panel.png',        # step 54
+    'profile.header':     'profile-header.webp',
+    'profile.card.left':  'profile-card-left.webp',
+    'profile.card.right': 'profile-card-right.webp',
+    'modal.plate':        'modal-plate.webp',
+    'ui.levelup.burst':   'levelup-burst.webp',   # step 51
+    'ui.panel':           'ui-panel.webp',        # step 54
 }
 
 # Each family's two gradient stops. The state changes them (below).

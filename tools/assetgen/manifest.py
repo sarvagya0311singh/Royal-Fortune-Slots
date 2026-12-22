@@ -55,28 +55,28 @@ for fr, id in SYM:
         note="the paytable's picture of a symbol; derived from the symbol by pack.py, never drawn by hand",
         licence=ART_LIC, source=ART_SRC))
 game["assets"] += [
-  A("game.bg","game-bg.jpg",1180,800,(0,0),note="full logical canvas",
+  A("game.bg","game-bg.webp",1180,800,(0,0),note="full logical canvas",
     licence=ART_LIC, source=ART_SRC),
   # STEP 69 (the owner's L5): the slot's full-screen splash, behind the bar on the
   # slot's cover. The owner's file arrived with the run's rulings (2026-12-10); its
   # licence and source are the Synth Run art's, as the owner said.
-  A("game.splash","splash.jpg",1180,800,(0,0),
+  A("game.splash","splash.webp",1180,800,(0,0),
     note="the slot's cover: full screen behind the loading bar; replace/game.splash.jpg (2360 x 1600)",
     licence=ART_LIC,
     source="generated with ChatGPT image generation (OpenAI); final file supplied by the owner, 2026-12-10"),
-  A("game.frame","frame.png",988,626,(0,0),
+  A("game.frame","frame.webp",988,626,(0,0),
     note="sits at (96,96); 36px border; centre is transparent; the column dividers are painted in",
     licence=ART_LIC, source=ART_SRC),
-  A("jackpot.strip","jackpot-strip.png",936,44,(0,0),
+  A("jackpot.strip","jackpot-strip.webp",936,44,(0,0),
     note="placeholder, UNUSED: no place on screen since step 38 (no room above the frame)"),
-  A("lobby.hero.synth-run","hero.png",380,560,(0,0),note="lobby key art for this game",
+  A("lobby.hero.synth-run","hero.webp",380,560,(0,0),note="lobby key art for this game",
     licence=ART_LIC, source=ART_SRC),
 ]
 
 SHELL_IDS = [
- ("topbar.bg","topbar-bg.png",1180,66,(0,0),"file","top bar background at (0,0)"),
- ("bar.bg","bottombar-bg.png",1180,78,(0,0),"file","bottom bar background at (0,722)"),
- ("lobby.bg","lobby-bg.jpg",1180,800,(0,0),"file",""),
+ ("topbar.bg","topbar-bg.webp",1180,66,(0,0),"file","top bar background at (0,0)"),
+ ("bar.bg","bottombar-bg.webp",1180,78,(0,0),"file","bottom bar background at (0,722)"),
+ ("lobby.bg","lobby-bg.webp",1180,800,(0,0),"file",""),
  ("topbar.home",None,44,44,(0.5,0.5),"atlas","live; disabled while in the lobby"),
  ("topbar.menu",None,44,44,(0.5,0.5),"atlas","opens SETTINGS (step 57)"),
  ("topbar.profile.ring",None,68,68,(0.5,0.5),"atlas","decorative ring around the avatar"),

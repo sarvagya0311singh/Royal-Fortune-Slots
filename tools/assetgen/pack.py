@@ -27,6 +27,7 @@ from PIL import Image, ImageChops
 
 from kit import *
 import symbols as SY, ui as UI, scene as SC
+import webp   # step 101: every picture is written as WebP, by kind, and proved there
 
 SHELL, GAME = str(SHELL_DIR), str(GAME_DIR)
 for p in (SHELL, GAME): os.makedirs(p, exist_ok=True)
@@ -115,31 +116,27 @@ def shelf_pack(items, pad=4, maxw=2048):
     return atlas, frames
 
 def write_atlas(name, items2x, outdir):
-    """items2x authored at @2x -> writes name.png (@1x) and name@2x.png"""
+    """items2x authored at @2x -> writes name.webp (@1x) and name@2x.webp"""
     out = {}
     for scale, suffix in ((1, ''), (2, '@2x')):
         sc = {k: (v if scale == 2 else v.resize((max(1, v.size[0]//2), max(1, v.size[1]//2)), Image.LANCZOS))
               for k, v in items2x.items()}
         atlas, frames = shelf_pack(list(sc.items()))
-        png = f'{name}{suffix}.png'
-        atlas.save(os.path.join(outdir, png))
+        sheet = f'{name}{suffix}.webp'
+        webp.save(atlas, os.path.join(outdir, sheet))
         meta = dict(app="royal-fortune-slots/placeholder-gen", version="1.0",
-                    image=png, format="RGBA8888",
+                    image=sheet, format="RGBA8888",
                     size=dict(w=atlas.size[0], h=atlas.size[1]), scale=str(scale))
         json.dump(dict(frames=frames, meta=meta),
                   open(os.path.join(outdir, f'{name}{suffix}.json'), 'w'), indent=1)
-        out[suffix or '@1x'] = (png, atlas.size, len(frames))
+        out[suffix or '@1x'] = (sheet, atlas.size, len(frames))
     return out
 
-def save_pair(img2x, outdir, base, jpg=False):
+def save_pair(img2x, outdir, base):
     one = img2x.resize((img2x.size[0]//2, img2x.size[1]//2), Image.LANCZOS)
-    if jpg:
-        one.convert("RGB").save(os.path.join(outdir, f'{base}.jpg'), quality=88, optimize=True)
-        img2x.convert("RGB").save(os.path.join(outdir, f'{base}@2x.jpg'), quality=88, optimize=True)
-        return f'{base}.jpg', one.size
-    one.save(os.path.join(outdir, f'{base}.png'))
-    img2x.save(os.path.join(outdir, f'{base}@2x.png'))
-    return f'{base}.png', one.size
+    webp.save(one, os.path.join(outdir, f'{base}.webp'))
+    webp.save(img2x, os.path.join(outdir, f'{base}@2x.webp'))
+    return f'{base}.webp', one.size
 
 # ---------------------------------------------------------------- build
 syms  = SY.all_symbols()
@@ -186,18 +183,18 @@ kit2_at = write_atlas('kit2', kit2A, SHELL)
 kit3_at = write_atlas('kit3', kit3A, SHELL)
 
 files = {}
-files['lobby.bg']    = save_pair(scA['lobby.bg'],   SHELL, 'lobby-bg', jpg=True)
+files['lobby.bg']    = save_pair(scA['lobby.bg'],   SHELL, 'lobby-bg')
 files['topbar.bg']   = save_pair(scA['topbar.bg'],  SHELL, 'topbar-bg')
 files['bar.bg']      = save_pair(scA['bar.bg'],     SHELL, 'bottombar-bg')
-files['game.bg']     = save_pair(scA['game.bg'],    GAME,  'game-bg', jpg=True)
+files['game.bg']     = save_pair(scA['game.bg'],    GAME,  'game-bg')
 files['game.frame']  = save_pair(scA['game.frame'], GAME,  'frame')
-# STEP 69 (L5): the slot's full-screen splash, a JPG like game.bg (opaque, photographic).
-files['game.splash'] = save_pair(scA['game.splash'], GAME, 'splash', jpg=True)
+# STEP 69 (L5): the slot's full-screen splash, opaque and photographic like game.bg.
+files['game.splash'] = save_pair(scA['game.splash'], GAME, 'splash')
 files['jackpot.strip'] = save_pair(scA['jackpot.strip'], GAME, 'jackpot-strip')
 files['lobby.hero.synth-run'] = save_pair(scA['lobby.hero.synth-run'], GAME, 'hero')
 # STEP 47: the kit's four large plates, loose (ui.py says why).
 for id, name in UI.KIT_FILES.items():
-    files[id] = save_pair(kitL[id], SHELL, name[:-len('.png')])
+    files[id] = save_pair(kitL[id], SHELL, name[:-len('.webp')])
 
 # ---------------------------------------------------------------- licences
 # The OFL has to travel WITH the fonts, and client/public/assets/v1/fonts/ is

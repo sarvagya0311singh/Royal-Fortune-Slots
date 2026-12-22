@@ -244,7 +244,7 @@
  "meta": {
   "app": "royal-fortune-slots/placeholder-gen",
   "version": "1.0",
-  "image": "symbols-blur.png",
+  "image": "symbols-blur.webp",
   "format": "RGBA8888",
   "size": {
    "w": 2048,

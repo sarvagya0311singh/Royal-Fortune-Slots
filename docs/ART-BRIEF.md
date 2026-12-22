@@ -23,6 +23,13 @@ and the game needs no code changes at all.
 
 ---
 
+
+> **Step 101 (2026-12-23): the pack is WebP.** You still supply art as PNG (or JPG for a full-screen
+> picture) at @2x, named by its manifest id, in `tools/assetgen/replace/`. The packer writes WebP from it:
+> symbols, UI and frame near-lossless (no channel moves more than 8 of 255), backgrounds, splashes, key art
+> and the spinning blur lossy at high quality. It refuses a file that ends up too far from its source.
+> Supply the best original you have, never a WebP: a second lossy pass shows.
+
 ## The five rules
 
 1. **Author at @2x, always.** Every asset has an `@2x` file at exactly twice the logical size.
@@ -80,7 +87,7 @@ debugging aid. The step-38 art does not, as this section always asked; read the 
 
 ## The complete list
 
-### Symbols — `games/synth-run/assets/v1/symbols@2x.png`
+### Symbols — `games/synth-run/assets/v1/symbols@2x.webp`
 
 | id | @1x | @2x | what it is |
 |---|---|---|---|
@@ -100,13 +107,13 @@ Every symbol is drawn on a 180 × 180 square (360 × 360 at @2x) and the rendere
 | `symbol.10` | 180 × 180 | 360 × 360 | an amber orb |
 | `symbol.9` | 180 × 180 | 360 × 360 | a lime-green square gem |
 
-### Motion-blur variants — `symbols-blur@2x.png`
+### Motion-blur variants — `symbols-blur@2x.webp`
 
 | id | @1x | @2x | what it is |
 |---|---|---|---|
 | all ten `symbol.blur.*` | 180 × 180 | 360 × 360 | the same symbol, blurred vertically, shown while the reel is spinning |
 
-### Paytable thumbs — `symbols-thumb@2x.png` (step 65)
+### Paytable thumbs — `symbols-thumb@2x.webp` (step 65)
 
 | id | @1x | @2x | what it is |
 |---|---|---|---|
@@ -116,13 +123,13 @@ Every symbol is drawn on a 180 × 180 square (360 × 360 at @2x) and the rendere
 
 | id | @1x | @2x | what it is |
 |---|---|---|---|
-| `game.bg` → `game-bg.jpg` | 1180 × 800 | ×2 | full logical canvas — the neon city, mirrored grid floor and retro sun |
-| `game.splash` → `splash.jpg` | 1180 × 800 | ×2 | **step 69 (L5):** the slot's cover, full screen behind the loading bar (the bar at (290, 720), 600 × 16: keep that strip calm). Supply `replace/game.splash.jpg` at 2360 × 1600; without it the generator draws a placeholder (a dark gradient, no text). The owner's file arrived 2026-12-10 |
-| `game.frame` → `frame.png` | **988 × 626** | ×2 | sits at **(96,96)**; a **36px** border; centre transparent; the four column dividers are **painted in** (step 38; was 936 × 574 at (122,134)) |
-| `jackpot.strip` → `jackpot-strip.png` | 936 × 44 | ×2 | placeholder, **UNUSED — no place on screen since step 38** |
-| `lobby.hero.synth-run` → `hero.png` | 380 × 560 | ×2 | lobby key art for this game — SHOWN since step 39 as the FEATURED card in the lobby's hero column, under MOST POPULAR (step 38: "in the pack, but … not shown") |
+| `game.bg` → `game-bg.webp` | 1180 × 800 | ×2 | full logical canvas — the neon city, mirrored grid floor and retro sun |
+| `game.splash` → `splash.webp` | 1180 × 800 | ×2 | **step 69 (L5):** the slot's cover, full screen behind the loading bar (the bar at (290, 720), 600 × 16: keep that strip calm). Supply `replace/game.splash.jpg` at 2360 × 1600; without it the generator draws a placeholder (a dark gradient, no text). The owner's file arrived 2026-12-10 |
+| `game.frame` → `frame.webp` | **988 × 626** | ×2 | sits at **(96,96)**; a **36px** border; centre transparent; the four column dividers are **painted in** (step 38; was 936 × 574 at (122,134)) |
+| `jackpot.strip` → `jackpot-strip.webp` | 936 × 44 | ×2 | placeholder, **UNUSED — no place on screen since step 38** |
+| `lobby.hero.synth-run` → `hero.webp` | 380 × 560 | ×2 | lobby key art for this game — SHOWN since step 39 as the FEATURED card in the lobby's hero column, under MOST POPULAR (step 38: "in the pack, but … not shown") |
 
-### Shell UI — `client/public/assets/v1/shell@2x.png`
+### Shell UI — `client/public/assets/v1/shell@2x.webp`
 
 **Since step 54 every id below is the owner's FINAL ART — kit 3, "Dark glass"** (drawn procedurally by
 `tools/assetgen/chrome.py`, no image model; source record `docs/art/kit3-README.md`, mocks in
@@ -133,9 +140,9 @@ AUTO, STORE, MOST POPULAR and PLAY are live text.
 
 | id | @1x | @2x | what it is |
 |---|---|---|---|
-| `topbar.bg` → `topbar-bg.png` | 1180 × 66 | 2360 × 132 | top bar background at (0,0) |
-| `bar.bg` → `bottombar-bg.png` | 1180 × 78 | 2360 × 156 | bottom bar background at (0,722) |
-| `lobby.bg` → `lobby-bg.jpg` | 1180 × 800 | 2360 × 1600 |  |
+| `topbar.bg` → `topbar-bg.webp` | 1180 × 66 | 2360 × 132 | top bar background at (0,0) |
+| `bar.bg` → `bottombar-bg.webp` | 1180 × 78 | 2360 × 156 | bottom bar background at (0,722) |
+| `lobby.bg` → `lobby-bg.webp` | 1180 × 800 | 2360 × 1600 |  |
 | `topbar.home` | 44 × 44 | 88 × 88 | live; disabled while in the lobby |
 | `topbar.menu` | 44 × 44 | 88 × 88 | opens SETTINGS (step 57; inert until then) |
 | `topbar.profile.ring` | 68 × 68 | 136 × 136 | decorative ring around the avatar |
@@ -177,9 +184,9 @@ labels cyan `#00E5FF`, values and titles white, a title glow magenta `#FF2EC4` (
 
 | id | @1x | @2x | states | where | what it is |
 |---|---|---|---|---|---|
-| `profile.header` | 800 × 72 | 1600 × 144 | — | loose `profile-header.png` | the profile panel's title band; PROFILE is live text, left-aligned |
-| `profile.card.left` | 400 × 404 | 800 × 808 | — | loose `profile-card-left.png` | the card holding the avatar and the three fields |
-| `profile.card.right` | 304 × 404 | 608 × 808 | — | loose `profile-card-right.png` | the card holding the five reserved regions |
+| `profile.header` | 800 × 72 | 1600 × 144 | — | loose `profile-header.webp` | the profile panel's title band; PROFILE is live text, left-aligned |
+| `profile.card.left` | 400 × 404 | 800 × 808 | — | loose `profile-card-left.webp` | the card holding the avatar and the three fields |
+| `profile.card.right` | 304 × 404 | 608 × 808 | — | loose `profile-card-right.webp` | the card holding the five reserved regions |
 | `profile.avatar.ring` | 168 × 168 | 336 × 336 | — | `kit` atlas | the large ring; its **centre must be transparent** (the avatar shows through) |
 | `profile.avatar.default` | 136 × 136 | 272 × 272 | — | `kit` atlas | the default avatar, inside the ring |
 | `ui.field` | 360 × 56 | 720 × 112 | normal, `.focus`, `.error` | `kit` atlas | one field: a label and a value, both live text |
@@ -190,7 +197,7 @@ labels cyan `#00E5FF`, values and titles white, a title glow magenta `#FF2EC4` (
 | `ui.button.small.secondary` | 200 × 64 | 400 × 128 | the same four | `kit` atlas | NO |
 | `ui.button.small.primary` | 200 × 64 | 400 × 128 | the same four | `kit` atlas | for later popups; **unused today** |
 | `ui.icon.trash` | 28 × 28 | 56 × 56 | — | `kit` atlas | left of DELETE ACCOUNT's label |
-| `modal.plate` | 560 × 400 | 1120 × 800 | — | loose `modal-plate.png` | every popup's plate; the **title band is its top 72 px** (144 at @2x) |
+| `modal.plate` | 560 × 400 | 1120 × 800 | — | loose `modal-plate.webp` | every popup's plate; the **title band is its top 72 px** (144 at @2x) |
 | `ui.icon.warning` | 96 × 88 | 192 × 176 | — | `kit` atlas | the DELETE ACCOUNT confirmation |
 | `ui.icon.success` | 96 × 88 | 192 × 176 | — | `kit` atlas | the "deleted" screen |
 
@@ -204,7 +211,7 @@ every frame where step 48 put it), and one loose file. Same rules as kit 1, belo
 | `ui.icon.disconnected` | 96 × 88 | 192 × 176 | — | `kit2` | CONNECTION LOST (step 52) |
 | `ui.icon.coins.empty` | 96 × 88 | 192 × 176 | — | `kit2` | OUT OF COINS (step 52) |
 | `ui.icon.levelup` | 96 × 88 | 192 × 176 | — | `kit2` | LEVEL UP (step 52) |
-| `ui.levelup.burst` | 880 × 630 | 1760 × 1260 | — | loose `levelup-burst.png` | behind the level-up plate, above the dark cover; alpha 0 at the edges and in the central ellipse; the rays reach past the plate |
+| `ui.levelup.burst` | 880 × 630 | 1760 × 1260 | — | loose `levelup-burst.webp` | behind the level-up plate, above the dark cover; alpha 0 at the edges and in the central ellipse; the rays reach past the plate |
 | `topbar.balance.glow` | 290 × 92 | 580 × 184 | — | `kit2` | centred on the 250 × 52 balance pill; its 250 × 52 capsule centre is transparent |
 | `ui.avatar.choice` | 80 × 80 | 160 × 160 | normal, `.hover`, `.selected` | `kit2` | the chooser's ring; a 68 px-radius hole at @2x, transparent |
 | `profile.avatar.01` … `08` | 136 × 136 | 272 × 272 | — | `kit2` | the chosen avatar in the profile ring; transparent outside the circle |
@@ -233,7 +240,7 @@ are not repacked; `ui.panel` is loose, like the other plates. Same rules as kit 
 | `bar.spin.idle` | 180 × 56 | 360 × 112 | `.hover`, `.pressed`, `.disabled` | `shell` | SPIN is live text |
 | `bar.turbo.off`, `bar.turbo.on` | 64 × 50 | 128 × 100 | `.hover` | `shell` | |
 | `lobby.playButton` | 140 × 48 | 280 × 96 | `.hover`, `.pressed` | `shell` | PLAY is live text; unplaced |
-| `ui.panel` | 800 × 600 | 1600 × 1200 | — | loose `ui-panel.png` | the large popup plate (PAYTABLE); 10 px glow margin, title band its top 72 px |
+| `ui.panel` | 800 × 600 | 1600 × 1200 | — | loose `ui-panel.webp` | the large popup plate (PAYTABLE); 10 px glow margin, title band its top 72 px |
 | `ui.panel.inset` | 720 × 372 | 1440 × 744 | — | `kit3` | the paytable's content well |
 | `ui.tab` | 160 × 44 | 320 × 88 | normal, `.hover`, `.selected` | `kit3` | PAYS · LINES · RULES; the label is live text |
 | `ui.button.arrow.left` / `.right` | 48 × 48 | 96 × 96 | normal, `.hover`, `.pressed`, `.disabled` | `kit3` | the paytable's pager |

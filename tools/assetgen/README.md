@@ -1,3 +1,10 @@
+> **2026-12-23 · Step 101 · The pack is WebP.** `webp.py` (new) is the one writer of every sheet and
+> loose picture: `pack.py` and `standins.py` call `webp.save(image, path)`, which encodes by KIND (sharp:
+> near-lossless; blur, soft, photo: lossy), reads the file back, prints how far it is from its source and
+> STOPS the run when that is out of bounds. Two runs in the pinned container give the same bytes. The
+> artist's originals in `replace/` stay PNG and JPG. The two bitmap-font sheets (`fonts.py`) stay PNG.
+> Old notes below that say `.png` or `.jpg` for a file of the pack describe it before this step.
+>
 > **2026-12-10 · Step 69 · The slot's splash.** `game.splash` (1180 × 800, JPG, anchored (0, 0)) in Synth
 > Run's manifest: `scene.py` draws its placeholder (a dark gradient, no text) LAST, `pack.py` writes
 > `splash.jpg` / `splash@2x.jpg` as it writes `game.bg`, and the owner's `replace/game.splash.jpg`

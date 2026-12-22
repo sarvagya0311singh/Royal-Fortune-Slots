@@ -86,7 +86,7 @@
       "frames": 1,
       "licence": "original work of this project",
       "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
-      "path": "topbar-bg.png",
+      "path": "topbar-bg.webp",
       "note": "top bar background at (0,0)"
     },
     {
@@ -100,7 +100,7 @@
       "frames": 1,
       "licence": "original work of this project",
       "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
-      "path": "bottombar-bg.png",
+      "path": "bottombar-bg.webp",
       "note": "bottom bar background at (0,722)"
     },
     {
@@ -114,7 +114,7 @@
       "frames": 1,
       "licence": "original work of this project",
       "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
-      "path": "lobby-bg.jpg"
+      "path": "lobby-bg.webp"
     },
     {
       "id": "topbar.home",
@@ -856,7 +856,7 @@
       "frames": 1,
       "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
       "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
-      "path": "profile-header.png",
+      "path": "profile-header.webp",
       "note": "the profile panel's title band; the title is live text"
     },
     {
@@ -870,7 +870,7 @@
       "frames": 1,
       "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
       "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
-      "path": "profile-card-left.png"
+      "path": "profile-card-left.webp"
     },
     {
       "id": "profile.card.right",
@@ -883,7 +883,7 @@
       "frames": 1,
       "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
       "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
-      "path": "profile-card-right.png"
+      "path": "profile-card-right.webp"
     },
     {
       "id": "profile.avatar.ring",
@@ -1339,7 +1339,7 @@
       "frames": 1,
       "licence": "AI-generated for this personal, non-commercial project; used under OpenAI's Terms of Use",
       "source": "ChatGPT image generation (OpenAI) with the owner's approved mocks as style references; edges, states and lengths processed by the art chat's own Python; supplied by the owner 2026-12-01",
-      "path": "modal-plate.png",
+      "path": "modal-plate.webp",
       "note": "every popup's plate; the title band is its top 72 px; all text is live"
     },
     {
@@ -1423,7 +1423,7 @@
       "frames": 1,
       "licence": "original work of this project",
       "source": "drawn procedurally by the art chat's own Python (Pillow, NumPy), no image model, no third-party content; supplied by the owner 2026-12-02",
-      "path": "levelup-burst.png",
+      "path": "levelup-burst.webp",
       "note": "behind the level-up popup's plate, above the dark cover; rays reach past the plate"
     },
     {
@@ -1833,7 +1833,7 @@
       "frames": 1,
       "licence": "original work of this project",
       "source": "drawn procedurally by tools/assetgen/chrome.py (Pillow 12.2.0, NumPy 2.4.4), no image model, no third-party content; supplied by the owner 2026-12-03",
-      "path": "ui-panel.png",
+      "path": "ui-panel.webp",
       "note": "the large popup plate (the paytable); 10 px glow margin, 72 px title band; all text is live"
     },
     {

@@ -6,7 +6,7 @@ SHELL=str(SHELL_DIR); GAME=str(GAME_DIR)
 
 def load_atlas(d, name):
     meta=json.load(open(os.path.join(d,f'{name}.json')))
-    sheet=Image.open(os.path.join(d,f'{name}.png')).convert("RGBA")
+    sheet=Image.open(os.path.join(d,f'{name}.webp')).convert("RGBA")
     out={}
     for k,v in meta['frames'].items():
         f=v['frame']; out[k]=sheet.crop((f['x'],f['y'],f['x']+f['w'],f['y']+f['h']))
@@ -18,7 +18,7 @@ def blit(c, im, cx, cy):   c.alpha_composite(im, (int(cx-im.size[0]/2), int(cy-i
 def blitp(c, im, x, y):    c.alpha_composite(im, (int(x), int(y)))
 
 def topbar(c, home_on):
-    blitp(c, img(f'{SHELL}/topbar-bg.png'), 0, 0)
+    blitp(c, img(f'{SHELL}/topbar-bg.webp'), 0, 0)
     h=S['topbar.home'].copy()
     if not home_on:
         a=h.split()[3].point(lambda v:int(v*0.40)); h.putalpha(a)
@@ -46,15 +46,15 @@ COLX=[222,406,590,774,958]; ROWY=[235,421,607]
 
 def game_screen(offsets=(5,4,7,6,2), win_cells=((0,1),(1,1),(2,1))):
     c=Image.new("RGBA",(1180,800),(0,0,0,255))
-    blitp(c,img(f'{GAME}/game-bg.jpg'),0,0)
-    blitp(c,img(f'{GAME}/frame.png'),122,134)   # was 94; centred — 122/122, see the errata
+    blitp(c,img(f'{GAME}/game-bg.webp'),0,0)
+    blitp(c,img(f'{GAME}/frame.webp'),122,134)   # was 94; centred — 122/122, see the errata
     for r in range(5):
         st=STRIPS[r]; n=len(st); o=offsets[r]
         for row in range(3):
             blit(c,SYM[st[(o+row)%n]],COLX[r],ROWY[row])
     for (rr,row) in win_cells: blit(c,S['overlay.winFrame'],COLX[rr],ROWY[row])
     topbar(c,True)
-    blitp(c,img(f'{SHELL}/bottombar-bg.png'),0,722)
+    blitp(c,img(f'{SHELL}/bottombar-bg.webp'),0,722)
     d=ImageDraw.Draw(c); cy=761
     blit(c,S['bar.info'],40,cy)
     blit(c,S['bar.betMinus'],94,cy); blit(c,S['bar.betValue'],186,cy); blit(c,S['bar.betPlus'],278,cy)
@@ -68,10 +68,10 @@ def game_screen(offsets=(5,4,7,6,2), win_cells=((0,1),(1,1),(2,1))):
 
 def lobby():
     c=Image.new("RGBA",(1180,800),(0,0,0,255))
-    blitp(c,img(f'{SHELL}/lobby-bg.jpg'),0,0)
+    blitp(c,img(f'{SHELL}/lobby-bg.webp'),0,0)
     topbar(c,False)
     blitp(c,S['lobby.badge.popular'],32,80)
-    blitp(c,img(f'{GAME}/hero.png'),32,126)
+    blitp(c,img(f'{GAME}/hero.webp'),32,126)
     blit(c,S['lobby.playButton'],330,648)
     d=ImageDraw.Draw(c)
     for i in range(2):

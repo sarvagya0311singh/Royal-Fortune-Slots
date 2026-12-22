@@ -128,8 +128,8 @@ BASELINE = {
     # 0 — but only between two LINUX architectures, where Pillow renders the same
     # text. The baseline is about the platform whose text rendering differs
     # (macOS, step 03), which this machine cannot run; so still not enforced.
-    'client/public/assets/v1/shell.png':              None,
-    'client/public/assets/v1/shell@2x.png':           None,
+    'client/public/assets/v1/shell.webp':             None,
+    'client/public/assets/v1/shell@2x.webp':          None,
 }
 
 
@@ -200,7 +200,7 @@ def main() -> int:
         p
         for tree in TREES
         for p in (REPO / tree).rglob('*')
-        if p.is_file() and p.suffix in {'.png', '.jpg', '.json', '.fnt', '.woff2', '.txt'}
+        if p.is_file() and p.suffix in {'.png', '.jpg', '.webp', '.json', '.fnt', '.woff2', '.txt'}
     ):
         rel = str(new.relative_to(REPO))
         old = ref / rel
@@ -208,7 +208,7 @@ def main() -> int:
             notes.append(f'{rel}: new file, not in {against}')
             continue
 
-        if new.suffix not in {'.png', '.jpg', '.jpeg'}:
+        if new.suffix not in {'.png', '.jpg', '.jpeg', '.webp'}:
             # Bytes ARE the content for JSON, .fnt metrics, .woff2 and the licence.
             if old.read_bytes() != new.read_bytes():
                 print(f'  {rel:44}  {"BYTES":10}  differs (not a raster)')
