@@ -2666,7 +2666,7 @@ export class GameScreen implements Screen {
           settle();
           return;
         }
-        this.#afterNotice(round, fsm, scene, mine, { kind: 'notTaken', balance: answer.balance }, settle);
+        this.#afterNotice(round, fsm, scene, mine, { kind: 'notTaken', declared: round.declared, balance: answer.balance }, settle);
       },
     }, round.clientRoundId, this.#connection);
   }

@@ -44,6 +44,14 @@ export function notPlayedNotice(declared: NextRound): string {
   return declared.kind === 'free' ? 'THE GAME WAS NOT PLAYED' : 'YOUR BET WAS NOT TAKEN';
 }
 
+/**
+ * STEP 102 (the owner's Q75 a): the same choice, short, for the notice after a lost
+ * connection (`ui/ConnectionOverlay.ts`), where it is one part of a longer line.
+ */
+export function notPlayedShort(declared: NextRound): string {
+  return declared.kind === 'free' ? 'GAME NOT PLAYED' : 'BET NOT TAKEN';
+}
+
 let warnedOld = false;
 
 /** For the tests: forget that the once-per-page warning was printed. */

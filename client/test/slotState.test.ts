@@ -20,7 +20,7 @@ import { test } from 'node:test';
 import type { SlotStateResponse, SpinResult } from '@rfs/contracts';
 
 import { slotEntryArrived } from '../src/core/coverSequence.ts';
-import { entryStateAfter, noState, readSlotState, refusalStatus, resetSlotStateWarning, notPlayedNotice } from '../src/core/slotState.ts';
+import { entryStateAfter, noState, readSlotState, refusalStatus, resetSlotStateWarning, notPlayedNotice, notPlayedShort } from '../src/core/slotState.ts';
 
 function gate<T>() {
   let open!: (v: T) => void;
@@ -126,4 +126,10 @@ test("a new spin result's state and declaration are taken exactly as the server 
 test('A ROUND NEVER PLAYED: a paid one keeps YOUR BET WAS NOT TAKEN; a free one, which takes no bet, says THE GAME WAS NOT PLAYED', () => {
   assert.equal(notPlayedNotice({ kind: 'paid' }), 'YOUR BET WAS NOT TAKEN');
   assert.equal(notPlayedNotice({ kind: 'free', betLevel: 2, totalBet: 300_000 }), 'THE GAME WAS NOT PLAYED');
+});
+
+// STEP 102 (the owner's Q75 a): the same choice in the notice after a lost connection.
+test('A ROUND LOST WITH THE CONNECTION: a paid one keeps BET NOT TAKEN; a free one says GAME NOT PLAYED and speaks of no bet', () => {
+  assert.equal(notPlayedShort({ kind: 'paid' }), 'BET NOT TAKEN');
+  assert.equal(notPlayedShort({ kind: 'free', betLevel: 2, totalBet: 300_000 }), 'GAME NOT PLAYED');
 });

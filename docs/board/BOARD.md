@@ -21,13 +21,13 @@ game and names none (added 2026-12-20, step 87, for the lead's PL-1, the game-st
 letters are the owner's. Where a letter has no ticket yet, it is only planned: its owner and its scope
 are not set here, and nothing is designed on this board.
 
-**Where it stands, 2026-12-23 (step 100; this line wins over the older text below):** **A** (VR-2),
+**Where it stands, 2026-12-23 (step 102; this line wins over the older text below):** **A** (VR-2),
 **B** (PL-1) and **C** (the client seam and the frontend agent, steps 93–94) are **done**, and so is Viking
-Raid's slot service, **VR-4**, signed off, local only. **Two tickets wait for the owner in Lead Review:**
-**VR-3**, Viking Raid's screens, for **GATE 3** (he plays it and decides), and **E**, **BL-1**, the bet ladder,
-as a **design** (he chooses; nothing is built). **D** (the art) is **VR-ART**, waiting for the owner; it blocks
-only the release. **Next:** Rework first, if he sends either back; otherwise his choice between VR-ART, which
-gate 4 needs, and building BL-1's design, if he accepts one.
+Raid's slot service, **VR-4**, signed off, local only. **One ticket waits for the owner in Lead Review:**
+**VR-3**, Viking Raid's screens, for **GATE 3** (he plays it and decides). **D** (the art) is **VR-ART**, waiting
+for the owner; it blocks only the release. **E** (**BL-1**, the bet ladder) is **parked in Backlog** by the owner:
+the bets stay as they are for now, and nothing may be built from its design without his word. **Next:** Rework
+first, if he sends VR-3 back; otherwise VR-ART, which gate 4 needs, when he asks for it.
 
 1. **Now, side by side:** **A** = **VR-2**, Viking Raid's maths (the mathematician, with the backend
    reviewing feasibility), and **B** = **PL-1**, the game-state storage (the lead, steps 89–90). Both
@@ -38,7 +38,7 @@ gate 4 needs, and building BL-1's design, if he accepts one.
    gate 2. Both A and B now wait for the owner.
 2. **Then D:** Viking Raid's art prompts. *Planned, no ticket yet.*
 3. **Then C:** the frontend agent and the game-client hook. *Planned, no ticket yet.*
-4. **Then E and F:** **E** = **BL-1**, the bet-ladder rework (in Lead Review since 2026-12-23, as a design); **F** = the phase-1 extras.
+4. **Then E and F:** **E** = **BL-1**, the bet-ladder rework (designed in step 100, parked in Backlog since 2026-12-23); **F** = the phase-1 extras.
    *F is planned, no ticket yet.*
 
 ---
@@ -147,88 +147,6 @@ Q64, Q65 and Q66 no longer wait for you: you answered all three on 2026-12-22.
   - [moved to Lead Review for gate 3, project manager, 2026-12-22 (step 98)](../handoffs/2026-12-22-project-manager-VR-3.md)
 - **Sign-off:** —
 
-### BL-1 · Rebalance the bet ladder against player level AND balance
-
-- **Owner:** **lead** (opened 2026-12-13, step 82, the lead's call). The design was written by the
-  **mathematician** (the measurements) and the **product manager** (what the player sees).
-- **Gate:** none of the four. The owner reviews it in Lead Review like every ticket.
-- **Slots:** Synth Run **and** Viking Raid, both.
-- **Delivers:** the owner's rework of the bet ladder. A higher-level player with a modest balance should not
-  be pushed to bets he cannot sustain. Step 100 delivers the **design only**.
-- **Status:** **Lead Review** since 2026-12-23 (step 100), moved from Backlog: a **design for the owner's
-  decision**.
-- **Nothing is built.** No bet, level, maths file, service or screen changed. Building it would be a later step,
-  on the owner's word.
-- **Starts from:** the 2026-12-13 ladder (step 82), the same in both games: ten total bets 100,000 · 200,000 ·
-  300,000 · 500,000 · 750,000 · 1,000,000 · 2,000,000 · 3,000,000 · 5,000,000 · 10,000,000, default 100,000,
-  level gates `[1, 1, 1, 2, 3, 4, 5, 6, 8, 10]`. It lives in each game's `math/betLevels.json`.
-- **Questions** (in [`QUESTIONS.md`](QUESTIONS.md)):
-  - **Open: Q67–Q71** (the mathematician's) and **Q72–Q74** (the product manager's D50–D52);
-  - **Answered earlier, and used here:** Q26 (the level table), Q27 (the owner's sliding window of bets), Q33 a
-    (a balance gate, its share to be measured), Q54 a (the level gate is skipped on a free round).
-- **Gate result:** the lead session's per-agent snapshot check (step 78), from the step record's § 4:
-  - 2026-12-22, step 100, **mathematician**: **PASS**, 5 paths, all its own. Usage 286,068 tokens, 84 tool
-    uses, 1,626 s. It read some files through Bash, which its role file does not allow, and said so itself;
-    nothing was written that way.
-  - 2026-12-22, step 100, **product-manager**: **PASS**, 2 paths, all its own. Usage 136,994 tokens, 41 tool
-    uses, 168 s.
-  - 2026-12-23, step 100, **project-manager** (this move, Q67–Q75): recorded in
-    [`docs/steps/100-bl-1-design.md`](../steps/100-bl-1-design.md).
-
-#### For the owner, in plain words
-
-**What you are reviewing.** A proposal for which bets a player is offered, in both games. The figures are the
-mathematician's, from simulated sessions; the lead checked three of them with separate code, and they agree
-within the error. I measured nothing.
-
-**The problem is real.** Take a level-10 player with 50,000,000 coins who always plays the highest bet offered.
-Today he is out of coins within 2,000 spins in 99.48 % of sessions on Synth Run and 99.52 % on Viking Raid.
-Half of those sessions are over by spin 13.
-
-**Both agents recommend one new rule:** the balance must be 100 times the bet (a cap of 1 %), and 100,000 is
-always allowed. Your ten bets and their level gates stay as they are.
-
-| the same player | Synth Run, out of coins by 2,000 spins | Viking Raid |
-|---|---|---|
-| today | 99.48 % | 99.52 % |
-| **with the 1 % rule** | **7.1 %** | **8.6 %** |
-
-**What it costs**
-- **The big bets need a big balance:** 500,000 needs 50,000,000 coins, and 10,000,000 needs 1,000,000,000.
-- **Levels come more slowly for a player who bets high:** from level 1 with 50,000,000 on Synth Run, level 10
-  after about 670 spins instead of 77. A player who stays on 100,000 sees no change.
-
-**What it does not fix:** a small balance. With 5,000,000 coins even 100,000 is 2 % of it, and 55.5 % of Synth
-Run sessions are out of coins within 500 spins.
-
-**How it differs from your sliding window (Q27).** A window moved by level alone hides the low bets, so players
-can hold coins and have nothing to press; the mathematician advises against it. The proposal hides no low bet.
-Your longer list of bets can still be added later, above 10,000,000.
-
-**How far to trust it.** The figures assume three playing habits, because nobody knows yet how real players
-behave. The order of the designs is firmer than the exact rates.
-
-**What you are deciding**
-1. **Q67, which design.** Answer this first.
-2. **Q68–Q74, the details.** They matter only if your answer to Q67 uses the balance. If you keep today's
-   ladder or choose the window by level alone, skip them.
-3. **BL-1 itself:** accept the design, or send it to Rework with your notes.
-
-**To read:** [the player's side](../gdd/bl-1-bet-ladder.md), then § 1 of
-[the measurements](../../tools/sim/reports/bl-1.md), about five minutes. **To run and break:** `pnpm sim:bl-1`,
-about a minute; the step record's last table says what to change to make it fail.
-
-- **Step records:** [step 100, the design](../steps/100-bl-1-design.md) ·
-  [step 82, today's ladder](../steps/82-bet-ladder.md)
-- **Handoffs:**
-  - [the new ladder in `betLevels.json`, mathematician, 2026-12-13 (step 82)](../handoffs/2026-12-13-mathematician-step-82.md)
-  - [the golden hashes re-recorded, backend, 2026-12-13 (step 82)](../handoffs/2026-12-13-backend-step-82.md)
-  - [BL-1 opened, questions copied, project manager, 2026-12-13](../handoffs/2026-12-13-project-manager-BL-1.md)
-  - [the measurements, mathematician, 2026-12-22 (step 100)](../handoffs/2026-12-22-mathematician-BL-1.md)
-  - [the player's side, product manager, 2026-12-22 (step 100)](../handoffs/2026-12-22-product-manager-BL-1.md)
-  - [moved to Lead Review, questions copied, project manager, 2026-12-23 (step 100)](../handoffs/2026-12-23-project-manager-BL-1.md)
-- **Sign-off:** —
-
 ## In Progress
 
 *(none)*
@@ -238,6 +156,92 @@ about a minute; the step record's last table says what to change to make it fail
 *(none)*
 
 ## Backlog
+
+### BL-1 · Rebalance the bet ladder against player level AND balance
+
+- **Owner:** **lead** (opened 2026-12-13, step 82, the lead's call). The design was written by the
+  **mathematician** (the measurements) and the **product manager** (what the player sees).
+- **Status:** **Backlog, PARKED BY THE OWNER** since 2026-12-23 (step 102). It starts again only when he says
+  so. Before that, in Lead Review the same day (step 100), as a design for his decision.
+- **The owner's word, 2026-12-23** (his answer to Q67): "Basically what I said about changing the bet, leave that
+  thing for now. What we already have should be kept here, like the old version of bet levels and old strategy of
+  showing bets as we have in our Synthren. We will have the same for this now. Leave the answers that I have
+  provided. Ignore those." So both games keep today's ten bets, level gates and way of showing them, for now.
+- **Nothing is built, and nothing may be built from the design without his word.** The answers he first gave to
+  Q67–Q74 are withdrawn and are not to be used.
+- **The design is kept for whenever he returns to it:** [what the player sees](../gdd/bl-1-bet-ladder.md) ·
+  [the measurements](../../tools/sim/reports/bl-1.md).
+- **Gate:** none of the four. The owner reviews it in Lead Review like every ticket.
+- **Slots:** Synth Run **and** Viking Raid, both.
+- **Delivers:** the owner's rework of the bet ladder. A higher-level player with a modest balance should not
+  be pushed to bets he cannot sustain. So far there is only the design (step 100).
+- **Today's ladder, which stays:** the 2026-12-13 ladder (step 82), the same in both games: ten total bets 100,000 · 200,000 ·
+  300,000 · 500,000 · 750,000 · 1,000,000 · 2,000,000 · 3,000,000 · 5,000,000 · 10,000,000, default 100,000,
+  level gates `[1, 1, 1, 2, 3, 4, 5, 6, 8, 10]`. It lives in each game's `math/betLevels.json`.
+- **Questions** (in [`QUESTIONS.md`](QUESTIONS.md)):
+  - **Answered 2026-12-23:** Q67 a, today's bets and level gates stay for now. **Q68–Q74** are closed as not
+    needed for now;
+  - **Answered earlier, and used in the design:** Q26 (the level table), Q27 (the owner's sliding window of bets), Q33 a
+    (a balance gate, its share to be measured), Q54 a (the level gate is skipped on a free round).
+- **Gate result:** the lead session's per-agent snapshot check (step 78); step 100's are from its record's § 4:
+  - 2026-12-22, step 100, **mathematician**: **PASS**, 5 paths, all its own. Usage 286,068 tokens, 84 tool
+    uses, 1,626 s. It read some files through Bash, which its role file does not allow, and said so itself;
+    nothing was written that way.
+  - 2026-12-22, step 100, **product-manager**: **PASS**, 2 paths, all its own. Usage 136,994 tokens, 41 tool
+    uses, 168 s.
+  - 2026-12-23, step 100, **project-manager** (to Lead Review, Q67–Q75): recorded in
+    [`docs/steps/100-bl-1-design.md`](../steps/100-bl-1-design.md).
+  - 2026-12-23, step 102, **project-manager** (back to Backlog): recorded in
+    [`docs/steps/102-q75-and-bl-1-parked.md`](../steps/102-q75-and-bl-1-parked.md).
+
+#### The parked design, in plain words (kept as the record; nothing here waits for an answer)
+
+**What it is.** A proposal from step 100 for which bets a player is offered, in both games. **It was not
+adopted.** The figures are the mathematician's, from simulated sessions; the lead checked three of them with
+separate code, and they agree within the error. I measured nothing.
+
+**The problem it measured.** Take a level-10 player with 50,000,000 coins who always plays the highest bet offered.
+Today he is out of coins within 2,000 spins in 99.48 % of sessions on Synth Run and 99.52 % on Viking Raid.
+Half of those sessions are over by spin 13.
+
+**Both agents recommended one new rule:** the balance must be 100 times the bet (a cap of 1 %), and 100,000 is
+always allowed. Your ten bets and their level gates would stay as they are.
+
+| the same player | Synth Run, out of coins by 2,000 spins | Viking Raid |
+|---|---|---|
+| today | 99.48 % | 99.52 % |
+| **with the 1 % rule** | **7.1 %** | **8.6 %** |
+
+**What it would cost**
+- **The big bets would need a big balance:** 500,000 needs 50,000,000 coins, and 10,000,000 needs 1,000,000,000.
+- **Levels would come more slowly for a player who bets high:** from level 1 with 50,000,000 on Synth Run, level 10
+  after about 670 spins instead of 77. A player who stays on 100,000 sees no change.
+
+**What it would not fix:** a small balance. With 5,000,000 coins even 100,000 is 2 % of it, and 55.5 % of Synth
+Run sessions are out of coins within 500 spins.
+
+**How it differs from your sliding window (Q27).** A window moved by level alone hides the low bets, so players
+can hold coins and have nothing to press; the mathematician advises against it. The proposal hides no low bet.
+Your longer list of bets can still be added later, above 10,000,000.
+
+**How far to trust it.** The figures assume three playing habits, because nobody knows yet how real players
+behave. The order of the designs is firmer than the exact rates.
+
+**If you return to it:** say so, and the choice of design (Q67) and its details (Q68–Q74) are asked again.
+`pnpm sim:bl-1` checks the measurements, in about a minute.
+
+- **Step records:** [step 102, parked](../steps/102-q75-and-bl-1-parked.md) ·
+  [step 100, the design](../steps/100-bl-1-design.md) ·
+  [step 82, today's ladder](../steps/82-bet-ladder.md)
+- **Handoffs:**
+  - [the new ladder in `betLevels.json`, mathematician, 2026-12-13 (step 82)](../handoffs/2026-12-13-mathematician-step-82.md)
+  - [the golden hashes re-recorded, backend, 2026-12-13 (step 82)](../handoffs/2026-12-13-backend-step-82.md)
+  - [BL-1 opened, questions copied, project manager, 2026-12-13](../handoffs/2026-12-13-project-manager-BL-1.md)
+  - [the measurements, mathematician, 2026-12-22 (step 100)](../handoffs/2026-12-22-mathematician-BL-1.md)
+  - [the player's side, product manager, 2026-12-22 (step 100)](../handoffs/2026-12-22-product-manager-BL-1.md)
+  - [moved to Lead Review, questions copied, project manager, 2026-12-23 (step 100)](../handoffs/2026-12-23-project-manager-BL-1.md)
+  - [parked, back to Backlog, project manager, 2026-12-23 (step 102)](../handoffs/2026-12-23-project-manager-BL-1-parked.md)
+- **Sign-off:** —
 
 ### VR-ART · Viking Raid's own art
 

@@ -37,10 +37,13 @@
 // (debt 84: "repeats ConnectionOverlay.ts's on purpose"); the profile panel was
 // the third copy, so the builder moved into one component and all three use it.
 // What stays here is what is THIS overlay's: the copy, the modes, and the button.
+import type { NextRound } from '@rfs/contracts';
+
 import type { Assets } from '../core/assets';
 import { formatCoins } from '../core/money';
 import type { ConnectionGate } from '../core/net/connection';
 import type { ConnState } from '../core/net/connectionTransitions';
+import { notPlayedShort } from '../core/slotState';
 import { createModal } from './Modal';
 import { LAYER } from './Panel';
 
@@ -76,9 +79,10 @@ export const OVERLAY_COPY = {
       message: 'CONNECTION RESTORED · YOUR LAST SPIN DID NOT WIN',
       action: `TAP TO WATCH IT · BALANCE ${balance}`,
     }),
-    notTaken: (balance: string) => ({
+    // STEP 102 (Q75): paid or free, as the server had declared the round at its press.
+    notTaken: (declared: NextRound, balance: string) => ({
       message: 'SESSION ENDED · YOUR LAST SPIN NEVER REACHED IT',
-      action: `TAP TO CONTINUE · BET NOT TAKEN · BALANCE ${balance}`,
+      action: `TAP TO CONTINUE · ${notPlayedShort(declared)} · BALANCE ${balance}`,
     }),
   },
 } as const;
@@ -98,7 +102,7 @@ export const OVERLAY_COPY = {
 export type ResumeFinding =
   | { readonly kind: 'won'; readonly win: number; readonly balance: number }
   | { readonly kind: 'noWin'; readonly balance: number }
-  | { readonly kind: 'notTaken'; readonly balance: number };
+  | { readonly kind: 'notTaken'; readonly declared: NextRound; readonly balance: number };
 
 /**
  * STEP 27: the one thing a game screen may ask of the overlay. Resolves `true`
@@ -228,7 +232,7 @@ export function createConnectionOverlay(mount: HTMLElement, assets: Assets, gate
       settle(false);
       if (finding.kind === 'won') notice = OVERLAY_COPY.resume.won(formatCoins(finding.win), formatCoins(finding.balance));
       else if (finding.kind === 'noWin') notice = OVERLAY_COPY.resume.noWin(formatCoins(finding.balance));
-      else notice = OVERLAY_COPY.resume.notTaken(formatCoins(finding.balance));
+      else notice = OVERLAY_COPY.resume.notTaken(finding.declared, formatCoins(finding.balance));
       render(gate.state);
       return new Promise<boolean>((resolve) => {
         waiting = resolve;
