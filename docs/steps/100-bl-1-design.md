@@ -3,6 +3,9 @@
 **What this step did.** It measured the problem, compared six designs, and wrote what each looks like to the
 player. **The owner decides.** No bet, level, maths file, service or screen changed. BL-1 is in Lead Review.
 
+> **The owner's decision, 2026-12-23: the bets stay as they are for now, in both games (Q67 a).** The design below is not
+> adopted, and nothing is to be built from it. It is kept for whenever he returns to it.
+
 ## 1 · The answer in short
 
 **The problem is real.** Today a level-10 player with 50,000,000 coins who always takes the highest bet offered
