@@ -72,11 +72,16 @@ RUN pnpm -r build
 FROM build AS slot
 WORKDIR /repo
 # THE GATE, AT BUILD TIME. A refusal here exits 1 and the image is not built.
-RUN pnpm deploy
+# STEP 103: which game to package. `--build-arg RFS_GAME=viking-raid` for Viking Raid;
+# without it, Synth Run, so compose.yaml and the release commands on file are unchanged.
+ARG RFS_GAME=synth-run
+ENV RFS_GAME=${RFS_GAME}
+RUN pnpm deploy games/${RFS_GAME}
 EXPOSE 4100
 # lambda-local's `listen(PORT)` names no host, so it accepts connections on
 # every interface — the platform container reaches it as http://slot:4100.
-CMD ["node", "--disable-warning=ExperimentalWarning", "--experimental-strip-types", "tools/lambda-local/index.ts", ".lambda/synth-run"]
+# `exec`, so that node itself, not the shell, receives the container's SIGTERM.
+CMD ["sh", "-c", "exec node --disable-warning=ExperimentalWarning --experimental-strip-types tools/lambda-local/index.ts .lambda/$RFS_GAME"]
 
 # STEP 95: Viking Raid's slot service, for compose.yaml only. No deployment builds this
 # stage: production sets RFS_SERVICE, and nothing sets it to `viking`.

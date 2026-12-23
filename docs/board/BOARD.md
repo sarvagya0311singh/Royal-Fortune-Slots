@@ -21,11 +21,12 @@ game and names none (added 2026-12-20, step 87, for the lead's PL-1, the game-st
 letters are the owner's. Where a letter has no ticket yet, it is only planned: its owner and its scope
 are not set here, and nothing is designed on this board.
 
-**Where it stands, 2026-12-23 (step 102; this line wins over the older text below):** **A** (VR-2),
+**Where it stands, 2026-12-23 (step 103; this line wins over the older text below):** **A** (VR-2),
 **B** (PL-1) and **C** (the client seam and the frontend agent, steps 93–94) are **done**, and so is Viking
 Raid's slot service, **VR-4**, signed off, local only. **One ticket waits for the owner in Lead Review:**
 **VR-3**, Viking Raid's screens, for **GATE 3** (he plays it and decides). **D** (the art) is **VR-ART**, waiting
-for the owner; it blocks only the release. **E** (**BL-1**, the bet ladder) is **parked in Backlog** by the owner:
+for the owner; it blocks only the release. The release itself is **VR-5**, in Backlog, with the gate-4
+checklist; it waits on VR-3 and VR-ART. **E** (**BL-1**, the bet ladder) is **parked in Backlog** by the owner:
 the bets stay as they are for now, and nothing may be built from its design without his word. **Next:** Rework
 first, if he sends VR-3 back; otherwise VR-ART, which gate 4 needs, when he asks for it.
 
@@ -56,7 +57,8 @@ first, if he sends VR-3 back; otherwise VR-ART, which gate 4 needs, when he asks
 - **Delivers:** Viking Raid playable in the browser on placeholder art.
 - **Status:** **Lead Review for GATE 3** since 2026-12-22 (step 98). It waits for the owner to play it and
   decide.
-- **Local only, on stand-in art.** Nothing is deployed. The release still waits for **gate 4** and **VR-ART**.
+- **Local only, on stand-in art.** Nothing is deployed. The release still waits for **gate 4** and **VR-ART**;
+  its checklist is on **VR-5**, in Backlog.
 - **Needs, all met:** VR-2 at gate 2 (2026-12-21); the client seam (step 93); the frontend agent (step 94);
   the slot service, **VR-4** (step 95, signed off 2026-12-22); the RULES section about free games, Q60 a
   ([step 97](../steps/97-free-games-rules.md)).
@@ -64,6 +66,8 @@ first, if he sends VR-3 back; otherwise VR-ART, which gate 4 needs, when he asks
   - **Answered 2026-12-22, after step 98:** Q64 a (the words on the screens stay as listed), Q65 a (the
     1-second wait before a popup stays) and Q66 a (new words when a free game fails, built in
     [step 99](../steps/99-q66.md));
+  - **Answered 2026-12-23:** Q75 a (after a lost connection, a free game's notice says GAME NOT PLAYED and speaks
+    of no bet), built in [step 102](../steps/102-q75-and-bl-1-parked.md);
   - **Answered 2026-12-22:** Q59 a, Q60 a (built in step 97), Q61 a, and Q62 in his own words (built in
     step 98; its exact words are part of Q64).
 - **Art:** Synth Run's pictures as stand-ins and a generated scatter (GDD §8.0). It did not wait for VR-ART.
@@ -129,7 +133,7 @@ game took a bet. Synth Run plays as before.
 | start autoplay, then force a trigger | autoplay stops, and stays off after COLLECT |
 | `i`, then RULES, outside the free games | WILD, then FREE GAMES |
 
-The step record's last table has more, with two ways to break the code on purpose. Nine screenshots are in
+The step record's last table has more, with two ways to break the code on purpose. Eleven screenshots are in
 `docs/art/vr-3/`, and the RULES pages in `docs/art/vr-3/rules/`.
 
 **What needs your word**
@@ -156,6 +160,45 @@ Q64, Q65 and Q66 no longer wait for you: you answered all three on 2026-12-22.
 *(none)*
 
 ## Backlog
+
+### VR-5 · Viking Raid's release
+
+- **Owner:** **lead**, with **you, the owner,** running it. Opened 2026-12-23 (step 103).
+- **Gate:** 4 — release
+- **Status:** **Backlog, waiting on VR-3** (gate 3) **and VR-ART** (the art). Nothing is deployed.
+- **Delivers:** Viking Raid live for players, by following
+  [the runbook](../runbooks/viking-raid-launch.md). It is written, and none of it has been run.
+
+**Know this before you agree: the platform cannot be rolled back past this release.** It adds migration 009 to the
+live database, and the old platform refuses to start on a database newer than itself. This holds from the
+runbook's § 6, when `main` moves. If Viking Raid misbehaves, you take its address out of `SLOT_SERVICES`: it leaves
+the lobby, Synth Run stays, and players' waiting free games are kept. A fault in the platform itself has to be
+fixed and released forward (§ 8).
+
+**The gate-4 checklist.** The project manager ticks a line here when the person named on it says it is done.
+
+Before the release:
+- [ ] **VR-3 is signed at gate 3.** *You.*
+- [ ] **VR-ART is supplied, and `pnpm release:check viking-raid` passes.** Today it fails, as it should: 36 of 36
+  pictures are stand-ins. *You supply the art; the lead runs the check.*
+- [ ] **The scatter's picture is the one you chose** (Q58 a): one picture, the horns over the shield. The choice is
+  made; the picture is not. *You, when you see it.*
+- [ ] **The counter's plate is supplied:** `game.plate`, 360 × 28 (720 × 56 at @2x), with a calm middle for the
+  text. The release check cannot notice if it is missing, because the game's list of pictures does not include it
+  yet. *You supply it; the lead adds it to the game.*
+- [ ] **You accept that the platform cannot be rolled back** (above). *You.*
+
+The release:
+- [ ] **The runbook is followed**, §§ 0 to 7 in order, stopping at any answer it does not expect. *You run it; the
+  lead confirms.*
+- [ ] **Live check 1, Synth Run is as before** (§ 6). If it fails, § 7 is not done. *You.*
+- [ ] **Live check 2, Viking Raid as a new player** (§ 7). *You.*
+
+- **Step record:** [step 103, the launch prep](../steps/103-viking-raid-launch-prep.md)
+- **Gate result:** the lead session's per-agent snapshot check of the project manager's call (step 78) is recorded
+  in the step record.
+- **Handoffs:** [opened, with the checklist, project manager, 2026-12-23 (step 103)](../handoffs/2026-12-23-project-manager-gate-4.md)
+- **Sign-off:** —
 
 ### BL-1 · Rebalance the bet ladder against player level AND balance
 
@@ -249,7 +292,7 @@ behave. The order of the designs is firmer than the exact rates.
 - **Status:** **Backlog, WAITING FOR THE OWNER** (opened 2026-12-22, step 92, by the project manager on
   the lead session's instruction). It starts when the owner asks for it again.
 - **Gate:** 4 — release. **It blocks only Viking Raid's RELEASE.** It does not block VR-3 or any other
-  development.
+  development. The release's checklist is on **VR-5**, above.
 - **The owner's ruling, 2026-12-22** (as passed on by the lead session): development continues
   **without** Viking Raid's own art. The art is made later, when the owner is free, from the
   art-director prompt already written; he will ask for it again. Until then Viking Raid uses **Synth

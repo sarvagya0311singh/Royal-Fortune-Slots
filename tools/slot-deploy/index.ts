@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// tools/slot-deploy — `pnpm deploy`: package a game's slot service as a Lambda.
+// tools/slot-deploy — `pnpm deploy games/<id>`: package a game's slot service as a Lambda.
 //
 // TODAY. Given a game folder (`games/synth-run`), it writes `.lambda/<id>/`:
 // the exact tree a Lambda would unpack, holding the service's Lambda adapter,
@@ -32,6 +32,14 @@
 //   5. THE PACKAGE IS INVOKED. Module load is a Lambda's startup, and §9.3's
 //      ceiling (built at step 22 for exactly this) fires there; a package
 //      whose module load throws is deleted and the deploy fails.
+//
+// STEP 103 — TWO MORE, WHICH A RELEASE USED TO CHECK BY HAND, and any game gets:
+//   6. EVERY MATHS FILE in the package is BYTE-EQUAL to the repository's, and none is
+//      missing or extra.
+//   7. THE GAME'S GOLDEN IS PLAYED BY THE PACKAGE ITSELF: the game's own golden files
+//      (`service/test/`) are laid beside the packaged `dist/` in the copy outside the
+//      repository, so what is hashed is the code and the maths that ship. A hash that
+//      is not the recorded one refuses the package. The golden files are not packaged.
 //
 // WHY `gate.ts` AND THIS CANNOT DISAGREE. Both spawn the SAME program
 // (`tools/math-validate/index.ts`) with the SAME flags on a math folder, and the
@@ -94,7 +102,10 @@ const NODE_FLAGS = ['--disable-warning=ExperimentalWarning', '--experimental-str
 
 const arg = process.argv[2];
 if (arg === undefined) {
-  console.error('usage: pnpm deploy   (or: node tools/slot-deploy/index.ts games/<id>)');
+  // STEP 103: no default. With two games, a bare `pnpm deploy` that quietly packaged one of
+  // them would be the wrong one some day. The games offered are the folders that can be.
+  const can = readdirSync(join(REPO, 'games')).filter((g) => existsSync(join(REPO, 'games', g, 'service', 'package.json')));
+  console.error(`usage: pnpm deploy games/<id>   — one of: ${can.map((g) => `games/${g}`).join(' · ')}`);
   process.exit(2);
 }
 
@@ -269,6 +280,17 @@ for (const name of readdirSync(MATH_DIR).filter((f) => f.endsWith('.json')).sort
 const rules = validate(PKG_MATH, `inside the package (${rel(PKG_MATH)})`);
 say(`validated the PACKAGED copy ${rel(PKG_MATH)} — ${rules} rules, all pass`);
 
+// -- 6 · the maths that ships IS the repository's, byte for byte (step 103) ---
+
+{
+  const jsons = (dir: string): string[] => readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
+  const [here, there] = [jsons(MATH_DIR), jsons(PKG_MATH)];
+  if (here.join() !== there.join()) refuse(`the package holds the maths files ${there.join(', ')}; the repository holds ${here.join(', ')}`);
+  const differs = here.filter((f) => !readFileSync(join(MATH_DIR, f)).equals(readFileSync(join(PKG_MATH, f))));
+  if (differs.length > 0) refuse(`the packaged maths is not the repository's: ${differs.join(', ')} differ`);
+  say(`the packaged maths is the repository's, byte for byte — ${String(here.length)} files`);
+}
+
 // -- the manifest --------------------------------------------------------------
 
 function walk(dir: string): string[] {
@@ -359,8 +381,8 @@ const run = spawnSync(process.execPath, ['--input-type=module', '-e', smoke], {
   env: { PATH: process.env.PATH ?? '' },
   encoding: 'utf8',
 });
-rmSync(scratch, { recursive: true, force: true });
 if (run.status !== 0) {
+  rmSync(scratch, { recursive: true, force: true });
   refuse(
     "the packaged handler failed to load or to answer. Its module load is a Lambda's startup, " +
       'and a package whose startup throws would refuse every invocation in AWS.',
@@ -391,6 +413,28 @@ say(
     `forcedOffsets ${String(answered.forced)} (debug gate shut)`,
 );
 
+// -- 7 · the game's golden, played BY THE PACKAGE (step 103) -----------------
+
+{
+  const TESTS = join(SERVICE_DIR, 'test');
+  const needed = ['golden.ts', 'golden.json', 'print-golden.ts'].filter((f) => !existsSync(join(TESTS, f)));
+  if (needed.length > 0) refuse(`${rel(TESTS)} has no ${needed.join(', ')}: a game without a golden cannot be proved unchanged`);
+  const beside = join(scratch, GAME_ID, 'service', 'test');
+  cpSync(TESTS, beside, { recursive: true });
+  const golden = spawnSync(process.execPath, [...NODE_FLAGS, join(beside, 'print-golden.ts')], {
+    cwd: scratch,
+    env: { PATH: process.env.PATH ?? '' },
+    encoding: 'utf8',
+  });
+  rmSync(scratch, { recursive: true, force: true });
+  // Both hashes must SAY same: a printer that said nothing would otherwise pass.
+  const same = (golden.stdout.match(/ {3}same$/gm) ?? []).length;
+  if (golden.status !== 0 || same !== 2 || golden.stdout.includes('MOVED')) {
+    refuse("the package does not play this game's golden: it is not the machine that was signed off.", golden.stdout + golden.stderr);
+  }
+  say("the package plays the game's golden — spin hash same, maths hash same");
+}
+
 // -- the listing -----------------------------------------------------------------
 
 const total = files.reduce((n, f) => n + f.bytes, 0);
@@ -400,4 +444,4 @@ console.log('           + LAMBDA.json (this listing, with every file\'s sha256 a
 say(`handler          ${HANDLER}`);
 say(`node builtins    ${manifest.builtins.join(' ')}`);
 say(`left behind      ${leftBehind.join(' ')}  (not reachable from lambda.js)`);
-say(`run it locally   pnpm slot:lambda   (the package, on :4100, behind a stand-in for AWS's runtime)`);
+say(`run it locally   node ${NODE_FLAGS.join(' ')} tools/lambda-local/index.ts ${rel(OUT).split(sep).join('/')}   (on :4100, or PORT)`);

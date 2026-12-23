@@ -42,7 +42,7 @@ const MANIFEST = join(PACKAGE, 'LAMBDA.json');
 if (!existsSync(MANIFEST)) {
   console.error(
     `[lambda-local] ${relative(REPO, MANIFEST)} does not exist — there is no package to run.\n` +
-      '  Build it first:  pnpm deploy\n' +
+      '  Build it first:  pnpm deploy games/<id>\n' +
       '  (If `pnpm deploy` refused, that refusal is why: a refused deploy leaves nothing behind.)',
   );
   process.exit(1);
