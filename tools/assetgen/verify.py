@@ -82,9 +82,11 @@ IT ALWAYS PRINTS THE MEASURED NUMBERS, pass or fail. A check that prints only
 "OK" hides drift: a run creeping from 0.15% to 0.29% would pass silently, and
 the day it crossed nobody would know how long it had been moving.
 """
+import io
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from pathlib import Path
 
@@ -148,11 +150,33 @@ def committed_copy(ref: str) -> Path:
     because its output is the thing nobody re-derives.
     """
     dest = Path(tempfile.mkdtemp(prefix='rfs-verify-'))
+    # STEP 104 (debt 117): THE BYTES GIT STORES. With `core.autocrlf` on, which is Git for
+    # Windows' default, `git archive` rewrites every text file to CRLF on its way out, so on
+    # Windows this compared a file with a copy nobody ever committed.
     archive = subprocess.run(
-        ['git', 'archive', ref, *TREES], cwd=REPO, capture_output=True, check=True
+        ['git', '-c', 'core.autocrlf=false', '-c', 'core.eol=lf', 'archive', ref, *TREES],
+        cwd=REPO, capture_output=True, check=True
     ).stdout
-    subprocess.run(['tar', '-x', '-C', str(dest)], input=archive, check=True)
+    # Unpacked by Python, not by `tar`: which `tar` a Windows PATH finds first (Windows' own
+    # or Git's) decides whether it can read `C:\\...` at all.
+    with tarfile.open(fileobj=io.BytesIO(archive)) as packed:
+        packed.extractall(dest, filter='data')
     return dest
+
+
+TEXT = {'.json', '.fnt', '.txt'}
+
+
+def as_stored(path: Path) -> bytes:
+    """The bytes of a working-tree file as Git would store them (debt 117, step 104).
+
+    A Windows checkout writes text files with CRLF and Git takes it off again on commit. So a
+    text file that is CRLF THROUGHOUT is read with LF. One that MIXES the two is left as it
+    is and fails: no checkout makes one, a broken writer does. Never for a binary file."""
+    data = path.read_bytes()
+    if path.suffix in TEXT and data.count(b'\r\n') == data.count(b'\n'):
+        return data.replace(b'\r\n', b'\n')
+    return data
 
 
 def delta_map(old: Path, new: Path):
@@ -202,7 +226,7 @@ def main() -> int:
         for p in (REPO / tree).rglob('*')
         if p.is_file() and p.suffix in {'.png', '.jpg', '.webp', '.json', '.fnt', '.woff2', '.txt'}
     ):
-        rel = str(new.relative_to(REPO))
+        rel = new.relative_to(REPO).as_posix()   # BASELINE's keys use `/`, on Windows too (debt 117)
         old = ref / rel
         if not old.exists():
             notes.append(f'{rel}: new file, not in {against}')
@@ -210,7 +234,7 @@ def main() -> int:
 
         if new.suffix not in {'.png', '.jpg', '.jpeg', '.webp'}:
             # Bytes ARE the content for JSON, .fnt metrics, .woff2 and the licence.
-            if old.read_bytes() != new.read_bytes():
+            if old.read_bytes() != as_stored(new):
                 print(f'  {rel:44}  {"BYTES":10}  differs (not a raster)')
                 failures.append(rel)
             continue

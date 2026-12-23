@@ -131,8 +131,8 @@ find a conflict that is *not* in the errata, stop and raise it — do not pick a
 
 ---
 
-**Current step: Phase 2 — step 103 DONE: Viking Raid's launch prep, NOTHING deployed: `pnpm deploy games/<id>`, `pnpm release:check <game>`
-(fails for Viking Raid until VR-ART), the runbook `docs/runbooks/viking-raid-launch.md`. 102: Q75's words; BL-1 back in Backlog. Next in the same run: 104, three old debts. Before it, run 99–101 DONE: 99, Q66's words for a free game not played; 100, BL-1, the bet ladder against level and balance,
+**Current step: Phase 2 — run 102–104 DONE (`docs/run-102-104-close.md`). 104: debts 117, 127 and 138 closed; the reels have tests. 103: Viking Raid's launch prep, NOTHING deployed: `pnpm deploy games/<id>`, `pnpm release:check <game>`
+(fails for Viking Raid until VR-ART), the runbook `docs/runbooks/viking-raid-launch.md`. 102: Q75's words; BL-1 back in Backlog. Before it, run 99–101 DONE: 99, Q66's words for a free game not played; 100, BL-1, the bet ladder against level and balance,
 as a DESIGN: the owner keeps today's bets and level gates for now (2026-12-23, Q67 a), nothing is to be built from it; 101, the art is WebP, about half the bytes, local only. Run 97–98 DONE: 97, the free-games RULES section, supplied by the game's own client code (Q60 a); 98, VR-3, Viking Raid's
 screens on stand-in art (`games/viking-raid/client`), in Lead Review for GATE 3, local only. Step 96 DONE: the owner's commit rule (Branches, above), the board tidied, VR-4 signed off and Q58–Q63 answered. Before it, run 92–95 DONE
 (commit `2252d25`, "new game created"), by the owner's word (four steps, in order): 92, Viking Raid's art is INCOMPLETE and
