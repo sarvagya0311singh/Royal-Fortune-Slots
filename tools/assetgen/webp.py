@@ -4,9 +4,9 @@ Today: every sheet and every loose picture is saved here as WebP, by its KIND, t
 back and compared with the pixels it was made from; a file outside its kind's bounds
 stops the run. Later: a new kind of picture is one line in `KIND`.
 
-WHY ITS OWN FILE: pack.py (Synth Run and the platform) and standins.py (Viking Raid's
-stand-ins) must encode the same way, and "how lossy may this be" is one decision, made in
-one place, not a number beside each `save`.
+WHY ITS OWN FILE: the platform and every game must be encoded the same way, and "how lossy
+may this be" is one decision, made in one place, not a number beside each `save`.
+(standins.py used it too, until step 105 deleted it.)
 
 THE FOUR KINDS
   sharp  NEAR-LOSSLESS: symbols, thumbs, the UI sheets and plates, the reel frame. Thin
@@ -32,7 +32,7 @@ NEAR_BITS = 3
 
 KIND = {
     # name of the file without its lane or extension -> kind; anything not named is 'sharp'
-    'symbols-blur': 'blur', 'scatter-blur': 'blur', 'levelup-burst': 'soft', 'hero': 'soft',
+    'symbols-blur': 'blur', 'levelup-burst': 'soft', 'hero': 'soft',
     'lobby-bg': 'photo', 'game-bg': 'photo', 'splash': 'photo',
 }
 SOFT_QUALITY = 95

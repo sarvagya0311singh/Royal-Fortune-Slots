@@ -14,6 +14,11 @@
 > pixels — until step 38 replaces every asset. The title above names the art this brief
 > specifies today. Why: `docs/decisions.md`, step 37.
 
+> **2026-12-24 · Step 105 · Viking Raid has its own final art.** Its list is in "Viking Raid" below. A
+> game other than Synth Run keeps its sources in its own folder, `tools/assetgen/replace/<game>/`,
+> because two games use the same ids. There a wrong size, a missing picture or an unknown name STOPS
+> the packer.
+
 For whoever draws the real art, whether that is you, someone you commission, or an image tool.
 
 The GAME's art is final (step 38); the SHELL's is still a generated placeholder — except step
@@ -128,6 +133,20 @@ Every symbol is drawn on a 180 × 180 square (360 × 360 at @2x) and the rendere
 | `game.frame` → `frame.webp` | **988 × 626** | ×2 | sits at **(96,96)**; a **36px** border; centre transparent; the four column dividers are **painted in** (step 38; was 936 × 574 at (122,134)) |
 | `jackpot.strip` → `jackpot-strip.webp` | 936 × 44 | ×2 | placeholder, **UNUSED — no place on screen since step 38** |
 | `lobby.hero.synth-run` → `hero.webp` | 380 × 560 | ×2 | lobby key art for this game — SHOWN since step 39 as the FEATURED card in the lobby's hero column, under MOST POPULAR (step 38: "in the pack, but … not shown") |
+
+### Viking Raid — `games/viking-raid/assets/v1/` (step 105)
+
+Sources: `tools/assetgen/replace/viking-raid/<id>.png`, @2x. What each picture shows: its GDD, §8. The
+style is cold steel blue, ember orange and weathered wood. The blurs and the paytable thumbs are derived,
+as above. `python tools/assetgen/art_check.py viking-raid` measures all the rules below.
+
+| id | @1x | @2x | what it is |
+|---|---|---|---|
+| `symbol.helmet` · `.axe` · `.longship` · `.raven` · `.wild` · `.scatter` · `.a` · `.k` · `.q` · `.10` · `.9` | 180 × 180 | 360 × 360 | the eleven symbols, at least 12 px of empty margin at @2x. `wild` is Thor's hammer; `scatter` is the red shield with two war horns crossed over it (Q58 a) |
+| `game.bg` | 1180 × 800 | ×2 | a fjord at dusk, a dock and a moored ship at the edges; opaque |
+| `game.splash` | 1180 × 800 | ×2 | the cover, with the title; opaque; calm water under the loading bar at (290, 720) |
+| `game.frame` | 988 × 626 | ×2 | wood and steel, 36 px border, centre transparent, four dividers painted in. At @2x they are 12 px wide, centred at 436, 804, 1172 and 1540: 2 px right of the gaps' centres |
+| `game.plate` | 360 × 28 | 720 × 56 | behind the free-games counter, at (410, 67); a calm dark middle, no text in the art |
 
 ### Shell UI — `client/public/assets/v1/shell@2x.webp`
 

@@ -1,5 +1,13 @@
+> **2026-12-24 · Step 105 · A second game's own art.** `replace/<game>/` (a FOLDER) holds the sources of a
+> game other than Synth Run; the files directly in `replace/` stay the platform's and Synth Run's.
+> `pack.py` packs every such folder, then everything else; `pack.py viking-raid` packs that game alone.
+> It has no placeholder to fall back on, so a missing picture, a wrong size or an unknown name STOPS it.
+> `manifest.py` describes it (its `GAMES` record: the symbols, the licence, the source). `art_check.py
+> <game>` (new) asks whether the finished pack is sound and the game's own. `verify.py` covers it too.
+> `standins.py` is deleted with the stand-ins it made. The JSON is written with LF on Windows as well.
+>
 > **2026-12-23 · Step 101 · The pack is WebP.** `webp.py` (new) is the one writer of every sheet and
-> loose picture: `pack.py` and `standins.py` call `webp.save(image, path)`, which encodes by KIND (sharp:
+> loose picture: `pack.py` (and, until step 105, `standins.py`) calls `webp.save(image, path)`, which encodes by KIND (sharp:
 > near-lossless; blur, soft, photo: lossy), reads the file back, prints how far it is from its source and
 > STOPS the run when that is out of bounds. Two runs in the pinned container give the same bytes. The
 > artist's originals in `replace/` stay PNG and JPG. The two bitmap-font sheets (`fonts.py`) stay PNG.

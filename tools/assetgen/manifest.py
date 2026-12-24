@@ -251,6 +251,38 @@ for base, (w, h, states, where) in KIT_SIZES.items():
             shell["assets"].append(A(id, KIT_FILES[id], w, h, (0, 0), note=note,
                                      licence=lic, source=src))
 
-json.dump(game,  open(f'{GAME}/../manifest.json','w'), indent=2)
-json.dump(shell, open(f'{SHELL}/../manifest.json','w'), indent=2)
+# STEP 105: a game packed from replace/<game>/ by pack.py's `pack_game`: one record a game, its
+# symbols in the order its paytable shows them, and where its art came from.
+GAMES = {
+    'viking-raid': dict(
+        symbols=['helmet', 'axe', 'longship', 'raven', 'wild', 'scatter', 'a', 'k', 'q', '10', '9'],
+        licence=ART_LIC,
+        source=("generated with ChatGPT image generation (OpenAI) from prompts written with Claude "
+                "(the art director); final files supplied by the owner, 2026-12-24")),
+}
+SHEETS = {'symbols': ('', 180, (0.5, 0.5), "drawn on a 180x180 square; renderer centres it into the 178x180 cell"),
+          'symbols-blur': ('blur.', 180, (0.5, 0.5), "pre-rendered vertical motion blur, used while reels spin; derived by pack.py"),
+          'symbols-thumb': ('thumb.', 120, (0, 0), "the paytable's picture of a symbol; derived by pack.py, never drawn by hand")}
+LOOSE = {'game.bg': ('game-bg.webp', 1180, 800, "full logical canvas"),
+         'game.splash': ('splash.webp', 1180, 800, "the slot's cover: full screen behind the loading bar"),
+         'game.frame': ('frame.webp', 988, 626, "sits at (96,96); 36px border; centre is transparent; the column dividers are painted in"),
+         'game.plate': ('plate.webp', 360, 28, "the plate above the reels (core/layout.ts game.plate); its text is live and shrinks to fit")}
+for id, g in GAMES.items():
+    pack = GAME_DIR.parents[2] / id / 'assets'
+    own = dict(licence=g['licence'], source=g['source'])
+    listed = []
+    for sheet, (kind, size, anchor, note) in SHEETS.items():
+        frames = json.load(open(pack / 'v1' / f'{sheet}.json'))['frames']
+        if sorted(frames) != sorted(s.upper() for s in g['symbols']):   # never describe a sheet that says otherwise
+            raise SystemExit(f'!! {id}: {sheet}.json holds {sorted(frames)}, not the symbols listed here')
+        listed += [A(f'symbol.{kind}{s}', None, size, size, anchor, atlas=sheet, frame=s.upper(), note=note, **own)
+                   for s in g['symbols']]
+    listed += [A(i, path, w, h, (0, 0), note=note, **own) for i, (path, w, h, note) in LOOSE.items()
+               if (pack / 'v1' / path).exists()]
+    json.dump(dict(manifestVersion=1, scope=id, basePath='assets/v1/', atlases=game['atlases'], assets=listed),
+              open(pack / 'manifest.json', 'w', newline='\n'), indent=2)
+    print(id, 'assets:', len(listed))
+
+json.dump(game,  open(f'{GAME}/../manifest.json','w', newline='\n'), indent=2)
+json.dump(shell, open(f'{SHELL}/../manifest.json','w', newline='\n'), indent=2)
 print("game assets:", len(game["assets"]), " shell assets:", len(shell["assets"]))

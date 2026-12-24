@@ -94,7 +94,7 @@ from PIL import Image, ImageChops
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-TREES = ['client/public/assets', 'games/synth-run/assets', 'docs/reference']
+TREES = ['client/public/assets', 'games/synth-run/assets', 'games/viking-raid/assets', 'docs/reference']
 
 STRONG_DELTA = 64   # "this pixel really changed", not "this edge moved a bit"
 MARGIN = 2.0        # how far past the measured cross-platform value is allowed

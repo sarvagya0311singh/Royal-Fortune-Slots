@@ -1,80 +1,32 @@
 {
  "frames": {
-  "9": {
-   "frame": {
-    "x": 0,
-    "y": 0,
-    "w": 240,
-    "h": 240
-   },
-   "rotated": false,
-   "trimmed": false,
-   "spriteSourceSize": {
-    "x": 0,
-    "y": 0,
-    "w": 240,
-    "h": 240
-   },
-   "sourceSize": {
-    "w": 240,
-    "h": 240
-   },
-   "pivot": {
-    "x": 0.5,
-    "y": 0.5
-   }
-  },
   "10": {
    "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 240,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 240,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 240,
+    "h": 240
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "9": {
+   "frame": {
     "x": 244,
-    "y": 0,
-    "w": 240,
-    "h": 240
-   },
-   "rotated": false,
-   "trimmed": false,
-   "spriteSourceSize": {
-    "x": 0,
-    "y": 0,
-    "w": 240,
-    "h": 240
-   },
-   "sourceSize": {
-    "w": 240,
-    "h": 240
-   },
-   "pivot": {
-    "x": 0.5,
-    "y": 0.5
-   }
-  },
-  "Q": {
-   "frame": {
-    "x": 488,
-    "y": 0,
-    "w": 240,
-    "h": 240
-   },
-   "rotated": false,
-   "trimmed": false,
-   "spriteSourceSize": {
-    "x": 0,
-    "y": 0,
-    "w": 240,
-    "h": 240
-   },
-   "sourceSize": {
-    "w": 240,
-    "h": 240
-   },
-   "pivot": {
-    "x": 0.5,
-    "y": 0.5
-   }
-  },
-  "K": {
-   "frame": {
-    "x": 732,
     "y": 0,
     "w": 240,
     "h": 240
@@ -98,6 +50,54 @@
   },
   "A": {
    "frame": {
+    "x": 488,
+    "y": 0,
+    "w": 240,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 240,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 240,
+    "h": 240
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "AXE": {
+   "frame": {
+    "x": 732,
+    "y": 0,
+    "w": 240,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 240,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 240,
+    "h": 240
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "HELMET": {
+   "frame": {
     "x": 976,
     "y": 0,
     "w": 240,
@@ -120,7 +120,7 @@
     "y": 0.5
    }
   },
-  "PIC1": {
+  "K": {
    "frame": {
     "x": 1220,
     "y": 0,
@@ -144,7 +144,7 @@
     "y": 0.5
    }
   },
-  "PIC2": {
+  "LONGSHIP": {
    "frame": {
     "x": 1464,
     "y": 0,
@@ -168,7 +168,7 @@
     "y": 0.5
    }
   },
-  "PIC3": {
+  "Q": {
    "frame": {
     "x": 1708,
     "y": 0,
@@ -192,7 +192,7 @@
     "y": 0.5
    }
   },
-  "PIC4": {
+  "RAVEN": {
    "frame": {
     "x": 0,
     "y": 244,
@@ -216,9 +216,33 @@
     "y": 0.5
    }
   },
-  "WILD": {
+  "SCATTER": {
    "frame": {
     "x": 244,
+    "y": 244,
+    "w": 240,
+    "h": 240
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 240,
+    "h": 240
+   },
+   "sourceSize": {
+    "w": 240,
+    "h": 240
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   }
+  },
+  "WILD": {
+   "frame": {
+    "x": 488,
     "y": 244,
     "w": 240,
     "h": 240

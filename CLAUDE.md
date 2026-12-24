@@ -131,15 +131,16 @@ find a conflict that is *not* in the errata, stop and raise it — do not pick a
 
 ---
 
-**Current step: Phase 2 — run 102–104 DONE (`docs/run-102-104-close.md`). 104: debts 117, 127 and 138 closed; the reels have tests. 103: Viking Raid's launch prep, NOTHING deployed: `pnpm deploy games/<id>`, `pnpm release:check <game>`
-(fails for Viking Raid until VR-ART), the runbook `docs/runbooks/viking-raid-launch.md`. 102: Q75's words; BL-1 back in Backlog. Before it, run 99–101 DONE: 99, Q66's words for a free game not played; 100, BL-1, the bet ladder against level and balance,
+**Current step: Phase 2 — step 105 DONE (`docs/steps/105-vr-art.md`): Viking Raid's own art is in, no stand-in is left, `pnpm release:check viking-raid` passes; VR-ART is in Lead Review for the owner's sign-off. Local only.
+Before it, run 102–104 DONE (`docs/run-102-104-close.md`). 104: debts 117, 127 and 138 closed; the reels have tests. 103: Viking Raid's launch prep, NOTHING deployed: `pnpm deploy games/<id>`, `pnpm release:check <game>`
+(failed for Viking Raid until step 105), the runbook `docs/runbooks/viking-raid-launch.md`. 102: Q75's words; BL-1 back in Backlog. Before it, run 99–101 DONE: 99, Q66's words for a free game not played; 100, BL-1, the bet ladder against level and balance,
 as a DESIGN: the owner keeps today's bets and level gates for now (2026-12-23, Q67 a), nothing is to be built from it; 101, the art is WebP, about half the bytes, local only. Run 97–98 DONE: 97, the free-games RULES section, supplied by the game's own client code (Q60 a); 98, VR-3, Viking Raid's
 screens on stand-in art (`games/viking-raid/client`), in Lead Review for GATE 3, local only. Step 96 DONE: the owner's commit rule (Branches, above), the board tidied, VR-4 signed off and Q58–Q63 answered. Before it, run 92–95 DONE
 (commit `2252d25`, "new game created"), by the owner's word (four steps, in order): 92, Viking Raid's art is INCOMPLETE and
-blocks only its release (ticket VR-ART, waiting for him); 93, how a game's own client code plugs into the kernel (ARCHITECTURE §6.7);
+blocks only its release (ticket VR-ART, installed in step 105); 93, how a game's own client code plugs into the kernel (ARCHITECTURE §6.7);
 94, the frontend agent (`.claude/agents/frontend.md`); 95, Viking Raid's slot service, LOCAL ONLY (VR-4, signed off 2026-12-22;
 `pnpm slot:viking`, `pnpm platform:local`, `pnpm golden:viking`). Viking Raid's maths is frozen since gate 2 (2026-12-21).
 Q64–Q66 are answered (the copy approved; Q66 a was built in step 99).
-Next: the owner plays Viking Raid locally and decides gate 3 (VR-3); its release still waits for gate 4 and VR-ART.
+Next: the owner plays Viking Raid locally and decides gate 3 (VR-3); he also signs off VR-ART; the release still waits for gate 4 (VR-5).
 Steps 84–86 are live since 2026-12-15; this line is updated at the end of every step, QUESTIONS.md Q5.
 The game is live at https://royal-fortune-slot.up.railway.app/ (the old client-production-d98bf824 address answers 404 since before 2026-12-14). Nothing since step 86 is deployed.**

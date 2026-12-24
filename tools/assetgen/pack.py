@@ -38,6 +38,9 @@ for p in (SHELL, GAME): os.makedirs(p, exist_ok=True)
 # no code change" mechanism: the id is the contract, the drawing code is just
 # what fills it until an artist does.
 REPLACE = HERE / 'replace'
+# STEP 105: the files directly in replace/ are the platform's and Synth Run's. A FOLDER in it,
+# replace/<game>/, holds another game's art under the same ids (both games have a symbol.wild
+# and a game.frame), and is packed by `pack_game`, below.
 
 SYMBOL_ID = {'symbol.pic1': 'PIC1', 'symbol.pic2': 'PIC2', 'symbol.pic3': 'PIC3',
              'symbol.pic4': 'PIC4', 'symbol.wild': 'WILD', 'symbol.a': 'A',
@@ -115,20 +118,22 @@ def shelf_pack(items, pad=4, maxw=2048):
     for name, im, px, py in place: atlas.paste(im, (px, py))
     return atlas, frames
 
-def write_atlas(name, items2x, outdir):
-    """items2x authored at @2x -> writes name.webp (@1x) and name@2x.webp"""
+def write_atlas(name, items2x, outdir, widths=(2048,)):
+    """items2x authored at @2x -> writes name.webp (@1x) and name@2x.webp. `widths`: the
+    sheet widths to try; the smallest sheet wins, the first on a tie (step 105)."""
     out = {}
     for scale, suffix in ((1, ''), (2, '@2x')):
         sc = {k: (v if scale == 2 else v.resize((max(1, v.size[0]//2), max(1, v.size[1]//2)), Image.LANCZOS))
               for k, v in items2x.items()}
-        atlas, frames = shelf_pack(list(sc.items()))
+        atlas, frames = min((shelf_pack(list(sc.items()), maxw=w) for w in widths),
+                            key=lambda packed: packed[0].size[0] * packed[0].size[1])
         sheet = f'{name}{suffix}.webp'
         webp.save(atlas, os.path.join(outdir, sheet))
         meta = dict(app="royal-fortune-slots/placeholder-gen", version="1.0",
                     image=sheet, format="RGBA8888",
                     size=dict(w=atlas.size[0], h=atlas.size[1]), scale=str(scale))
         json.dump(dict(frames=frames, meta=meta),
-                  open(os.path.join(outdir, f'{name}{suffix}.json'), 'w'), indent=1)
+                  open(os.path.join(outdir, f'{name}{suffix}.json'), 'w', newline='\n'), indent=1)   # LF, as Git stores it, on Windows too (step 105)
         out[suffix or '@1x'] = (sheet, atlas.size, len(frames))
     return out
 
@@ -137,6 +142,48 @@ def save_pair(img2x, outdir, base):
     webp.save(one, os.path.join(outdir, f'{base}.webp'))
     webp.save(img2x, os.path.join(outdir, f'{base}@2x.webp'))
     return f'{base}.webp', one.size
+
+# The paytable's picture of a symbol, @1x (step 65; below says why).
+THUMB = 120
+def thumbs(syms):
+    return {k: v.resize((THUMB * 2, THUMB * 2), Image.LANCZOS) for k, v in syms.items()}
+
+# ---------------------------------------------------------------- one game, from its own folder
+# STEP 105: `replace/<game>/` -> `games/<game>/assets/v1/`. Such a game has NO generated
+# placeholder behind it, so nothing here is forgiven: an unknown name, a missing picture or a
+# wrong size STOPS the run (above, for Synth Run, a wrong size is resized with a warning).
+# Blur and thumbs are derived here exactly as Synth Run's are. manifest.py describes the result.
+GAME_FILES = {'game.bg': ('game-bg', (2360, 1600)), 'game.splash': ('splash', (2360, 1600)),
+              'game.frame': ('frame', (1976, 1252)), 'game.plate': ('plate', (720, 56))}
+
+def pack_game(folder):
+    out = GAME_DIR.parents[2] / folder.name / 'assets' / 'v1'
+    art, wrong = {}, []
+    for f in sorted(folder.iterdir()):
+        want = (360, 360) if f.stem.startswith('symbol.') else GAME_FILES.get(f.stem, (None, None))[1]
+        im = Image.open(f).convert('RGBA')
+        if want is None: wrong.append(f'{f.name}: no such picture in a game')
+        elif im.size != want: wrong.append(f'{f.name}: {im.size}, not {want}')
+        art[f.stem] = im
+    wrong += [f'{id}: missing' for id in GAME_FILES if id not in art and id != 'game.plate']   # only some games have a plate
+    if wrong:
+        raise SystemExit(f'!! replace/{folder.name}/ was NOT packed:\n   ' + '\n   '.join(wrong))
+    out.mkdir(parents=True, exist_ok=True)
+    syms = {id.removeprefix('symbol.').upper(): im for id, im in art.items() if id.startswith('symbol.')}
+    # 4096 is tried too: eleven 360-pixel symbols need a third row at 2048, which doubles the
+    # sheet to 2048 x 2048 (16 MB on the graphics card); in one row it is 4096 x 512 (8 MB).
+    for name, items in (('symbols', syms), ('symbols-blur', {k: motion_blur(v) for k, v in syms.items()}),
+                        ('symbols-thumb', thumbs(syms))):
+        print(folder.name, name, write_atlas(name, items, str(out), widths=(2048, 4096)))
+    for id, (name, _) in GAME_FILES.items():
+        if id in art: print(folder.name, id, save_pair(art[id], str(out), name))
+
+only = sys.argv[1] if len(sys.argv) > 1 else None   # `pack.py viking-raid`: that game alone
+folders = [d for d in sorted(REPLACE.iterdir()) if d.is_dir() and only in (None, d.name)]
+if only and not folders:
+    raise SystemExit(f'!! no folder tools/assetgen/replace/{only}/')
+for d in folders: pack_game(d)
+if only: raise SystemExit(0)
 
 # ---------------------------------------------------------------- build
 syms  = SY.all_symbols()
@@ -160,8 +207,7 @@ blur  = {k: motion_blur(v) for k, v in syms.items()}
 # write_atlas halves that to 120 as it does every sheet. All ten, the wild included
 # (the RULES page shows it). Their OWN atlas, so `symbols` and `symbols-blur` are
 # not repacked: the reels' sheets stay byte-identical.
-THUMB = 120
-thumb = {k: v.resize((THUMB * 2, THUMB * 2), Image.LANCZOS) for k, v in syms.items()}
+thumb = thumbs(syms)
 
 sym_at  = write_atlas('symbols',      syms,  GAME)
 blur_at = write_atlas('symbols-blur', blur,  GAME)
