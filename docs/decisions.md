@@ -1428,3 +1428,7 @@ history of *why* is the valuable part.
 - **2026-12-28 · Step 107 · Lead · A FIFTH KIND OF PICTURE, `exact`: lossless, refused if one pixel differs.** Reason: the sharp kind may move a channel by 8 of 255, and here the opacity is the whole picture.
 - **2026-12-28 · Step 107 · Lead · WHAT A GAME MAY NOT BE RELEASED WITHOUT IS DATA, `tools/release-check/required.json`, outside the pack.** Reason: the kernel is silent about an absent optional picture, and a demand kept in the manifest would go with the picture somebody deletes. The tool's code still names no game.
 - **2026-12-28 · Step 107 · Lead · THE COVER's PIXEL IS WRITTEN TWICE, in `reel_cover.py` and in `art_check.py`, on purpose.** Reason: a check that read the generator's own number would agree with any slip in it.
+- **2026-12-28 · Step 108 · Owner · Q85: THE COVER BEHIND THE REELS IS 70 % BLACK, not 50 %:** "70% make it", after seeing the 50 % one. It replaces Q79's figure; the rest of Q79, Q81 and Q82 stands.
+- **2026-12-28 · Step 108 · Lead · 70 % IS ALPHA 179 OF 255.** Reason: 178.5 is exact and there is no such level; 179 is 70.2 %.
+- **2026-12-28 · Step 108 · Lead · ANOTHER OPACITY WAS NOT TAKEN AS A SIGN-OFF.** Reason: he had not seen 70 % when he asked for it. So Q86 asked him.
+- **2026-12-28 · Step 108 · Owner · Q86 a: THE COVER IS SIGNED OFF AT 70 %** ("a: yes, signed off"). With the 15 pictures of step 105, VR-ART is Done.

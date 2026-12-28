@@ -2,7 +2,7 @@
 
 Today: one flat colour, partly transparent, the size of the reel grid. The owner asked for it on
 2026-12-28 (Q79): the background "is seen but not completely", behind "a black cover with 50%
-opacity". `pack.py` packs what `picture()` returns, `manifest.py` describes it. Later: another
+opacity"; and, once he had seen it, "70% make it" (Q85, step 108). `pack.py` packs what `picture()` returns, `manifest.py` describes it. Later: another
 opacity is one number in COVERS; and a drawn cover needs no code at all, only a file at
 replace/<game>/game.reelCover.png, which is packed instead of this one.
 
@@ -15,9 +15,9 @@ from PIL import Image
 from kit import REPO
 
 ID, FILE = 'game.reelCover', 'reel-cover'
-COVERS = {'viking-raid': (0, 0, 0, 128)}   # game -> red, green, blue, alpha. 128 of 255 is 50 %. No line here, no cover
+COVERS = {'viking-raid': (0, 0, 0, 179)}   # game -> red, green, blue, alpha. 179 of 255 is 70 % (step 108; 128, 50 %, before). No line here, no cover
 LICENCE = "original work of this project"
-SOURCE = "generated procedurally by tools/assetgen/reel_cover.py, to the owner's spec (Q79, 2026-12-28)"
+SOURCE = "generated procedurally by tools/assetgen/reel_cover.py, to the owner's spec (Q79 and Q85, 2026-12-28)"
 
 def grid_area():
     """The reel grid's size @1x, READ from the client's core/layout.ts, which owns it: the frame less its border."""

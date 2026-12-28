@@ -19,9 +19,9 @@ import reel_cover, webp
 
 CELL, GAP, BORDER, SYMBOL = 356, 12, 72, 360   # @2x: core/layout.ts's 178, 6, 36 and the 180 square
 MARGIN = 12
-# The generated cover's one pixel, by game, as the owner specified it (Q79). Written here AGAIN, not
+# The generated cover's one pixel, by game, as the owner specified it (Q79; 70 % since Q85). Written here AGAIN, not
 # read from reel_cover.py: a slip there must fail here. Another opacity is changed in both.
-COVER = {'viking-raid': (0, 0, 0, 128)}
+COVER = {'viking-raid': (0, 0, 0, 179)}
 game = sys.argv[1]
 SRC, GAMES = HERE / 'replace' / game, REPO / 'games'
 bad = []

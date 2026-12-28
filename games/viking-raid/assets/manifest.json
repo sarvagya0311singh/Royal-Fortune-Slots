@@ -578,7 +578,7 @@
       ],
       "frames": 1,
       "licence": "original work of this project",
-      "source": "generated procedurally by tools/assetgen/reel_cover.py, to the owner's spec (Q79, 2026-12-28)",
+      "source": "generated procedurally by tools/assetgen/reel_cover.py, to the owner's spec (Q79 and Q85, 2026-12-28)",
       "path": "reel-cover.webp",
       "note": "behind the reels: above the background, below the frame (core/layout.ts game.gridArea); optional"
     }
