@@ -147,6 +147,13 @@ as above. `python tools/assetgen/art_check.py viking-raid` measures all the rule
 | `game.splash` | 1180 × 800 | ×2 | the cover, with the title; opaque; calm water under the loading bar at (290, 720) |
 | `game.frame` | 988 × 626 | ×2 | wood and steel, 36 px border, centre transparent, four dividers painted in. At @2x they are 12 px wide, centred at 436, 804, 1172 and 1540: 2 px right of the gaps' centres |
 | `game.plate` | 360 × 28 | 720 × 56 | behind the free-games counter, at (410, 67); a calm dark middle, no text in the art |
+| `game.reelCover` → `reel-cover.webp` | 916 × 554 | 1832 × 1108 | **step 107, OPTIONAL per game:** the cover behind the reels, at the grid area (132, 132), above `game.bg` and below `game.frame`. Black at 50 % opacity (alpha 128), every pixel the same: the owner's words are in Q79. **Generated** by `tools/assetgen/reel_cover.py`, licence "original work of this project" |
+
+**To replace the cover:** put a PNG of exactly 1832 × 1108 at `tools/assetgen/replace/viking-raid/game.reelCover.png` and run the
+packer. It is used instead of the generated one, and no code changes. Then correct its licence and source: the manifest gives a
+supplied file the game's own. It is stored lossless, so its opacity is exactly what was drawn. **Another opacity** needs no
+picture: one number in `reel_cover.py`, and the same in `art_check.py`. **Synth Run has no cover**, and a game without one draws
+exactly what it drew before. A game that may not be released without one says so in `tools/release-check/required.json`.
 
 ### Shell UI — `client/public/assets/v1/shell@2x.webp`
 

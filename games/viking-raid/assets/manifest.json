@@ -567,6 +567,20 @@
       "source": "generated with ChatGPT image generation (OpenAI) from prompts written with Claude (the art director); final files supplied by the owner, 2026-12-24",
       "path": "plate.webp",
       "note": "the plate above the reels (core/layout.ts game.plate); its text is live and shrinks to fit"
+    },
+    {
+      "id": "game.reelCover",
+      "w": 916,
+      "h": 554,
+      "anchor": [
+        0,
+        0
+      ],
+      "frames": 1,
+      "licence": "original work of this project",
+      "source": "generated procedurally by tools/assetgen/reel_cover.py, to the owner's spec (Q79, 2026-12-28)",
+      "path": "reel-cover.webp",
+      "note": "behind the reels: above the background, below the frame (core/layout.ts game.gridArea); optional"
     }
   ]
 }

@@ -8,7 +8,7 @@ WHY ITS OWN FILE: the platform and every game must be encoded the same way, and 
 may this be" is one decision, made in one place, not a number beside each `save`.
 (standins.py used it too, until step 105 deleted it.)
 
-THE FOUR KINDS
+THE FIVE KINDS
   sharp  NEAR-LOSSLESS: symbols, thumbs, the UI sheets and plates, the reel frame. Thin
          neon edges on transparency. Lossy WebP stores colour at HALF resolution (4:2:0),
          which moves exactly those edges: at quality 95, 14 % of symbols@2x's pixels moved
@@ -16,6 +16,8 @@ THE FOUR KINDS
          busy pixels move by a few levels, smooth ones not at all, and the result is stored
          losslessly. Whichever is smaller of that and plain lossless is written: a flat
          plate is smaller untouched.
+  exact  LOSSLESS, not one level away (step 107): a flat, partly transparent cover, whose opacity
+         is the whole picture.
   blur   LOSSY 95, alpha exact: the spinning symbols. No edge to lose, only seen moving.
   soft   LOSSY 95, alpha exact: the level-up burst, the lobby's key art. Pictures, not UI.
   photo  LOSSY 90, no alpha: the full-screen backgrounds and splashes, encoded from the
@@ -33,6 +35,7 @@ NEAR_BITS = 3
 KIND = {
     # name of the file without its lane or extension -> kind; anything not named is 'sharp'
     'symbols-blur': 'blur', 'levelup-burst': 'soft', 'hero': 'soft',
+    'reel-cover': 'exact',
     'lobby-bg': 'photo', 'game-bg': 'photo', 'splash': 'photo',
 }
 SOFT_QUALITY = 95
@@ -72,6 +75,8 @@ def encode(im, kind):
     if kind in ('blur', 'soft'):
         return _bytes(im, quality=SOFT_QUALITY, alpha_quality=100, method=6)
     options = dict(lossless=True, quality=75, method=4)
+    if kind == 'exact':
+        return _bytes(im, exact=True, **options)
     return min(_bytes(im, **options), _bytes(near(im), **options), key=len)
 
 
@@ -105,6 +110,9 @@ def verdict(im, data, kind, say=None):
     worst, db, alpha = difference(im, back)
     if say:
         say(f'largest channel error {worst:3.0f} · brightness {db:.1f} dB · {len(data):,} bytes')
+    if kind == 'exact':
+        same = np.array_equal(np.asarray(im.convert('RGBA')), np.asarray(back.convert('RGBA')))
+        return None if same else 'it is not the same, pixel for pixel'
     if kind == 'sharp':
         return None if worst <= MAX_SHARP_ERROR else f'a channel is {worst:.0f} of 255 away (at most {MAX_SHARP_ERROR})'
     if not alpha:

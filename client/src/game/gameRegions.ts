@@ -117,7 +117,10 @@ export function gameRegions(shell: Assets): ReservedRegion[] {
   // Space: the frame inset by its border (36px since step 38; 10 before).
   // Everything below lives inside it, and `assertReelFrameSize` has already
   // proved at boot that it does.
-  add(`gridArea — frame inset by ${String(game.framePadding)}`, game.gridArea, null);
+  // STEP 107: and the size of the optional cover behind the reels, so a cover of another size
+  // is reported. A pack without one is skipped, as every absent picture is. (The id is written
+  // out, not imported from `backdrop.ts`: this file is in the lobby's bundle and that one draws with Pixi.)
+  add(`gridArea — frame inset by ${String(game.framePadding)}`, game.gridArea, 'game.reelCover');
 
   // THE FIFTEEN CELLS, from §3's column and row centres. Row-major, so cell 1
   // is reel 1's top symbol. Nothing is drawn in any of them — step 13 owns that

@@ -15,10 +15,13 @@ import json, sys
 import numpy as np
 from PIL import Image
 from kit import REPO, HERE
-import webp
+import reel_cover, webp
 
 CELL, GAP, BORDER, SYMBOL = 356, 12, 72, 360   # @2x: core/layout.ts's 178, 6, 36 and the 180 square
 MARGIN = 12
+# The generated cover's one pixel, by game, as the owner specified it (Q79). Written here AGAIN, not
+# read from reel_cover.py: a slip there must fail here. Another opacity is changed in both.
+COVER = {'viking-raid': (0, 0, 0, 128)}
 game = sys.argv[1]
 SRC, GAMES = HERE / 'replace' / game, REPO / 'games'
 bad = []
@@ -33,6 +36,9 @@ def corners(a): return max(int(a[y, x]) for y in (0, -1) for x in (0, -1))
 
 art = {f.stem: rgba(f) for f in sorted(SRC.iterdir())}
 symbols = {k: v for k, v in art.items() if k.startswith('symbol.')}
+
+supplied = reel_cover.ID in art
+if not supplied and reel_cover.picture(game): art[reel_cover.ID] = reel_cover.picture(game)   # generated, not a file (step 107)
 
 print(f'--- the sources, replace/{game}/')
 for id, im in symbols.items():
@@ -78,6 +84,17 @@ def pictures(name):
     return m, v1, out
 
 manifest, v1, mine = pictures(game)
+# STEP 107: THE COVER BEHIND THE REELS, measured on the FINISHED files: exactly the grid, and, unless
+# an artist supplied one, every pixel the owner's.
+grid = reel_cover.grid_area()
+for (file, id), im in mine.items():
+    if id != reel_cover.ID: continue
+    want = tuple(n * (2 if '@2x' in file else 1) for n in grid)
+    check(im.size == want, f'{file:24} {im.size}, the reel grid is {want}')
+    if not supplied:
+        wrong = int((np.asarray(im) != np.array(COVER.get(game, (-1,) * 4))).any(-1).sum())
+        check(wrong == 0, f'{file:24} every pixel is {COVER.get(game)}: {wrong} are not')
+check((reel_cover.ID in {i for _, i in mine}) == (supplied or game in COVER), f'a cover behind the reels, if and only if {game} is meant to have one')
 worst = {}
 for (file, id), im in mine.items():
     if '.blur.' in id: continue   # derived by a formula of pack.py's, which proves it when it writes it
@@ -88,7 +105,7 @@ for (file, id), im in mine.items():
     kind = webp.KIND.get(file.removesuffix('.webp').removesuffix('@2x'), 'sharp')
     err, db, _ = webp.difference(source, im); w = worst.setdefault((file, kind), [0, 99.0]); w[0] = max(w[0], err); w[1] = min(w[1], db)
 for (file, kind), (err, db) in worst.items():
-    check(err <= webp.MAX_SHARP_ERROR if kind == 'sharp' else db >= webp.MIN_LUMA_DB[kind], f'{file:24} {kind:5} largest channel difference {err:3.0f} of 255 · brightness {db:.1f} dB')
+    check(err == 0 if kind == 'exact' else err <= webp.MAX_SHARP_ERROR if kind == 'sharp' else db >= webp.MIN_LUMA_DB[kind], f'{file:24} {kind:5} largest channel difference {err:3.0f} of 255 · brightness {db:.1f} dB')
 listed = {f for f, _ in mine} | {j for s in manifest['atlases'].values() for j in s.values()}
 extra = sorted(f.name for f in v1.iterdir() if f.name not in listed)
 check(not extra, f'every file of the pack is used by the manifest {extra or ""}')

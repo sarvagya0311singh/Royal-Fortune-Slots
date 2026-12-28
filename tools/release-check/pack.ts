@@ -45,7 +45,8 @@ export interface PackReport {
   readonly problems: readonly string[];
 }
 
-export function packProblems(gamesDir: string, game: string): PackReport {
+/** `required`: the ids this game may not be released without, each with the reason (`required.json`). */
+export function packProblems(gamesDir: string, game: string, required: Readonly<Record<string, string>> = {}): PackReport {
   const pack = join(gamesDir, game, 'assets');
   const manifestFile = join(pack, 'manifest.json');
   if (!existsSync(manifestFile)) return { pictures: 0, problems: [`${game}: it has no assets/manifest.json`] };
@@ -104,6 +105,10 @@ export function packProblems(gamesDir: string, game: string): PackReport {
   // live with bare text and no error anywhere.
   if (writesOnThePlate(join(gamesDir, game, 'client')) && !manifest.assets.some((a) => a.id === 'game.plate')) {
     problems.push("game.plate: missing, and this game's own code writes on it (setPlate)");
+  }
+  // STEP 107: the same silence for any optional picture the owner made a condition of the release.
+  for (const [id, why] of Object.entries(required)) {
+    if (!manifest.assets.some((a) => a.id === id)) problems.push(`${id}: missing, and ${why}`);
   }
   return { pictures: manifest.assets.length, problems };
 }

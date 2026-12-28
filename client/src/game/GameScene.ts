@@ -79,6 +79,7 @@ import type { ButtonLook } from '../ui/buttonStates';
 import { createTopBarPixiView } from '../ui/topbar/TopBarPixiView';
 import type { TopBarPixiView } from '../ui/topbar/TopBarPixiView';
 import type { TopBarViewHost } from '../ui/topbar/TopBarView';
+import { drawBackdrop, REEL_COVER } from './backdrop';
 import { ReelSpin } from './ReelSpin';
 import { createReelView } from './ReelView';
 import type { ReelView } from './ReelView';
@@ -494,6 +495,7 @@ export async function createGameScene(
   };
   borrow(pack, 'game.bg');
   borrow(pack, 'game.frame');
+  if (pack.hasFrame(REEL_COVER)) borrow(pack, REEL_COVER); // step 107: only some games have one
   borrow(shell, 'bar.bg');
   borrow(shell, 'bar.winBox');
   // STEP 08's FIFTH SOURCE. The top bar draws from two files: the shell atlas,
@@ -530,8 +532,9 @@ export async function createGameScene(
   // The four sprites, in paint order: background, frame, bar, win box. Each one
   // is (manifest id, pack, position from core/layout.ts) and nothing else —
   // there is no size and no coordinate in any of these four lines.
-  root.addChild(await pixiSprite(pack, 'game.bg', game.background));
-  root.addChild(await pixiSprite(pack, 'game.frame', game.reelFrame));
+  // STEP 107: the first two are `backdrop.ts`'s now, with the optional cover between them:
+  // background → cover (if the pack has one) → frame. The reels are added after `root`, above all three.
+  await drawBackdrop(root, pack);
   root.addChild(await pixiSprite(shell, 'bar.bg', game.bottomBar));
 
   const winBox = await pixiSprite(shell, 'bar.winBox', game.winBox);

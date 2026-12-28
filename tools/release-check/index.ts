@@ -5,7 +5,7 @@
 //
 // WHY A COMMAND OF ITS OWN, not part of `pnpm lint`: Viking Raid is BUILT on stand-in
 // art on purpose (the owner, 2026-12-22). Only its release waits for its own.
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { packProblems } from './pack.ts';
@@ -17,9 +17,11 @@ if (game === undefined || !existsSync(join(GAMES, game))) {
   process.exit(2);
 }
 
-const { pictures, problems } = packProblems(GAMES, game);
+// STEP 107: what this game must have before it goes live, over and above what its pack lists.
+const required = JSON.parse(readFileSync(join(import.meta.dirname, 'required.json'), 'utf8')) as Record<string, Record<string, string> | undefined>;
+const { pictures, problems } = packProblems(GAMES, game, required[game] ?? {});
 if (problems.length === 0) {
-  console.log(`release-check · ${game} · ${String(pictures)} pictures · none is a stand-in or a placeholder · PASS`);
+  console.log(`release-check · ${game} · ${String(pictures)} pictures · none is a stand-in or a placeholder${required[game] === undefined ? '' : ` · has the required ${Object.keys(required[game]).join(', ')}`} · PASS`);
   process.exit(0);
 }
 /** The same fault on many pictures is said once, with the pictures it is on. */

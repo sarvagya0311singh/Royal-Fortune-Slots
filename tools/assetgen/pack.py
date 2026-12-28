@@ -28,6 +28,7 @@ from PIL import Image, ImageChops
 from kit import *
 import symbols as SY, ui as UI, scene as SC
 import webp   # step 101: every picture is written as WebP, by kind, and proved there
+import reel_cover   # step 107: the cover behind a game's reels, generated unless replace/<game>/ holds one
 
 SHELL, GAME = str(SHELL_DIR), str(GAME_DIR)
 for p in (SHELL, GAME): os.makedirs(p, exist_ok=True)
@@ -154,7 +155,9 @@ def thumbs(syms):
 # wrong size STOPS the run (above, for Synth Run, a wrong size is resized with a warning).
 # Blur and thumbs are derived here exactly as Synth Run's are. manifest.py describes the result.
 GAME_FILES = {'game.bg': ('game-bg', (2360, 1600)), 'game.splash': ('splash', (2360, 1600)),
-              'game.frame': ('frame', (1976, 1252)), 'game.plate': ('plate', (720, 56))}
+              'game.frame': ('frame', (1976, 1252)), 'game.plate': ('plate', (720, 56)),
+              reel_cover.ID: (reel_cover.FILE, reel_cover.size2x())}
+OPTIONAL = ('game.plate', reel_cover.ID)   # only some games have these
 
 def pack_game(folder):
     out = GAME_DIR.parents[2] / folder.name / 'assets' / 'v1'
@@ -165,7 +168,9 @@ def pack_game(folder):
         if want is None: wrong.append(f'{f.name}: no such picture in a game')
         elif im.size != want: wrong.append(f'{f.name}: {im.size}, not {want}')
         art[f.stem] = im
-    wrong += [f'{id}: missing' for id in GAME_FILES if id not in art and id != 'game.plate']   # only some games have a plate
+    wrong += [f'{id}: missing' for id in GAME_FILES if id not in art and id not in OPTIONAL]
+    cover = reel_cover.picture(folder.name)
+    if cover and reel_cover.ID not in art: art[reel_cover.ID] = cover   # a supplied file wins (step 107)
     if wrong:
         raise SystemExit(f'!! replace/{folder.name}/ was NOT packed:\n   ' + '\n   '.join(wrong))
     out.mkdir(parents=True, exist_ok=True)

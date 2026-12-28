@@ -131,8 +131,9 @@ find a conflict that is *not* in the errata, stop and raise it — do not pick a
 
 ---
 
-**Current step: Phase 2 — step 106 DONE (`docs/steps/106-gate-3.md`): GATE 3 = PASS, VR-3 is Done. The owner signed off the 15 pictures of step 105 and asked for
-one new one: a black cover at 50 % opacity behind Viking Raid's reels, a picture of its own (Q79, Q81 b), needed before the release (Q82 a); not supplied, not built. VR-ART stays in Lead Review for it.
+**Current step: Phase 2 — step 107 DONE (`docs/steps/107-reel-cover.md`): the cover behind Viking Raid's reels is in (`game.reelCover`, black at 50 %, optional per game; `client/src/game/backdrop.ts`),
+`pnpm release:check viking-raid` now requires it, Synth Run is pixel for pixel as before. VR-ART is in Lead Review for his sign-off of the cover (Q85). Local only.
+Before it, step 106 DONE (`docs/steps/106-gate-3.md`): GATE 3 = PASS, VR-3 is Done; the 15 pictures of step 105 are signed off.
 Before it, step 105 DONE (`docs/steps/105-vr-art.md`): Viking Raid's own art is in, no stand-in is left, `pnpm release:check viking-raid` passes. Local only.
 Before it, run 102–104 DONE (`docs/run-102-104-close.md`). 104: debts 117, 127 and 138 closed; the reels have tests. 103: Viking Raid's launch prep, NOTHING deployed: `pnpm deploy games/<id>`, `pnpm release:check <game>`
 (failed for Viking Raid until step 105), the runbook `docs/runbooks/viking-raid-launch.md`. 102: Q75's words; BL-1 back in Backlog. Before it, run 99–101 DONE: 99, Q66's words for a free game not played; 100, BL-1, the bet ladder against level and balance,
@@ -143,7 +144,7 @@ blocks only its release (ticket VR-ART, installed in step 105); 93, how a game's
 94, the frontend agent (`.claude/agents/frontend.md`); 95, Viking Raid's slot service, LOCAL ONLY (VR-4, signed off 2026-12-22;
 `pnpm slot:viking`, `pnpm platform:local`, `pnpm golden:viking`). Viking Raid's maths is frozen since gate 2 (2026-12-21).
 Q64–Q66 are answered (the copy approved; Q66 a was built in step 99).
-Q77–Q84 are answered; no question is open.
-Next, on the owner's word: the step that adds the reel cover (its picture, and the kernel and layout change that draws it). The release still waits for gate 4 (VR-5).
+Q77–Q84 are answered; Q85 (the cover's sign-off) is open.
+Next: the owner signs off the cover, or gives another opacity. The release still waits for gate 4 (VR-5).
 Steps 84–86 are live since 2026-12-15; this line is updated at the end of every step, QUESTIONS.md Q5.
 The game is live at https://royal-fortune-slot.up.railway.app/ (the old client-production-d98bf824 address answers 404 since before 2026-12-14). Nothing since step 86 is deployed.**

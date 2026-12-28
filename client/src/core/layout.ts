@@ -1025,7 +1025,8 @@ export const game = {
   /**
    * The grid area — 916 × 554 at (132, 132) since step 38 (it was (132, 144)),
    * design brief §3's size, the reel frame inset by its 36px border. The
-   * 3 × 5 grid lives inside this and nothing else does.
+   * 3 × 5 grid lives inside this and nothing else does, but for the optional cover BEHIND
+   * it, `game.reelCover`, which is exactly this size (step 107, `game/backdrop.ts`).
    */
   gridArea: { ...GRID_AREA } as Rect,
 

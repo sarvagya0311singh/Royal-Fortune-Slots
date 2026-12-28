@@ -85,3 +85,14 @@ test('A PICTURE NOBODY LISTED: a game that writes on the plate must have game.pl
   writeFileSync(join(withPlate, 'new', 'client', 'index.ts'), "export const attach = (kernel) => { kernel.setPlate('8'); };");
   assert.deepEqual(packProblems(withPlate, 'new').problems, []);
 });
+
+test('A REQUIRED PICTURE: a game told to have one fails without it, passes with it, and is asked for nothing it was not told', () => {
+  const required = { 'game.reelCover': 'the owner wants it in before the release' };
+  assert.deepEqual(packProblems(games(), 'new', required).problems, ['game.reelCover: missing, and the owner wants it in before the release']);
+  const withCover = games((p) => {
+    p.assets.push({ id: 'game.reelCover', path: 'reel-cover.webp', ...REAL });
+    Object.assign(p.files, { 'reel-cover.webp': 'cover', 'reel-cover@2x.webp': 'cover, large' });
+  });
+  assert.deepEqual(packProblems(withCover, 'new', required).problems, []);
+  assert.deepEqual(packProblems(games(), 'new').problems, []);
+});

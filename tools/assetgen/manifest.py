@@ -1,8 +1,9 @@
 import json, os, datetime, sys
 sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))
-from kit import SHELL_DIR, GAME_DIR
+from kit import SHELL_DIR, GAME_DIR, HERE
 from ui import KIT_SIZES, KIT_FILES   # step 47: the kit's sizes, written once, in the generator
 from ui import SHELL_STATES           # step 54: the chrome buttons' states (kit 3)
+import reel_cover                     # step 107: the cover behind a game's reels
 SHELL=str(SHELL_DIR); GAME=str(GAME_DIR)
 GEN = "generated 2026-08-28 by assetgen/kit.py — placeholder, replace with final art"
 LIC = "placeholder-generated"
@@ -266,7 +267,8 @@ SHEETS = {'symbols': ('', 180, (0.5, 0.5), "drawn on a 180x180 square; renderer 
 LOOSE = {'game.bg': ('game-bg.webp', 1180, 800, "full logical canvas"),
          'game.splash': ('splash.webp', 1180, 800, "the slot's cover: full screen behind the loading bar"),
          'game.frame': ('frame.webp', 988, 626, "sits at (96,96); 36px border; centre is transparent; the column dividers are painted in"),
-         'game.plate': ('plate.webp', 360, 28, "the plate above the reels (core/layout.ts game.plate); its text is live and shrinks to fit")}
+         'game.plate': ('plate.webp', 360, 28, "the plate above the reels (core/layout.ts game.plate); its text is live and shrinks to fit"),
+         reel_cover.ID: (f'{reel_cover.FILE}.webp', *reel_cover.grid_area(), "behind the reels: above the background, below the frame (core/layout.ts game.gridArea); optional")}
 for id, g in GAMES.items():
     pack = GAME_DIR.parents[2] / id / 'assets'
     own = dict(licence=g['licence'], source=g['source'])
@@ -277,7 +279,9 @@ for id, g in GAMES.items():
             raise SystemExit(f'!! {id}: {sheet}.json holds {sorted(frames)}, not the symbols listed here')
         listed += [A(f'symbol.{kind}{s}', None, size, size, anchor, atlas=sheet, frame=s.upper(), note=note, **own)
                    for s in g['symbols']]
-    listed += [A(i, path, w, h, (0, 0), note=note, **own) for i, (path, w, h, note) in LOOSE.items()
+    # The cover is this project's own unless the game's folder supplies one (step 107).
+    made = {} if (HERE / 'replace' / id / f'{reel_cover.ID}.png').exists() else {reel_cover.ID: dict(licence=reel_cover.LICENCE, source=reel_cover.SOURCE)}
+    listed += [A(i, path, w, h, (0, 0), note=note, **made.get(i, own)) for i, (path, w, h, note) in LOOSE.items()
                if (pack / 'v1' / path).exists()]
     json.dump(dict(manifestVersion=1, scope=id, basePath='assets/v1/', atlases=game['atlases'], assets=listed),
               open(pack / 'manifest.json', 'w', newline='\n'), indent=2)

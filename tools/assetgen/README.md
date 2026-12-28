@@ -1,3 +1,8 @@
+> **2026-12-28 · Step 107 · The cover behind the reels.** `reel_cover.py` (new) makes `game.reelCover`, a flat colour
+> the size of the reel grid (read from the client's `core/layout.ts`), for the games in its `COVERS`. `pack.py` packs it, unless
+> `replace/<game>/game.reelCover.png` exists; `manifest.py` describes it; `webp.py` gains a fifth kind, `exact`; `art_check.py`
+> measures every pixel of it. Synth Run has none, and its pack is byte for byte the same.
+>
 > **2026-12-24 · Step 105 · A second game's own art.** `replace/<game>/` (a FOLDER) holds the sources of a
 > game other than Synth Run; the files directly in `replace/` stay the platform's and Synth Run's.
 > `pack.py` packs every such folder, then everything else; `pack.py viking-raid` packs that game alone.
