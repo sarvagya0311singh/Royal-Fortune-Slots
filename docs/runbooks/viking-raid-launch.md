@@ -21,13 +21,15 @@ else, **stop**: everything before § 6 changes nothing a player can see.
 All of these, or do not start. The board's gate-4 checklist is ticket **VR-5**; it also holds the art's own lines (the
 scatter, the counter's plate). Both lists must be complete.
 
-- [ ] **VR-3 signed at gate 3** by you.
+- [x] **VR-3 signed at gate 3** by you (2026-12-28, step 106).
 - [ ] **VR-ART delivered**, and this passes (it fails while any picture is a stand-in, or the counter's plate is missing):
 
 ```powershell
 pnpm release:check viking-raid
 ```
 
+- [ ] **The cover behind the reels is in the game** and you have signed it off (VR-ART, Q82 a). The command above does not know about
+  that picture until the step that adds it, so its PASS alone is not enough.
 - [ ] Every check green on `dev`: `pnpm -r build`, `pnpm lint`, `pnpm test`, `pnpm math:validate`, `pnpm golden`,
   `pnpm golden:viking` (both `same`).
 - [ ] `dev` is pushed, and you have said "release".

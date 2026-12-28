@@ -21,15 +21,18 @@ game and names none (added 2026-12-20, step 87, for the lead's PL-1, the game-st
 letters are the owner's. Where a letter has no ticket yet, it is only planned: its owner and its scope
 are not set here, and nothing is designed on this board.
 
-**Where it stands, 2026-12-24 (step 105; this line wins over the older text below):** **A** (VR-2),
-**B** (PL-1) and **C** (the client seam and the frontend agent, steps 93–94) are **done**, and so is Viking
-Raid's slot service, **VR-4**, signed off, local only. **Two tickets wait for the owner in Lead Review:**
-**VR-3**, Viking Raid's screens, for **GATE 3** (he plays it, now on the real art, and decides), and **VR-ART**
-(**D**, the art), installed in step 105, for his sign-off. The release itself is **VR-5**, in Backlog, with the
-gate-4 checklist; it still needs gate 3 and his acceptance that the platform cannot be rolled back. **E**
-(**BL-1**, the bet ladder) is **parked in Backlog** by the owner: the bets stay as they are for now, and nothing
-may be built from its design without his word. **Four questions are Open, Q77–Q80;** none blocks anything.
-**Next:** Rework first, if he sends either ticket back.
+**Where it stands, 2026-12-28 (step 106; this line wins over the older text below):** **GATE 3 is passed:**
+**VR-3**, Viking Raid's screens, is **Done**. So are **A** (VR-2), **B** (PL-1), **C** (the client seam and the
+frontend agent, steps 93–94) and Viking Raid's slot service, **VR-4**. All of it is local only; nothing is deployed.
+
+- **In Lead Review: VR-ART** (**D**, the art). The owner signed off the 15 installed pictures. The ticket stays
+  open for **one new picture, the cover behind the reels**, which he asked for and wants in before the release. It
+  waits for two things: the picture, to be supplied; and the owner's word to start the lead's step that draws it.
+- **In Backlog: VR-5**, the release (gate 4). It waits for the cover, and for the owner's acceptance that the
+  platform cannot be rolled back. Then come the runbook's steps, listed on the ticket.
+- **In Backlog, parked by the owner: BL-1** (**E**, the bet ladder). The bets stay as they are for now, and nothing
+  may be built from its design without his word.
+- **No question is Open,** and nothing is in Rework.
 
 1. **Now, side by side:** **A** = **VR-2**, Viking Raid's maths (the mathematician, with the backend
    reviewing feasibility), and **B** = **PL-1**, the game-state storage (the lead, steps 89–90). Both
@@ -51,124 +54,38 @@ may be built from its design without his word. **Four questions are Open, Q77–
 
 ## Lead Review
 
-### VR-3 · Viking Raid's screens on placeholder art
-
-- **Owner:** frontend, with the **lead** (the kernel's side)
-- **Gate:** 3 — playable build
-- **Delivers:** Viking Raid playable in the browser on placeholder art.
-- **Status:** **Lead Review for GATE 3** since 2026-12-22 (step 98). It waits for the owner to play it and
-  decide.
-- **Now on the final art** (step 105, 2026-12-24): gate 3 can be played on Viking Raid's own pictures. It was
-  built and checked on stand-ins, as the text below records. It is still local only, and nothing is deployed. The
-  release waits for **gate 4**; its checklist is on **VR-5**, in Backlog.
-- **Needs, all met:** VR-2 at gate 2 (2026-12-21); the client seam (step 93); the frontend agent (step 94);
-  the slot service, **VR-4** (step 95, signed off 2026-12-22); the RULES section about free games, Q60 a
-  ([step 97](../steps/97-free-games-rules.md)).
-- **Questions** (in [`QUESTIONS.md`](QUESTIONS.md)):
-  - **Open, to judge while you play:** Q79 (the background seen through the reels) and Q80 (the 10 and the 9,
-    both pale wood). Neither blocks gate 3;
-  - **Answered 2026-12-22, after step 98:** Q64 a (the words on the screens stay as listed), Q65 a (the
-    1-second wait before a popup stays) and Q66 a (new words when a free game fails, built in
-    [step 99](../steps/99-q66.md));
-  - **Answered 2026-12-23:** Q75 a (after a lost connection, a free game's notice says GAME NOT PLAYED and speaks
-    of no bet), built in [step 102](../steps/102-q75-and-bl-1-parked.md);
-  - **Answered 2026-12-22:** Q59 a, Q60 a (built in step 97), Q61 a, and Q62 in his own words (built in
-    step 98; its exact words are part of Q64).
-- **Art:** Viking Raid's own, since step 105 (**VR-ART**, below). Until then, Synth Run's pictures as stand-ins and
-  a generated scatter (GDD §8.0).
-- **Gate result:** the lead session's per-agent snapshot check (step 78), on the lead session's word:
-  - 2026-12-22, step 97, **frontend** (the RULES section): **PASS**, 4 paths, all its own. Usage 130,751
-    tokens, 63 tool uses, 274 s.
-  - 2026-12-22, step 98, **frontend** (the screens): **PASS**, 9 paths, all its own. Usage 266,021 tokens,
-    63 tool uses, 454 s.
-  - 2026-12-22, step 98, **project-manager** (this move, Q64–Q66): recorded in
-    [`docs/steps/98-vr-3-screens.md`](../steps/98-vr-3-screens.md).
-
-#### For the owner, in plain words
-
-**What you are reviewing.** Viking Raid's free games, on the screen. The facts below come from the step
-record and the frontend's note. I measured nothing.
-
-- **The trigger:** autoplay stops and the bet, `i` and SPIN are held. If the spin won nothing, the win box
-  says FREE GAMES. A popup then shows 8 FREE GAMES, your bet and START.
-- **The free games** play by themselves at the bet that won them, and no bet is taken. FREE GAMES REMAINING
-  drops as each one starts, and FREE GAMES WIN adds up in the win box.
-- **Three or more scatters during them** add 5, with a popup that closes itself after 2 seconds.
-- **The end:** FEATURE COMPLETED shows the free games' total. After COLLECT, the win box shows COMBINED WIN:
-  that total plus the trigger spin's own win.
-- **If you leave and return,** you go straight into the games left, with no popup.
-- **The paytable's RULES page** has a FREE GAMES section.
-
-**What the lead checked** in a real browser, locally: five scenarios, all pass, with no console error. In every
-round the balance was the one before, minus the bet, plus the win, checked against the database, and no free
-game took a bet. Synth Run plays as before.
-
-**What is not finished, or was not checked:**
-- *(settled in step 105)* every picture was a stand-in; they are now Viking Raid's own;
-- *(settled in step 105)* the counter had no plate behind it; it now has one;
-- Viking Raid's tile in the lobby is still the placeholder. Its own card comes later, by your ruling;
-- *(settled in step 99, Q66 a)* if a free game fails, the win box now says THE GAME WAS NOT PLAYED. The game
-  is not lost;
-- the scatter's own animation comes in a later phase;
-- a LEVEL UP on a trigger spin was not tried live. By the code it waits until COLLECT.
-
-**How to play it**
-
-1. In the repository's folder, run `pnpm -r build` once.
-2. Open four terminals there, one command in each, and leave them running: `pnpm slot` ·
-   `pnpm slot:viking:debug` · `pnpm platform:local` · `pnpm dev`. The `:debug` is what allows a forced trigger.
-3. Open http://localhost:5173/ and press **Viking Raid**.
-4. Play a few ordinary spins.
-5. **Force a trigger:** press F12, open the Console, enter the line below, then press SPIN in the game. It works
-   for one spin, so enter it again each time.
-
-   ```js
-   window.spinSource.debugForceOffsets([16,10,6,9,9])
-   ```
-
-6. Press START and watch the free games, then COLLECT.
-
-**What to try**
-
-| try | expect |
-|---|---|
-| the same line with `[17,19,18,21,6]` | a trigger that wins nothing: FREE GAMES in the win box, then START |
-| the first line again, during a free game | 5 MORE FREE GAMES |
-| the bet, `i` or SPIN during the free games | nothing happens; STOP, turbo and home still work |
-| reload the page in the middle, or with START still up | straight back into the games, no popup |
-| start autoplay, then force a trigger | autoplay stops, and stays off after COLLECT |
-| `i`, then RULES, outside the free games | WILD, then FREE GAMES |
-
-The step record's last table has more, with two ways to break the code on purpose. Screenshots on the real art are
-in `docs/art/vr-art/`. The older ones, on stand-ins, are in `docs/art/vr-3/` (RULES pages in `docs/art/vr-3/rules/`).
-
-**What needs your word**
-1. **Gate 3:** approve it, or send VR-3 to Rework with your notes.
-
-Q64, Q65 and Q66 no longer wait for you: you answered all three on 2026-12-22.
-
-- **Step records:** [step 97, the RULES section](../steps/97-free-games-rules.md) ·
-  [step 98, the screens](../steps/98-vr-3-screens.md)
-- **Handoffs:**
-  - [moved to Ready, project manager, 2026-12-22 (step 92)](../handoffs/2026-12-22-project-manager-VR-ART.md)
-  - [unblocked, questions copied, project manager, 2026-12-22 (step 95)](../handoffs/2026-12-22-project-manager-run-92-95.md)
-  - [the RULES section, frontend, 2026-12-22 (step 97)](../handoffs/2026-12-22-frontend-Q60-rules.md)
-  - [the screens, frontend, 2026-12-22 (step 98)](../handoffs/2026-12-22-frontend-VR-3.md)
-  - [moved to Lead Review for gate 3, project manager, 2026-12-22 (step 98)](../handoffs/2026-12-22-project-manager-VR-3.md)
-  - [now on the real art, project manager, 2026-12-24 (step 105)](../handoffs/2026-12-24-project-manager-VR-ART.md)
-- **Sign-off:** —
-
 ### VR-ART · Viking Raid's own art
 
 - **Owner:** **lead**
 - **Gate:** 4 — release. It blocks only Viking Raid's release; the checklist is on **VR-5**, in Backlog.
-- **Status:** **Lead Review** since 2026-12-24 (step 105). It waits for the owner's sign-off, and reaches Done only
-  on his written word. Before that, in Backlog from 2026-12-22 (step 92), waiting for the art.
+- **Status:** **Lead Review** since 2026-12-24 (step 105), with **one open art item**, the cover behind the reels
+  (below). The owner signed off the 15 installed pictures on 2026-12-28 (step 106). The ticket reaches Done only when
+  the cover is in and he signs it off. Before that, in Backlog from 2026-12-22 (step 92), waiting for the art.
+
+#### Open art item: the cover behind the reels
+
+**NOT supplied and NOT built** (2026-12-28, step 106).
+
+- **The owner's words** (Q79): "we can have a cover behind the reel in a way like the background cover is seen but not
+  completely like having a black cover with 50% opacity".
+- **What it is:** a cover behind Viking Raid's reels, black at 50 % opacity, with the background still seen through it.
+- **How it is supplied** (Q81 b): a picture of its own, with its own manifest id. It lies between the background and
+  the frame and is part of neither.
+- **When** (Q82 a): it must be in before the release.
+- **It has two parts:**
+  1. the picture, to be supplied;
+  2. a small change by the lead to the shared game code and layout, to draw it. This needs a numbered step of its own,
+     on the owner's word.
+- **Not decided:** its exact size, position and id. That step settles them. For reference only, the frame's opening is
+  916 × 554 at (132, 132) in `client/src/core/layout.ts`.
+
+**His other answers of 2026-12-28 ask for no change:** Q77 a, the spare logo is kept for the lobby card's later
+design; Q78 b, the splash stays as it is; Q80 a, the symbols are clear enough.
 
 #### For the owner, in plain words
 
-**What you are reviewing.** The 15 pictures you supplied on 2026-12-24, installed in Viking Raid. The facts are the
-lead session's. I measured nothing.
+**What you signed off on 2026-12-28.** The 15 pictures you supplied on 2026-12-24, installed in Viking Raid. The
+facts are the lead session's. I measured nothing.
 
 - **Installed:** the 11 symbols, the background, the splash, the frame, and the plate behind the free-games
   counter. With the blurred and small copies made from them, the pack is 37 pictures.
@@ -177,15 +94,11 @@ lead session's. I measured nothing.
 - **The scatter** shows the two horns crossed over the red shield, as you chose (Q58 a).
 - **Nothing is deployed.**
 
-**Where to look:** the screenshots in `docs/art/vr-art/`, or the game itself (how to play it is on VR-3, above).
+**Where to look:** the screenshots in `docs/art/vr-art/`, or the game itself (how to play it is on VR-3, below, in Done).
 
 **What needs your word**
-1. **VR-ART:** sign it off, or send it to Rework with your notes.
-2. **Four questions, Open** (in [`QUESTIONS.md`](QUESTIONS.md)). None blocks anything:
-   - **Q77:** what the spare logo is for;
-   - **Q78:** a faint box edge beside the title on the splash;
-   - **Q79:** the background seen through the reels;
-   - **Q80:** the 10 and the 9, both pale wood.
+1. **When to start the lead's step** that draws the cover. The picture is needed too.
+2. **Later:** the cover itself, once you have seen it in the game. That completes this ticket's sign-off.
 
 #### The ticket's record
 
@@ -217,12 +130,16 @@ lead session's. I measured nothing.
     `docs/handoffs/2026-12-22-project-manager-VR-ART.md`. Usage 113,764 tokens, 29 tool uses, 99 s.
     (Recorded by the lead session.)
   - 2026-12-24, step 105, **project-manager** (this move, Q77–Q80): the lead session records it in the step record.
-- **Step record:** [step 105, the art installed](../steps/105-vr-art.md)
+  - 2026-12-28, step 106, **project-manager** (the open art item): recorded in the step record.
+- **Step records:** [step 105, the art installed](../steps/105-vr-art.md) ·
+  [step 106, gate 3 and the owner's answers](../steps/106-gate-3.md)
 - **Handoffs:**
   - [opened, project manager, 2026-12-22 (step 92)](../handoffs/2026-12-22-project-manager-VR-ART.md)
   - [the stand-in pack and the plate's proposed size noted, project manager, 2026-12-22 (step 95)](../handoffs/2026-12-22-project-manager-run-92-95.md)
   - [moved to Lead Review, questions copied, project manager, 2026-12-24 (step 105)](../handoffs/2026-12-24-project-manager-VR-ART.md)
-- **Sign-off:** —
+  - [the cover recorded as an open item, project manager, 2026-12-28 (step 106)](../handoffs/2026-12-28-project-manager-VR-3.md)
+- **Sign-off:** *not complete.* The 15 pictures of step 105 are signed off by the owner, 2026-12-28 — "Yes, signed off". The ticket
+  waits for one more picture, the cover behind the reels (Q79, Q81).
 
 ## In Progress
 
@@ -238,8 +155,9 @@ lead session's. I measured nothing.
 
 - **Owner:** **lead**, with **you, the owner,** running it. Opened 2026-12-23 (step 103).
 - **Gate:** 4 — release
-- **Status:** **Backlog, waiting on VR-3** (gate 3) and on your acceptance that the platform cannot be rolled back
-  (below). The art is installed (step 105); **VR-ART** waits for your sign-off. Nothing is deployed.
+- **Status:** **Backlog, waiting on two things:** the cover behind the reels (**VR-ART**'s open item), and your
+  acceptance that the platform cannot be rolled back (below). Gate 3 is passed (2026-12-28, step 106), and the 15
+  installed pictures are signed off. Nothing is deployed.
 - **Delivers:** Viking Raid live for players, by following
   [the runbook](../runbooks/viking-raid-launch.md). It is written, and none of it has been run.
 
@@ -252,27 +170,42 @@ fixed and released forward (§ 8).
 **The gate-4 checklist.** The project manager ticks a line here when the person named on it says it is done.
 
 Before the release:
-- [ ] **VR-3 is signed at gate 3.** *You.*
+- [x] **VR-3 is signed at gate 3.** Met 2026-12-28 (step 106). *You.*
 - [x] **VR-ART is supplied, and `pnpm release:check viking-raid` passes.** Met 2026-12-24 (step 105): all 37
   pictures are Viking Raid's own. *You supplied the art; the lead ran the check.*
 - [x] **The scatter's picture is the one you chose** (Q58 a): one picture, the horns over the shield. Met 2026-12-24
   (step 105) by `symbol.scatter`. *Ticked on the instruction for step 105.*
 - [x] **The counter's plate is supplied:** `game.plate`, 360 × 28 (720 × 56 at @2x). Met 2026-12-24 (step 105). The
   release check now notices if it is missing. *You supplied it; the lead added it to the game.*
-- [ ] **You accept that the platform cannot be rolled back** (above). *You.*
+- [ ] **The cover behind the reels is in the game** (VR-ART's open item, Q82 a), and you have signed it off.
+  `pnpm release:check` does not know about this picture until the step that adds it, so today's PASS says nothing about
+  it. *The picture is to be supplied; the lead draws it in the game; you sign it off.*
+- [ ] **You accept that the platform cannot be rolled back** past migration 009 (above). Not given yet. *You.*
 
-The release:
-- [ ] **The runbook is followed**, §§ 0 to 7 in order, stopping at any answer it does not expect. *You run it; the
-  lead confirms.*
-- [ ] **Live check 1, Synth Run is as before** (§ 6). If it fails, § 7 is not done. *You.*
-- [ ] **Live check 2, Viking Raid as a new player** (§ 7). *You.*
+The release: [the runbook](../runbooks/viking-raid-launch.md), §§ 0 to 7 in order, stopping at any answer it does not
+expect. *You run it; the lead confirms each line.*
+- [ ] **§ 0, the gate:** every check is green on `dev`, `dev` is pushed, you have said "release", and the AWS and
+  Railway plans have not run out.
+- [ ] **§§ 1 to 3, the `rfs-viking-raid` Lambda and its Function URL:** the package, the role and log group, then the
+  function and its address. An unsigned call to the address must be refused (403).
+- [ ] **§ 4, the invoker's IAM policy:** `rfs-platform-invoker` may call the new function. Synth Run's policy is not
+  touched.
+- [ ] **§ 5, the real function, tried from your PC** before any player.
+- [ ] **§ 6, `main` moves:** the new platform (migration 009) and the new client go live. From here the platform
+  cannot be rolled back.
+- [ ] **§ 6, live check 1, Synth Run is as before.** If it fails, § 7 is not done.
+- [ ] **§ 7, the production `SLOT_SERVICES` entry:** Viking Raid's address is added, and it appears in the lobby.
+- [ ] **§ 7, live check 2, Viking Raid as a new player.**
+- [ ] **§ 7, the end:** the release record is written in `docs/releases/`, and the board and CLAUDE.md are updated.
 
-- **Step record:** [step 103, the launch prep](../steps/103-viking-raid-launch-prep.md)
+- **Step records:** [step 103, the launch prep](../steps/103-viking-raid-launch-prep.md) ·
+  [step 106, gate 3 and the owner's answers](../steps/106-gate-3.md)
 - **Gate result:** the lead session's per-agent snapshot check of the project manager's call (step 78) is recorded
   in the step record.
 - **Handoffs:**
   - [opened, with the checklist, project manager, 2026-12-23 (step 103)](../handoffs/2026-12-23-project-manager-gate-4.md)
   - [the three art lines ticked, project manager, 2026-12-24 (step 105)](../handoffs/2026-12-24-project-manager-VR-ART.md)
+  - [gate 3 ticked, the cover added, the runbook's parts listed, project manager, 2026-12-28 (step 106)](../handoffs/2026-12-28-project-manager-VR-3.md)
 - **Sign-off:** —
 
 ### BL-1 · Rebalance the bet ladder against player level AND balance
@@ -362,6 +295,115 @@ behave. The order of the designs is firmer than the exact rates.
 - **Sign-off:** —
 
 ## Done
+
+### VR-3 · Viking Raid's screens on placeholder art
+
+- **Owner:** frontend, with the **lead** (the kernel's side)
+- **Gate:** 3 — playable build. **PASSED 2026-12-28.**
+- **Delivers:** Viking Raid playable in the browser on placeholder art.
+- **Status:** **Done**, gate 3 signed off 2026-12-28 (step 106). The owner played it locally, on its own art, and
+  said: "I have played the Viking Ride game and it's look quite good." Asked if he saw anything else to write down:
+  "Nothing else". Before that, in Lead Review from 2026-12-22 (step 98). The Lead Review text below is kept as the
+  ticket's record.
+- **On the final art** since step 105 (2026-12-24). It was built and checked on stand-ins, as the text below
+  records. It is still local only, and nothing is deployed. The release waits for **gate 4**; its checklist is on
+  **VR-5**, in Backlog.
+- **Needs, all met:** VR-2 at gate 2 (2026-12-21); the client seam (step 93); the frontend agent (step 94);
+  the slot service, **VR-4** (step 95, signed off 2026-12-22); the RULES section about free games, Q60 a
+  ([step 97](../steps/97-free-games-rules.md)).
+- **Questions, all answered** (in [`QUESTIONS.md`](QUESTIONS.md)):
+  - **Answered 2026-12-28, after he played it:** Q79, in his own words: he wants a cover behind the reels. It is an
+    open art item on **VR-ART**, and it does not reopen this ticket. Q80 a: the symbols are clear enough;
+  - **Answered 2026-12-22, after step 98:** Q64 a (the words on the screens stay as listed), Q65 a (the
+    1-second wait before a popup stays) and Q66 a (new words when a free game fails, built in
+    [step 99](../steps/99-q66.md));
+  - **Answered 2026-12-23:** Q75 a (after a lost connection, a free game's notice says GAME NOT PLAYED and speaks
+    of no bet), built in [step 102](../steps/102-q75-and-bl-1-parked.md);
+  - **Answered 2026-12-22:** Q59 a, Q60 a (built in step 97), Q61 a, and Q62 in his own words (built in
+    step 98; its exact words are part of Q64).
+- **Art:** Viking Raid's own, since step 105 (**VR-ART**, above). Until then, Synth Run's pictures as stand-ins and
+  a generated scatter (GDD §8.0).
+- **Gate result:** the lead session's per-agent snapshot check (step 78), on the lead session's word:
+  - 2026-12-22, step 97, **frontend** (the RULES section): **PASS**, 4 paths, all its own. Usage 130,751
+    tokens, 63 tool uses, 274 s.
+  - 2026-12-22, step 98, **frontend** (the screens): **PASS**, 9 paths, all its own. Usage 266,021 tokens,
+    63 tool uses, 454 s.
+  - 2026-12-22, step 98, **project-manager** (to Lead Review, Q64–Q66): recorded in
+    [`docs/steps/98-vr-3-screens.md`](../steps/98-vr-3-screens.md).
+  - 2026-12-28, step 106, **project-manager** (this move to Done): recorded in
+    [`docs/steps/106-gate-3.md`](../steps/106-gate-3.md).
+
+#### For the owner, in plain words
+
+**What you reviewed.** Viking Raid's free games, on the screen. The facts below come from the step
+record and the frontend's note. I measured nothing.
+
+- **The trigger:** autoplay stops and the bet, `i` and SPIN are held. If the spin won nothing, the win box
+  says FREE GAMES. A popup then shows 8 FREE GAMES, your bet and START.
+- **The free games** play by themselves at the bet that won them, and no bet is taken. FREE GAMES REMAINING
+  drops as each one starts, and FREE GAMES WIN adds up in the win box.
+- **Three or more scatters during them** add 5, with a popup that closes itself after 2 seconds.
+- **The end:** FEATURE COMPLETED shows the free games' total. After COLLECT, the win box shows COMBINED WIN:
+  that total plus the trigger spin's own win.
+- **If you leave and return,** you go straight into the games left, with no popup.
+- **The paytable's RULES page** has a FREE GAMES section.
+
+**What the lead checked** in a real browser, locally: five scenarios, all pass, with no console error. In every
+round the balance was the one before, minus the bet, plus the win, checked against the database, and no free
+game took a bet. Synth Run plays as before.
+
+**What is not finished, or was not checked:**
+- *(settled in step 105)* every picture was a stand-in; they are now Viking Raid's own;
+- *(settled in step 105)* the counter had no plate behind it; it now has one;
+- Viking Raid's tile in the lobby is still the placeholder. Its own card comes later, by your ruling;
+- *(settled in step 99, Q66 a)* if a free game fails, the win box now says THE GAME WAS NOT PLAYED. The game
+  is not lost;
+- the scatter's own animation comes in a later phase;
+- a LEVEL UP on a trigger spin was not tried live. By the code it waits until COLLECT.
+
+**How to play it**
+
+1. In the repository's folder, run `pnpm -r build` once.
+2. Open four terminals there, one command in each, and leave them running: `pnpm slot` ·
+   `pnpm slot:viking:debug` · `pnpm platform:local` · `pnpm dev`. The `:debug` is what allows a forced trigger.
+3. Open http://localhost:5173/ and press **Viking Raid**.
+4. Play a few ordinary spins.
+5. **Force a trigger:** press F12, open the Console, enter the line below, then press SPIN in the game. It works
+   for one spin, so enter it again each time.
+
+   ```js
+   window.spinSource.debugForceOffsets([16,10,6,9,9])
+   ```
+
+6. Press START and watch the free games, then COLLECT.
+
+**What to try**
+
+| try | expect |
+|---|---|
+| the same line with `[17,19,18,21,6]` | a trigger that wins nothing: FREE GAMES in the win box, then START |
+| the first line again, during a free game | 5 MORE FREE GAMES |
+| the bet, `i` or SPIN during the free games | nothing happens; STOP, turbo and home still work |
+| reload the page in the middle, or with START still up | straight back into the games, no popup |
+| start autoplay, then force a trigger | autoplay stops, and stays off after COLLECT |
+| `i`, then RULES, outside the free games | WILD, then FREE GAMES |
+
+Step 98's last table has more, with two ways to break the code on purpose. Screenshots on the real art are
+in `docs/art/vr-art/`. The older ones, on stand-ins, are in `docs/art/vr-3/` (RULES pages in `docs/art/vr-3/rules/`).
+
+**What needs your word:** nothing more. Gate 3 is passed, and every question on this ticket is answered.
+
+- **Step records:** [step 97, the RULES section](../steps/97-free-games-rules.md) ·
+  [step 98, the screens](../steps/98-vr-3-screens.md) · [step 106, gate 3](../steps/106-gate-3.md)
+- **Handoffs:**
+  - [moved to Ready, project manager, 2026-12-22 (step 92)](../handoffs/2026-12-22-project-manager-VR-ART.md)
+  - [unblocked, questions copied, project manager, 2026-12-22 (step 95)](../handoffs/2026-12-22-project-manager-run-92-95.md)
+  - [the RULES section, frontend, 2026-12-22 (step 97)](../handoffs/2026-12-22-frontend-Q60-rules.md)
+  - [the screens, frontend, 2026-12-22 (step 98)](../handoffs/2026-12-22-frontend-VR-3.md)
+  - [moved to Lead Review for gate 3, project manager, 2026-12-22 (step 98)](../handoffs/2026-12-22-project-manager-VR-3.md)
+  - [now on the real art, project manager, 2026-12-24 (step 105)](../handoffs/2026-12-24-project-manager-VR-ART.md)
+  - [moved to Done, project manager, 2026-12-28 (step 106)](../handoffs/2026-12-28-project-manager-VR-3.md)
+- **Sign-off:** gate 3 signed off by the owner, 2026-12-28 — "I have played the Viking Ride game and it's look quite good."
 
 ### VR-4 · Viking Raid's slot service (local only)
 
